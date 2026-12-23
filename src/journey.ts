@@ -92,8 +92,9 @@ function addStraight(list: Point[], corner: number) {
   })
 }
 
+// It starts inside the tangle of the hero.
 add(
-  [0, 14, 0], [0.2, 7, 0], [-1.5, 2.4, 0], [1.3, -2.2, 0], [0, -8, 0], [0.4, -10.5, -7], [2.2, -9.4, -20], [1, -13, -38], [-7, -17.5, -58], [-17, -15.5, -82],
+  [3.1, 0.7, -0.5], [2.4, 0, -1.6], [1, -1.3, -2.8], [0, -3.2, -4], [-0.1, -5.8, -6], [0.4, -8.4, -10], [2.2, -9.4, -20], [1, -13, -38], [-7, -17.5, -58], [-17, -15.5, -82],
 )
 mark('about')
 POLES.forEach((pole, i) => {
@@ -293,21 +294,17 @@ export function cameraAt(u: number, position: Vector3, look: Vector3, narrow: bo
 
 // --- The bright tip of the line -------------------------------------------
 
-const tipKeys = (first: number) =>
-  smoothKeys([
-    [0, along(first)], [0.35, along(5.2)], [0.75, along(7)], [1.15, along('about') - 6], [1.6, along('pole0') + 2], [2.2, along('pole1')], [2.66, along('pole4')],
+const tipAt = smoothKeys([
+    [0, -0.5], [0.12, 0.1], [0.4, along(5.2)], [0.75, along(7)], [1.15, along('about') - 6], [1.6, along('pole0') + 2], [2.2, along('pole1')], [2.66, along('pole4')],
     [3.0, along('mapStart') - 8], [3.2, along('mapStart') + 4], [3.42, along('mapStart') + 36], [3.72, along('mapEnd') - 22],
     [3.9, along('mapEnd')], [4.2, along('locoIn') + 1], [4.62, along('locoOut') - 3], [4.76, along('locoOut')], [5.02, along('waveIn')], [5.6, along('waveOut')],
     [5.98, along('stringIn')], [6.6, along('stringOut')], [7.12, along('quote0')], [7.76, along('quote0')],
     [8.1, along('clientsIn') + 6], [8.42, along('clientsOut') - 6], [8.76, along('clientsOut')],
     [9.02, along('logoIn')], [9.75, along('logoOut')],
   ])
-const tipWide = tipKeys(4)
-// On phones the line waits above the headline, which fills the width there.
-const tipNarrow = tipKeys(3.3)
 const tip: number[] = []
-export function tipDistance(u: number, narrow: boolean, quote: number) {
-  const distance = (narrow ? tipNarrow : tipWide)(u, tip)[0]
+export function tipDistance(u: number, quote: number) {
+  const distance = tipAt(u, tip)[0]
   // Among the quotes, the line moves along with the one that is chosen.
   const low = Math.floor(quote)
   const reached = MathUtils.lerp(along('quote' + low), along('quote' + Math.min(low + 1, 5)), quote - low)

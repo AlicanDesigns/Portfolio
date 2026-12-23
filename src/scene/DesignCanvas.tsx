@@ -83,7 +83,7 @@ export function DesignCanvas() {
   return (
     <mesh ref={backdrop} position={[0, -2, -12]}>
       <planeGeometry args={[60, 40]} />
-      <Dots color="#5a6cff" focus={[0, 0, -12]} reach={10} strength={back} pierce={pierce} />
+      <Dots color="#5a6cff" focus={[4, 1, -12]} reach={11} strength={back} pierce={pierce} />
     </mesh>
   )
 }

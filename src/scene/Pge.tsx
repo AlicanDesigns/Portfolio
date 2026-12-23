@@ -230,7 +230,7 @@ export function Pge({ still }: { still: boolean }) {
             show={show}
             step={() => MathUtils.smoothstep(ride.u, 2.42 + i * 0.05, 2.54 + i * 0.05)}
           />
-          <Blueprint index={i} show={show} still={still} />
+          <Blueprint index={i} show={show} />
         </Float>
       ))}
     </Chapter>

@@ -1,6 +1,7 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
+import { ride } from './ride'
 import { CanvasTexture, Group, MathUtils, SRGBColorSpace } from 'three'
 
 type Kind = 'phone' | 'page' | 'card'
@@ -102,17 +103,8 @@ export function Panel({ kind, w, h }: { kind: Kind; w: number; h: number }) {
   )
 }
 
-// Loose wireframes drifting around the line, before anything is organised.
-// Three more, the phones, are in Blueprint: they become the first project.
+// Loose wireframes behind the canvas, passing by during the dive.
 const LOOSE: { kind: Kind; size: [number, number]; at: Triple; turn: Triple }[] = [
-  { kind: 'page', size: [3.6, 2.4], at: [-5, 2, -1.5], turn: [0.18, 0.62, -0.1] },
-  { kind: 'page', size: [4.2, 2.8], at: [2.4, 4.9, -7], turn: [0.35, -0.3, 0.08] },
-  { kind: 'card', size: [1.9, 2.1], at: [-2.9, -1.2, -4], turn: [-0.25, 0.5, 0.2] },
-  // Close to the lens, so they fall out of focus.
-  { kind: 'page', size: [2.6, 1.8], at: [-4.3, 2.5, 6.2], turn: [0.3, 0.7, -0.35] },
-  { kind: 'card', size: [1.7, 1.9], at: [3.9, -2.3, 5.8], turn: [-0.3, -0.6, 0.4] },
-  { kind: 'page', size: [3.4, 2.3], at: [4, -6.6, -3], turn: [-0.4, -0.5, 0.14] },
-  // Behind the canvas, passing by during the dive.
   { kind: 'card', size: [2, 2.3], at: [6, -5, -22], turn: [0.2, -0.8, 0.25] },
   { kind: 'page', size: [4, 2.7], at: [-6.5, -4, -29], turn: [0.1, 0.7, 0.18] },
   { kind: 'card', size: [1.9, 2.1], at: [5.5, -13, -41], turn: [-0.25, -0.6, -0.25] },
@@ -123,6 +115,7 @@ function LoosePanels({ still }: { still: boolean }) {
   const group = useRef<Group>(null)
   const lean = useRef({ x: 0, y: 0 })
   useFrame(({ clock, pointer }, delta) => {
+    if (group.current) group.current.visible = ride.u > 0.15
     if (still) return
     const time = clock.elapsedTime
     const dt = Math.min(delta, 0.05)

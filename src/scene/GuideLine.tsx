@@ -10,8 +10,6 @@ const INTRO_SECONDS = 2.2
 
 // Pen-tool anchors: which line points get one, and how long its handles are.
 const ANCHORS = [
-  [2, 1.7],
-  [3, 1.7],
   [6, 2],
   [7, 2.2],
 ]
@@ -229,16 +227,20 @@ export function GuideLine({ still }: { still: boolean }) {
     // On load the line draws itself down the screen; after that, scroll drives it.
     intro.current = Math.min(1, intro.current + Math.min(delta, 0.2) / INTRO_SECONDS)
     const shown = 1 - (1 - intro.current) ** 3 * 0.75
-    ride.drawn = uTip.value = shown * tipDistance(ride.u, ride.narrow, ride.quote)
+    ride.drawn = uTip.value = shown * tipDistance(ride.u, ride.quote)
     if (!still) clock.value += Math.min(delta, 0.1)
     uPluck.value = ride.pluck
     uVoice.value.set(QUOTE_LINE[0] + ride.quote * QUOTE_GAP, still ? 0 : (0.34 + scroll.energy * 1.5) * quoteWeight(ride.u))
     pointAlong(ride.drawn, ride.tip)
     bendTip()
     tip.current.position.copy(ride.tip)
+    // In the hero the line is still a tangle, without an end.
+    const free = MathUtils.smoothstep(ride.u, 0.08, 0.3)
+    tip.current.scale.setScalar(Math.max(free, 0.001))
+    tipLight.current.intensity = 60 * free
     tipLight.current.position.copy(ride.tip).z += 1.2
     for (const { first, last, core, halo } of pieces) core.visible = halo.visible = ride.u > first && ride.u < last
-    anchors.current.visible = ride.u < 2
+    anchors.current.visible = ride.u > 0.25 && ride.u < 2
 
     // Lamps dim, move and come back while the picture is rippling between chapters.
     const chapter = MathUtils.clamp(Math.floor(ride.u + 0.02), 0, LAMPS.length - 1)

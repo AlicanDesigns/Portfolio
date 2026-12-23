@@ -369,13 +369,14 @@ export default function App() {
       <main onFocus={onFocus}>
         <section id="intro" style={size(0)}>
           <div className="copy">
-            {label(0)}
             <h1>
               Alican Tasdemir
               <br />
-              Sr. Designer of Experiences
+              Sr. Designer of
+              <br />
+              Experiences
               <wbr />
-              +Interfaces
+              <span className="plus">+</span>Interfaces
             </h1>
             <p>
               I help transform business and user needs into intuitive digital experiences through creative &amp; empathetic UX design.
@@ -386,7 +387,7 @@ export default function App() {
                 HCLTech
               </a>
             </p>
-            {has3D && <p className="hint">Scroll to follow the line</p>}
+            {has3D && <p className="hint">{setup.still ? 'Scroll to see my work' : setup.light ? 'Tap to untangle, scroll to dive in' : 'Move to untangle, click to connect, scroll to dive in'}</p>}
           </div>
         </section>
 
