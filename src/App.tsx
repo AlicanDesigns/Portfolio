@@ -5,8 +5,9 @@ import { useGSAP } from '@gsap/react'
 import Lenis from 'lenis'
 import logo from './assets/logo.svg'
 import { CaseStudy, Shot } from './CaseStudy'
+import { LivingQuote } from './LivingQuote'
 import { CLIENT_LOGOS, LINKEDIN, pictureUrl, PROJECTS, QUOTES } from './content'
-import { APOLLO, CHAPTERS, CLIENTS, clientSweep, CONTACT, copyAt, copyParts, FLIGHT, introTime, pageAt, PGE, scroll, VOICES } from './journey'
+import { APOLLO, CHAPTERS, CLIENTS, clientSweep, CONTACT, copyAt, copyParts, diveScroll, FLIGHT, introTime, LANDING, pageAt, PGE, scroll, VOICES } from './journey'
 import { isMuted, play, setMuted, setStrings, wakeSound } from './sound'
 
 gsap.registerPlugin(ScrollTrigger, useGSAP)
@@ -40,24 +41,12 @@ const openProject = () => PROJECTS.find((project) => location.hash === `#work/${
 /** Page numbers. The flight after the intro has no page, so PGE is number 2. */
 const number = (i: number) => String(Math.max(i, 1)).padStart(2, '0')
 
-/** A quote whose words arrive one after another, with the words worth skimming to marked. */
+/** A quote with the words worth skimming to marked. */
 function Quote({ text, marks }: { text: string; marks: string[] }) {
   // Cuts the text around the marked words and keeps them.
   let parts = [text]
   for (const mark of marks) parts = parts.flatMap((part) => (marks.includes(part) ? [part] : part.split(mark).flatMap((piece, i) => (i ? [mark, piece] : [piece]))))
-  const total = text.split(' ').length
-  let n = 0
-  const words = (part: string) =>
-    part.split(/( )/).map((word, i) =>
-      word === ' ' || !word ? (
-        word
-      ) : (
-        <span key={i} className="arrive" style={{ '--at': n++ / total } as CSSProperties}>
-          {word}
-        </span>
-      ),
-    )
-  return <blockquote>{parts.map((part, i) => (marks.includes(part) ? <mark key={i}>{words(part)}</mark> : <Fragment key={i}>{words(part)}</Fragment>))}</blockquote>
+  return <blockquote>{parts.map((part, i) => (marks.includes(part) ? <mark key={i}>{part}</mark> : part))}</blockquote>
 }
 
 /** A heading whose letters come into focus one after another. Screen readers get it whole. */
@@ -87,6 +76,7 @@ function Letters({ text }: { text: string }) {
 export default function App() {
   const root = useRef<HTMLDivElement>(null)
   const lenis = useRef<Lenis | null>(null)
+  const quotes = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState(0)
   const [quote, setQuote] = useState(0)
   const [quiet, setQuiet] = useState(isMuted)
@@ -161,7 +151,7 @@ export default function App() {
     play('step', next)
   }, [])
 
-  // The quotes also turn with the arrow keys, a sideways swipe or drag, or a click on a name.
+  // The quotes also turn with the arrow keys, a sideways swipe, or a click on a name.
   useEffect(() => {
     if (!has3D) return
     const here = () => Math.floor(scroll.u) === VOICES && !openProject()
@@ -176,19 +166,13 @@ export default function App() {
       if (from && Math.abs(x - from[0]) > 50 && Math.abs(x - from[0]) > Math.abs(y - from[1]) * 1.5) showQuote(scroll.quote + (x < from[0] ? 1 : -1))
       from = null
     }
-    const onDown = (event: PointerEvent) => void (event.pointerType === 'mouse' && begin(event.clientX, event.clientY))
-    const onUp = (event: PointerEvent) => void (event.pointerType === 'mouse' && end(event.clientX, event.clientY))
     const onTouch = (event: TouchEvent) => void begin(event.touches[0].clientX, event.touches[0].clientY)
     const onLift = (event: TouchEvent) => end(event.changedTouches[0].clientX, event.changedTouches[0].clientY)
     window.addEventListener('keydown', onKey)
-    window.addEventListener('pointerdown', onDown)
-    window.addEventListener('pointerup', onUp)
     window.addEventListener('touchstart', onTouch, { passive: true })
     window.addEventListener('touchend', onLift)
     return () => {
       window.removeEventListener('keydown', onKey)
-      window.removeEventListener('pointerdown', onDown)
-      window.removeEventListener('pointerup', onUp)
       window.removeEventListener('touchstart', onTouch)
       window.removeEventListener('touchend', onLift)
     }
@@ -254,7 +238,52 @@ export default function App() {
       update()
       if (setup.still || !has3D) return
 
-      const smooth = new Lenis({ lerp: 0.08 })
+      // The dive from the intro to PGE is one shot. A single scroll plays all of it, in either direction.
+      const [introPage, pgePage] = ['intro', 'pge'].map((id) => document.getElementById(id)!)
+      const spot = (u: number) => diveScroll(u, introPage.offsetHeight, pgePage.offsetHeight)
+      let dive: gsap.core.Tween | null = null
+      const plunge = (to: number) => {
+        const at = { u: scrollY < introPage.offsetHeight ? introTime(scrollY / introPage.offsetHeight) : PGE + (scrollY - introPage.offsetHeight) / pgePage.offsetHeight }
+        dive = gsap.to(at, {
+          u: to,
+          duration: Math.max(0.5, (to ? 2.7 : 1.9) * (Math.abs(to - at.u) / LANDING)),
+          ease: 'sine.inOut',
+          onUpdate: () => smooth.scrollTo(spot(at.u), { immediate: true, force: true }),
+          onComplete: () => (dive = null),
+        })
+      }
+      /** True when the dive takes over from normal scrolling. */
+      const takes = (down: boolean) => {
+        if (dive) return true
+        const end = spot(LANDING)
+        if (down ? scrollY < end - 4 : scrollY > 0 && scrollY <= end + 4) {
+          plunge(down ? LANDING : 0)
+          return true
+        }
+        // Coming back up from further down: stop at the landing first.
+        if (!down && scrollY > end && smooth.targetScroll - 260 < end) {
+          smooth.scrollTo(end)
+          return true
+        }
+        return false
+      }
+      const smooth: Lenis = new Lenis({
+        lerp: 0.08,
+        virtualScroll: ({ deltaY, event }) => {
+          if (openProject() || event.ctrlKey || (!deltaY && !dive) || !takes(deltaY > 0)) return true
+          if (event.cancelable) event.preventDefault()
+          return false
+        },
+      })
+      const onKey = (event: KeyboardEvent) => {
+        const down = ['ArrowDown', 'PageDown', ' '].includes(event.key) && !(event.key === ' ' && event.shiftKey)
+        const up = ['ArrowUp', 'PageUp'].includes(event.key) || (event.key === ' ' && event.shiftKey)
+        if ((!down && !up) || event.altKey || event.ctrlKey || event.metaKey || openProject()) return
+        // Space presses a button when one is selected.
+        if (event.key === ' ' && (event.target as Element).closest('a, button')) return
+        if (takes(down)) event.preventDefault()
+      }
+      window.addEventListener('keydown', onKey)
       lenis.current = smooth
       if (openProject()) smooth.stop()
       const tick = (time: number) => smooth.raf(time * 1000)
@@ -263,6 +292,8 @@ export default function App() {
       gsap.ticker.lagSmoothing(0)
       return () => {
         gsap.ticker.remove(tick)
+        window.removeEventListener('keydown', onKey)
+        dive?.kill()
         smooth.destroy()
         lenis.current = null
       }
@@ -399,11 +430,10 @@ export default function App() {
 
         <section id="voices" style={size(VOICES)}>
           <div className="copy">
-            {label(VOICES)}
             <h2 className={has3D ? 'sr-only' : 'small'}>What people say</h2>
-            <div className="quotes" aria-live={has3D ? 'polite' : undefined}>
+            <div ref={quotes} className="quotes" aria-live={has3D ? 'polite' : undefined}>
               {QUOTES.map((item, i) => (
-                <figure key={item.name} className={!has3D || quote === i ? 'on' : i < quote ? 'before' : 'after'} aria-hidden={has3D && quote !== i}>
+                <figure key={item.name} className={!has3D || quote === i ? 'on' : ''} aria-hidden={has3D && quote !== i}>
                   <Quote text={item.text} marks={[item.key, ...item.marks]} />
                   <figcaption>
                     <strong>{item.name}</strong>
@@ -412,6 +442,7 @@ export default function App() {
                 </figure>
               ))}
             </div>
+            {has3D && !setup.still && !setup.light && <p className="play">Sweep through the words, or press and hold to gather them</p>}
             {has3D && (
               <div className="turn" role="group" aria-label="Choose a quote">
                 <button type="button" className="arrow" aria-label="Previous quote" aria-disabled={quote === 0} onClick={() => showQuote(quote - 1)}>
@@ -432,12 +463,12 @@ export default function App() {
               </div>
             )}
           </div>
+          {has3D && <LivingQuote quotes={quotes} still={setup.still} />}
         </section>
 
         <section id="clients" style={size(CLIENTS)}>
           <div className="copy">
             <div className="clients-title">
-              {label(CLIENTS)}
               <h2>I worked for</h2>
             </div>
             <ul className="clients">

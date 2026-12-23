@@ -199,6 +199,8 @@ type ScreenProps = {
   height: number
   radius?: number
   phone?: boolean
+  /** False when something else is already in its place, so only the picture switches on. */
+  grow?: boolean
   /** Brightness of white, from 0 to 1. */
   bright?: number
   /** How much to strengthen text and lines: about 0.4 for light designs, 0 for dark ones. */
@@ -212,7 +214,7 @@ type ScreenProps = {
 }
 
 /** A floating phone or monitor showing one of Alican's real designs. */
-export function Screen({ names, width, height, radius = 0.12, phone = false, bright = 0.74, ink = [0.4], project, chapter, show, step }: ScreenProps) {
+export function Screen({ names, width, height, radius = 0.12, phone = false, grow = true, bright = 0.74, ink = [0.4], project, chapter, show, step }: ScreenProps) {
   const material = useMemo(() => {
     const first = picture(names[0])
     names.forEach(picture)
@@ -258,7 +260,7 @@ export function Screen({ names, width, height, radius = 0.12, phone = false, bri
     // Before it switches on there is nothing: it opens from a thin line of light.
     if (frame.current) {
       frame.current.visible = shown > 0.001
-      frame.current.scale.y = 0.02 + 0.98 * (1 - (1 - MathUtils.clamp(shown * 1.5, 0, 1)) ** 3)
+      frame.current.scale.y = !grow ? 1 : 0.02 + 0.98 * (1 - (1 - MathUtils.clamp(shown * 1.5, 0, 1)) ** 3)
     }
   })
 

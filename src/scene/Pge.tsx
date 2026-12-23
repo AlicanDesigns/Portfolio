@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { AdditiveBlending, InstancedMesh, MathUtils, Object3D, Shape, ShaderMaterial } from 'three'
 import { PGE, POLES } from '../journey'
 import { fogUniforms } from './Atmosphere'
+import { Blueprint } from './Blueprint'
 import { ride } from './ride'
 import { Chapter, Float, Screen } from './screens'
 
@@ -193,13 +194,14 @@ function Pole({ at }: { at: [number, number, number] }) {
 }
 
 const PHONES = [
-  { names: ['pge-home-light', 'pge-home-dark'], x: 1.35, y: -17.7, z: -104.5, turn: 0.2, show: 2.06 },
-  { names: ['pge-outage-light', 'pge-outage-dark'], x: 5.15, y: -17.2, z: -106, turn: 0.02, show: 2.1 },
-  { names: ['pge-bill-light', 'pge-bill-dark'], x: 8.9, y: -17.7, z: -104.8, turn: -0.18, show: 2.14 },
+  { names: ['pge-home-light', 'pge-home-dark'], x: 1.35, y: -17.7, z: -104.5, turn: 0.2, show: 1.8 },
+  { names: ['pge-outage-light', 'pge-outage-dark'], x: 5.15, y: -17.2, z: -106, turn: 0.02, show: 1.86 },
+  { names: ['pge-bill-light', 'pge-bill-dark'], x: 8.9, y: -17.7, z: -104.8, turn: -0.18, show: 1.92 },
 ]
 
 export function Pge({ still }: { still: boolean }) {
   return (
+    <>
     <Chapter index={PGE} before={1.45} after={0.05}>
       <mesh position={[0, GROUND, -130]} rotation-x={-Math.PI / 2}>
         <planeGeometry args={[240, 90]} />
@@ -210,6 +212,9 @@ export function Pge({ still }: { still: boolean }) {
       {POLES.map((pole) => (
         <Pole key={pole[0]} at={pole} />
       ))}
+    </Chapter>
+    {/* These are there from the start, as wireframes in the intro. */}
+    <Chapter index={PGE} before={9} after={0.05}>
       {PHONES.map(({ names, x, y, z, turn, show }, i) => (
         <Float key={x} at={[x, y, z]} turn={[0, turn, 0]} seed={i} still={still}>
           <Screen
@@ -219,13 +224,16 @@ export function Pge({ still }: { still: boolean }) {
             radius={0.46}
             ink={[0.4, 0]}
             phone
+            grow={false}
             project="pge"
             chapter={PGE}
             show={show}
             step={() => MathUtils.smoothstep(ride.u, 2.42 + i * 0.05, 2.54 + i * 0.05)}
           />
+          <Blueprint index={i} show={show} still={still} />
         </Float>
       ))}
     </Chapter>
+    </>
   )
 }

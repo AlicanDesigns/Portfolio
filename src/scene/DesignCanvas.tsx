@@ -1,11 +1,11 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { AdditiveBlending, Color, MathUtils, Mesh, Vector3 } from 'three'
-import { moodAt } from '../journey'
+import { pierceAt } from '../journey'
 import { ride } from './ride'
 
-// The dotted canvas of a design tool, as a backdrop in the hero and a
-// floor below the flight to the first project. It is only visible where light falls on it.
+// The dotted canvas of a design tool, as a backdrop in the hero. It is only visible
+// where light falls on it. The dive breaks through it, and a ring runs outwards.
 
 const vertexShader = /* glsl */ `
   varying vec2 vPlane;
@@ -25,10 +25,13 @@ const dotShader = /* glsl */ `
   uniform vec3 uFocus;
   uniform float uReach;
   uniform float uStrength;
+  uniform float uPierce;
   varying vec2 vPlane;
   varying vec3 vWorld;
   void main() {
-    vec2 grid = vPlane / 0.75;
+    float from = length(vPlane - vec2(0.2, -0.8));
+    float ring = exp(-pow((from - uPierce * 24.0) / 2.2, 2.0)) * smoothstep(0.0, 0.15, uPierce) * (1.0 - uPierce);
+    vec2 grid = (vPlane - normalize(vPlane - vec2(0.2, -0.8) + 0.001) * ring * 1.5) / 0.75;
     vec2 cell = abs(fract(grid) - 0.5);
     float soft = length(fwidth(grid));
     float dots = 1.0 - smoothstep(0.022, 0.022 + soft, length(cell));
@@ -36,6 +39,7 @@ const dotShader = /* glsl */ `
     float base = exp(-pow(distance(vWorld, uFocus) / uReach, 2.0));
     float tip = exp(-pow(distance(vWorld, uTip) / 6.0, 2.0));
     vec3 color = uColor * base * (dots * 0.5 + 0.03) + uTipColor * tip * (dots * 1.1 + 0.04);
+    color += vec3(0.35, 0.8, 1.6) * ring * (dots * 3.0 + 0.05);
     gl_FragColor = vec4(color * uStrength, 1.0);
   }
 `
@@ -44,7 +48,7 @@ const TIP_COLOR = new Color('#2f9dff')
 
 type Strength = { value: number }
 
-function Dots({ color, focus, reach, strength }: { color: string; focus: [number, number, number]; reach: number; strength: Strength }) {
+function Dots({ color, focus, reach, strength, pierce }: { color: string; focus: [number, number, number]; reach: number; strength: Strength; pierce: Strength }) {
   const material = useMemo(
     () => ({
       uniforms: {
@@ -54,6 +58,7 @@ function Dots({ color, focus, reach, strength }: { color: string; focus: [number
         uFocus: { value: new Vector3(...focus) },
         uReach: { value: reach },
         uStrength: strength,
+        uPierce: pierce,
       },
       vertexShader,
       fragmentShader: dotShader,
@@ -66,28 +71,19 @@ function Dots({ color, focus, reach, strength }: { color: string; focus: [number
 }
 
 export function DesignCanvas() {
-  const { back, floor } = useMemo(() => ({ back: { value: 1 }, floor: { value: 0 } }), [])
+  const { back, pierce } = useMemo(() => ({ back: { value: 1 }, pierce: { value: 0 } }), [])
   const backdrop = useRef<Mesh>(null)
-  useFrame(() => {
-    const mood = moodAt(ride.u)
-    back.value = 1 - mood
-    // Fades as the camera leaves for the first project.
-    const leaving = 1 - MathUtils.smoothstep(ride.u, 1.1, 1.6)
-    floor.value = mood * leaving
-    // Out of the way once the camera has flown past it.
+  useFrame(({ camera }) => {
+    // Dissolves right in front of the lens.
+    back.value = MathUtils.smoothstep(camera.position.z, -12, -7)
+    pierce.value = pierceAt(ride.u)
     if (backdrop.current) backdrop.current.visible = back.value > 0.01
   })
 
   return (
-    <>
-      <mesh ref={backdrop} position={[0, -2, -12]}>
-        <planeGeometry args={[60, 40]} />
-        <Dots color="#5a6cff" focus={[0, 0, -12]} reach={10} strength={back} />
-      </mesh>
-      <mesh position={[0, -26.2, -50]} rotation-x={-Math.PI / 2}>
-        <planeGeometry args={[90, 70]} />
-        <Dots color="#4f7dff" focus={[2, -26.2, -44]} reach={17} strength={floor} />
-      </mesh>
-    </>
+    <mesh ref={backdrop} position={[0, -2, -12]}>
+      <planeGeometry args={[60, 40]} />
+      <Dots color="#5a6cff" focus={[0, 0, -12]} reach={10} strength={back} pierce={pierce} />
+    </mesh>
   )
 }

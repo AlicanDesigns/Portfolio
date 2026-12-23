@@ -5,9 +5,11 @@ import { CatmullRomCurve3, Curve, MathUtils, Vector3 } from 'three'
 // the third chapter (they start at 0).
 
 export const INTRO = 0
-/** The flight from the intro to the first project. It has no page of its own: the intro's scrolling covers it. */
+/** The dive from the intro to the first project. It has no page of its own: the intro's scrolling covers it. */
 export const FLIGHT = 1
 export const PGE = 2
+/** Where the dive ends. One scroll plays all of it: see App. */
+export const LANDING = 2.3
 export const SHOP = 3
 export const SPE = 4
 export const CHAT = 5
@@ -17,7 +19,7 @@ export const CLIENTS = 8
 export const CONTACT = 9
 
 export const CHAPTERS = [
-  { id: 'intro', label: 'Intro', height: 240, rest: 0 },
+  { id: 'intro', label: 'Intro', height: 60, rest: 0 },
   { id: 'flight', label: '', height: 0, rest: 0 },
   { id: 'pge', label: 'PGE', height: 480, rest: 0.62 },
   { id: 'shop-map', label: 'Shop Map', height: 580, rest: 0.74 },
@@ -54,8 +56,8 @@ export const POLES: Point[] = [-26, -12, 2, 16, 30].map((x, i) => [x, -12.2, -11
 /** The railway in the SP&E scene. The line lies on it, as one of the rails. */
 export const TRACK = { y: -27.3, z: -360 }
 
-/** The quotes chapter. The line runs straight along here and underlines the words above it: middle, height, depth. */
-export const QUOTE_LINE: Point = [0.6, -19.5, -590]
+/** The quotes chapter. The line runs along here as a sound wave, below the words: middle, height, depth. */
+export const QUOTE_LINE: Point = [0.6, -24.1, -590]
 /** How far the view glides along the line from one quote to the next. */
 export const QUOTE_GAP = 9
 const QUOTE_ENDS: Point[] = [0, 1, 2, 3, 4, 5].map((i) => [QUOTE_LINE[0] + 12.6 + i * QUOTE_GAP, QUOTE_LINE[1], QUOTE_LINE[2]])
@@ -91,11 +93,9 @@ function addStraight(list: Point[], corner: number) {
 }
 
 add(
-  [0, 14, 0], [0.2, 7, 0], [-1.5, 2.4, 0], [1.3, -2.2, 0], [0, -8, 0], [0.9, -15, -1], [-0.6, -23.5, -4], [-4.5, -20, -10],
-  [-4.5, -17, -18], [-6.5, -21, -27], [-5.5, -23.7, -34], [0, -23.9, -35.5], [5, -23.3, -38], [8.7, -19.5, -43], [11.5, -9, -48],
+  [0, 14, 0], [0.2, 7, 0], [-1.5, 2.4, 0], [1.3, -2.2, 0], [0, -8, 0], [0.4, -10.5, -7], [2.2, -9.4, -20], [1, -13, -38], [-7, -17.5, -58], [-17, -15.5, -82],
 )
 mark('about')
-add([7, -6, -66], [-18, -7, -92])
 POLES.forEach((pole, i) => {
   add(pole)
   mark('pole' + i)
@@ -128,7 +128,7 @@ QUOTE_ENDS.forEach((end, i) => {
   add(end)
   mark('quote' + i)
 })
-// Straight on for a moment, so the last quote is underlined as well.
+// Straight on for a moment, below the last quote as well.
 add([QUOTE_LINE[0] + 12.6 + 5.45 * QUOTE_GAP, QUOTE_LINE[1], QUOTE_LINE[2]])
 add([68, -17, -601], [50, -11, -622], [8, -7, -640], [-26, -5, -647], [-35, -2.6, -655], [-24, CLIENT_LINE[1], CLIENT_LINE[2]])
 mark('clientsIn')
@@ -213,29 +213,17 @@ function smoothKeys(keys: number[][]) {
 
 // --- The camera -----------------------------------------------------------
 
-// The dive out of the hero, through the sharp turn, keeps its own curve.
-const openingPath = new CatmullRomCurve3(
-  [[0, 0, 11], [0.4, -6, 9.5], [1.4, -18.5, 6.5], [-1, -18, -5], [-2, -19.5, -16], [-1.5, -21.8, -22]].map(([x, y, z]) => new Vector3(x, y, z)),
-)
-const openingLook = new CatmullRomCurve3(
-  [[0, 0, 0], [0.2, -10, 0], [-0.5, -22, -4], [-4.5, -18.5, -19], [-3.5, -23, -34], [-1.5, -23.9, -46]].map(([x, y, z]) => new Vector3(x, y, z)),
-)
-const opening = Array.from({ length: 14 }, (_, i) => {
-  const p = i / 20
-  // Slightly slower as it leaves the hero.
-  const t = MathUtils.lerp(p, MathUtils.smootherstep(p, 0, 1), 0.45)
-  return [p, ...openingPath.getPoint(t).toArray(), ...openingLook.getPoint(t).toArray()]
-})
-
 // [time, camera x y z, looking at x y z]
 const cameraKeys = smoothKeys([
-  ...opening,
-  // Along the line and up, towards the mountains.
-  [1.0, -1.4, -19.6, -20, -0.5, -19, -46],
-  [1.4, 0.6, -14.5, -39, 0.6, -14.5, -76],
-  [2.0, -5, -10.5, -68, 2, -16.5, -112],
+  // One dive: at the canvas, through it, and down into the valley behind it.
+  [0, 0, 0, 11, 0, 0, 0],
+  [0.35, 0.1, -0.5, 4, 0.1, -1.4, -14],
+  [0.75, 0.2, -2.8, -13, 0, -5.5, -40],
+  [1.15, -0.8, -9, -42, 0.4, -13, -80],
+  [1.6, -4.2, -15.6, -72, 1.6, -17, -108],
+  [2.0, -6.3, -17.3, -85.6, 2, -17.3, -112],
   // PGE
-  [2.2, -7, -17.4, -87, 2, -17.4, -112],
+  [2.2, -5.6, -17.6, -87.6, 1.9, -17.4, -112],
   [2.45, -3, -18.2, -89, 1.6, -18.1, -112],
   [2.78, 0, -18, -90.5, 1.6, -18, -112],
   [2.93, -3, -4, -120, -3, -11, -158],
@@ -286,7 +274,7 @@ const phoneKeys = smoothKeys([
   [0, 0, 0], [2, 0, 0],
   [2.2, 3.2, 1.6], [2.8, 3.2, 1.6], [3, 0, 0], [3.15, 2.4, 2], [3.3, 0.5, 1.5], [3.45, 0, 1], [3.6, 1, 1.5], [3.72, 4.6, 2.4], [3.86, 4.6, 2.4],
   [4, 0, 0], [4.2, 2.8, 2.6], [4.8, 2.8, 2.6], [5, 0, 0], [5.2, 4, 2.6], [5.8, 4, 2.6], [6, 0, 0], [6.3, 3.6, 1.8], [6.8, 3.6, 1.8], [7, 0, 0],
-  [7.14, 0, 3.4], [7.76, 0, 3.4], [8, 0, 0], [8.14, 0, 6.2], [8.76, 0, 6.2], [9, 0, 0], [9.2, 4.1, 3.4], [10, 4.1, 3.4],
+  [7.14, 0, -3.4], [7.76, 0, -3.4], [8, 0, 0], [8.14, 0, 6.2], [8.76, 0, 6.2], [9, 0, 0], [9.2, 4.1, 3.4], [10, 4.1, 3.4],
 ])
 
 const cam: number[] = []
@@ -307,8 +295,7 @@ export function cameraAt(u: number, position: Vector3, look: Vector3, narrow: bo
 
 const tipKeys = (first: number) =>
   smoothKeys([
-    [0, along(first)], [0.2, along(5.1)], [0.4, along(6.7)], [0.6, along(8.6)], [0.8, along(10.6)], [1, along('about')],
-    [2.0, along('pole0') - 6], [2.2, along('pole1')], [2.66, along('pole4')],
+    [0, along(first)], [0.35, along(5.2)], [0.75, along(7)], [1.15, along('about') - 6], [1.6, along('pole0') + 2], [2.2, along('pole1')], [2.66, along('pole4')],
     [3.0, along('mapStart') - 8], [3.2, along('mapStart') + 4], [3.42, along('mapStart') + 36], [3.72, along('mapEnd') - 22],
     [3.9, along('mapEnd')], [4.2, along('locoIn') + 1], [4.62, along('locoOut') - 3], [4.76, along('locoOut')], [5.02, along('waveIn')], [5.6, along('waveOut')],
     [5.98, along('stringIn')], [6.6, along('stringOut')], [7.12, along('quote0')], [7.76, along('quote0')],
@@ -321,7 +308,7 @@ const tipNarrow = tipKeys(3.3)
 const tip: number[] = []
 export function tipDistance(u: number, narrow: boolean, quote: number) {
   const distance = (narrow ? tipNarrow : tipWide)(u, tip)[0]
-  // Among the quotes, the line underlines the one that is chosen.
+  // Among the quotes, the line moves along with the one that is chosen.
   const low = Math.floor(quote)
   const reached = MathUtils.lerp(along('quote' + low), along('quote' + Math.min(low + 1, 5)), quote - low)
   return distance + (reached - along('quote0')) * quoteWeight(u)
@@ -337,8 +324,10 @@ export const clientSweep = (u: number) => MathUtils.clamp((u - CLIENTS - 0.12) /
 
 // --- Mood and transitions -------------------------------------------------
 
-/** 0 in the hero's colours, 1 in those of the flight. */
-export const moodAt = (u: number) => MathUtils.smoothstep(u, 0.38, 0.72)
+/** 0 in the hero's colours, 1 in those behind the canvas. */
+export const moodAt = (u: number) => MathUtils.smoothstep(u, 0.5, 0.85)
+/** The ring that runs through the dotted canvas as the camera breaks through it, from 0 to 1. */
+export const pierceAt = (u: number) => MathUtils.clamp((u - 0.3) / 0.6, 0, 1)
 
 /** Chapter number for colours, blending from one to the next around each border. */
 export function colourAt(u: number) {
@@ -349,11 +338,11 @@ export function colourAt(u: number) {
 
 // Between projects, in three beats: the picture melts, everything but the line
 // goes dark, and the next place rushes in. The way from the intro to the first
-// project is one long flight, with a softer ripple after the dive.
+// project is one dive, with a ripple where the camera breaks through the canvas.
 
 /** Strength of that ripple. */
 export function liquidAt(u: number) {
-  if (u < 1.2) return MathUtils.smoothstep(u, 0.36, 0.52) * (1 - MathUtils.smoothstep(u, 0.54, 0.7))
+  if (u < 1.4) return MathUtils.smoothstep(u, 0.45, 0.72) * (1 - MathUtils.smoothstep(u, 0.76, 1.05))
   return 0
 }
 /** Time from the nearest border between chapters, or null when there is none. */
@@ -399,18 +388,10 @@ export function copyAt(chapter: number, u: number) {
 /** The chapter whose page is on screen. */
 export const pageAt = (u: number) => (u < PGE ? INTRO : Math.min(Math.floor(u), CONTACT))
 
-/** From how far the intro page is scrolled (0 to 1) to time: calm in the dive, faster in the flight, and into PGE without a jolt. */
-export function introTime(k: number) {
-  const dive = 0.58
-  const from = 0.6
-  const pace = from / dive
-  if (k < dive) return k * pace
-  const h = 1 - dive
-  const x = (k - dive) / h
-  const x2 = x * x
-  const x3 = x2 * x
-  return (2 * x3 - 3 * x2 + 1) * from + (x3 - 2 * x2 + x) * h * pace + (3 * x2 - 2 * x3) * PGE + (x3 - x2) * h * (CHAPTERS[INTRO].height / CHAPTERS[PGE].height)
-}
+/** From how far the intro page is scrolled (0 to 1) to time. */
+export const introTime = (k: number) => k * PGE
+/** The other way around: where on the page a moment of the dive is, for an intro and a PGE page of these heights. */
+export const diveScroll = (u: number, intro: number, pge: number) => (u < PGE ? (u / PGE) * intro : intro + (u - PGE) * pge)
 
 /** Reduced motion: one calm view per chapter instead of a ride. */
 export function restAt(u: number) {
@@ -423,4 +404,8 @@ export const scroll = {
   u: 0,
   /** Which quote is chosen, 0 to 5. */
   quote: 0,
+  /** How agitated the quotes are, from 0 to 1. The line and the dots around them follow. */
+  energy: 0,
+  /** New rings for the dots around the quotes: a spot on screen from -1 to 1, and a strength. */
+  waves: [] as { x: number; y: number; power: number }[],
 }

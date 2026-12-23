@@ -22,7 +22,7 @@ import { ShopMap } from './ShopMap'
 // The depth blur focuses on the screens, so the designs on them stay sharp:
 // [chapter, from, place].
 const FOCUS: [number, number, Vector3][] = [
-  [PGE, 0.05, new Vector3(5.1, -17.6, -105.2)],
+  [PGE, -0.35, new Vector3(5.1, -17.6, -105.2)],
   [SHOP, 0.5, new Vector3(8, -18.7, -280)],
   [SPE, 0.1, new Vector3(0, -21, -358)],
   [CHAT, 0.08, new Vector3(4, -25.6, -430.5)],
@@ -33,6 +33,7 @@ function CameraRig({ still }: { still: boolean }) {
   const sway = useMemo(() => ({ x: 0, y: 0 }), [])
   const last = useMemo(() => new Vector3(0, 0, 11), [])
   const heading = useMemo(() => new Vector3(), [])
+  const ahead = useMemo(() => new Vector3(), [])
   const started = useRef(false)
 
   useFrame(({ camera, pointer, size }, delta) => {
@@ -49,6 +50,11 @@ function CameraRig({ still }: { still: boolean }) {
     camera.position.x += along
     ride.look.x += along
     ride.focus.copy(ride.look)
+    // In the dive, the wireframes flying ahead are what is sharp.
+    if (ride.u < 2) {
+      ahead.copy(ride.look).sub(camera.position).normalize().multiplyScalar(ride.narrow ? 20 : 15.5).add(camera.position)
+      ride.focus.lerp(ahead, MathUtils.smoothstep(ride.u, 0.2, 0.7))
+    }
     ride.calm = Math.max(quoteWeight(ride.u), clientWeight(ride.u))
     for (const [chapter, from, place] of FOCUS) {
       const t = ride.u - chapter
@@ -63,9 +69,9 @@ function CameraRig({ still }: { still: boolean }) {
       heading.copy(camera.position).sub(last)
       if (heading.length() > 0.004) {
         heading.normalize().multiplyScalar(20).add(camera.position).project(camera)
-        const ahead = heading.z < 1 && ride.u > 2
-        ride.heading.x = MathUtils.damp(ride.heading.x, ahead ? MathUtils.clamp(heading.x, -0.5, 0.5) : 0, 4, dt)
-        ride.heading.y = MathUtils.damp(ride.heading.y, ahead ? MathUtils.clamp(heading.y, -0.5, 0.5) : 0, 4, dt)
+        const inFront = heading.z < 1 && ride.u > 2
+        ride.heading.x = MathUtils.damp(ride.heading.x, inFront ? MathUtils.clamp(heading.x, -0.5, 0.5) : 0, 4, dt)
+        ride.heading.y = MathUtils.damp(ride.heading.y, inFront ? MathUtils.clamp(heading.y, -0.5, 0.5) : 0, 4, dt)
       }
       // Between chapters the line leads the way.
       const lead = leadAt(ride.u) * 0.72
@@ -112,7 +118,7 @@ function Effects({ still, depthBlur }: { still: boolean; depthBlur: boolean }) {
 
   useFrame(({ clock }) => {
     // The way to the first project keeps its own, stronger streak. Later there are designs to read.
-    const most = ride.u < 2 ? 0.32 : 0.15 * (1 - ride.calm * 0.7)
+    const most = ride.u < 2 ? 0.2 * (1 - ride.calm) : 0.15 * (1 - ride.calm * 0.7)
     const streak = still ? 0 : MathUtils.clamp((ride.speed - 0.03) * 1.7, 0, most)
     const rush = still ? 0 : rushAt(ride.u) * MathUtils.clamp(ride.speed * 5, 0, 1) * 0.1
     lens.set({
@@ -170,7 +176,7 @@ export default function Scene({ still, light, paused }: { still: boolean; light:
       <Locomotive still={still} />
       <Chat still={still} />
       <Apollo still={still} />
-      <Voices still={still} specks={light ? 9000 : 22000} />
+      <Voices still={still} light={light} />
       <Clients />
       <Contact />
       <Preload samples={light ? 2 : 4} />

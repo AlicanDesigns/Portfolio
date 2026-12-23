@@ -80,7 +80,7 @@ function drawWireframe(kind: Kind, w: number, h: number) {
   return texture
 }
 
-function Panel({ kind, w, h }: { kind: Kind; w: number; h: number }) {
+export function Panel({ kind, w, h }: { kind: Kind; w: number; h: number }) {
   const texture = useMemo(() => drawWireframe(kind, w, h), [kind, w, h])
   return (
     <>
@@ -103,22 +103,20 @@ function Panel({ kind, w, h }: { kind: Kind; w: number; h: number }) {
 }
 
 // Loose wireframes drifting around the line, before anything is organised.
+// Three more, the phones, are in Blueprint: they become the first project.
 const LOOSE: { kind: Kind; size: [number, number]; at: Triple; turn: Triple }[] = [
   { kind: 'page', size: [3.6, 2.4], at: [-5, 2, -1.5], turn: [0.18, 0.62, -0.1] },
-  { kind: 'phone', size: [1.5, 3], at: [3.7, 1.7, 0.2], turn: [-0.12, -0.6, 0.12] },
-  { kind: 'card', size: [2, 2.3], at: [5.4, -1.7, -2.5], turn: [0.2, -0.7, -0.14] },
   { kind: 'page', size: [4.2, 2.8], at: [2.4, 4.9, -7], turn: [0.35, -0.3, 0.08] },
-  { kind: 'phone', size: [1.4, 2.8], at: [-8.4, -0.6, -5], turn: [0.1, 0.8, 0.16] },
   { kind: 'card', size: [1.9, 2.1], at: [-2.9, -1.2, -4], turn: [-0.25, 0.5, 0.2] },
   // Close to the lens, so they fall out of focus.
   { kind: 'page', size: [2.6, 1.8], at: [-4.3, 2.5, 6.2], turn: [0.3, 0.7, -0.35] },
   { kind: 'card', size: [1.7, 1.9], at: [3.9, -2.3, 5.8], turn: [-0.3, -0.6, 0.4] },
   { kind: 'page', size: [3.4, 2.3], at: [4, -6.6, -3], turn: [-0.4, -0.5, 0.14] },
-  { kind: 'phone', size: [1.5, 3], at: [-4.2, -10, -2], turn: [0.25, 0.6, -0.3] },
-  { kind: 'card', size: [2, 2.3], at: [4.8, -14, -4], turn: [0.2, -0.8, 0.25] },
-  { kind: 'page', size: [4, 2.7], at: [-6, -16.5, -9], turn: [0.1, 0.7, 0.18] },
-  { kind: 'card', size: [1.9, 2.1], at: [3.6, -21, -11], turn: [-0.25, -0.6, -0.25] },
-  { kind: 'phone', size: [1.5, 3], at: [2.6, -16.5, -19], turn: [0.2, -0.7, 0.2] },
+  // Behind the canvas, passing by during the dive.
+  { kind: 'card', size: [2, 2.3], at: [6, -5, -22], turn: [0.2, -0.8, 0.25] },
+  { kind: 'page', size: [4, 2.7], at: [-6.5, -4, -29], turn: [0.1, 0.7, 0.18] },
+  { kind: 'card', size: [1.9, 2.1], at: [5.5, -13, -41], turn: [-0.25, -0.6, -0.25] },
+  { kind: 'phone', size: [1.5, 3], at: [-7.5, -9, -48], turn: [0.2, 0.7, 0.2] },
 ]
 
 function LoosePanels({ still }: { still: boolean }) {

@@ -1,8 +1,8 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Billboard, Line } from '@react-three/drei'
-import { AdditiveBlending, Color, Group, MathUtils, Mesh, PointLight, ShaderMaterial, TubeGeometry } from 'three'
-import { APOLLO, CHAT, line, pointAlong, QUOTE_GAP, SPE, Stretch, tipDistance, VOICES } from '../journey'
+import { AdditiveBlending, Color, Group, MathUtils, Mesh, PointLight, ShaderMaterial, TubeGeometry, Vector2 } from 'three'
+import { APOLLO, CHAT, line, pointAlong, QUOTE_GAP, QUOTE_LINE, quoteWeight, scroll, SPE, Stretch, tipDistance, VOICES } from '../journey'
 import { ride } from './ride'
 
 const COLOR = new Color('#2f9dff')
@@ -13,15 +13,13 @@ const ANCHORS = [
   [2, 1.7],
   [3, 1.7],
   [6, 2],
-  [8, 2],
-  [10, 2.2],
-  [12, 2.2],
+  [7, 2.2],
 ]
 
 // The line in pieces: [from, to, first and last chapter time it can be seen, thickness, detail].
 const STRETCHES: [string | number, string | number, number, number, number, number][] = [
   [0, 'about', -1, 2.1, 0.024, 900],
-  ['about', 'pole4', 0.6, 3.25, 0.032, 700],
+  ['about', 'pole4', 0.2, 3.25, 0.032, 700],
   ['pole4', 'mapEnd', 2.5, 4.25, 0.05, 1300],
   ['mapEnd', 'waveIn', 3.6, 5.35, 0.036, 800],
   ['waveIn', 'stringIn', 4.7, 6.35, 0.028, 1000],
@@ -38,8 +36,8 @@ const onLine = (index: number) => line.getPoint(index / (line.points.length - 1)
 type Lamp = { at: number[]; color: string; power: number; reach: number }
 const lamp = (at: number[], color: string, power: number, reach: number): Lamp => ({ at, color, power, reach })
 const LAMPS: Lamp[][] = [
-  [2, 3.2, 11.3].map((i) => lamp(onLine(i), '#2f9dff', 55, 16)),
-  [2, 3.2, 11.3].map((i) => lamp(onLine(i), '#2f9dff', 55, 16)),
+  [2, 3.2, 6.4].map((i) => lamp(onLine(i), '#2f9dff', 55, 16)),
+  [2, 3.2, 6.4].map((i) => lamp(onLine(i), '#2f9dff', 55, 16)),
   [lamp([-10, -20, -112], '#ffb35c', 160, 30), lamp([12, -20, -114], '#ffb35c', 160, 30), lamp([4, -14, -96], '#9fd0ff', 80, 26)],
   [lamp([6, -17, -215], '#ffd27a', 260, 40), lamp([0, -15, -245], '#ffd27a', 260, 42), lamp([2, -16, -272], '#cfe4ff', 260, 40)],
   [lamp([13, -20, -349], '#ffffff', 560, 44), lamp([-3, -20.5, -350], '#cfe0ff', 420, 44), lamp([-9, -25, -347], '#fff1dc', 200, 34)],
@@ -55,11 +53,18 @@ const bend = /* glsl */ `
   uniform float uTime;
   uniform float uWave;
   uniform float uPluck;
+  uniform vec2 uVoice;
   vec3 bend(vec3 p) {
     float speech = 0.55 + 0.45 * sin(uTime * 1.3 + p.x * 0.35) * sin(uTime * 0.7);
     float envelope = smoothstep(14.0, 6.0, p.x) * smoothstep(-13.0, -5.0, p.x);
     p.y += uWave * envelope * speech * (0.5 * sin(p.x * 2.3 + uTime * 3.1) + 0.34 * sin(p.x * 4.1 - uTime * 4.3) + 0.2 * sin(p.x * 7.3 + uTime * 6.0));
     p.y += uPluck * sin(3.14159 * clamp((-467.0 - p.z) / 73.0, 0.0, 1.0)) * sin(uTime * 46.0);
+    // Below the quotes it is the sound of a voice: calm, until the letters are stirred.
+    if (uVoice.y > 0.0) {
+      float near = smoothstep(15.0, 4.0, abs(p.x - uVoice.x)) * smoothstep(3.0, 0.5, abs(p.z + 590.0));
+      float beat = 0.6 + 0.4 * sin(uTime * 1.9 + p.x * 0.3);
+      p.y += uVoice.y * near * beat * (0.5 * sin(p.x * 1.7 + uTime * 3.4) + 0.32 * sin(p.x * 3.3 - uTime * 5.1) + 0.2 * sin(p.x * 5.9 + uTime * 7.3));
+    }
     return p;
   }
 `
@@ -174,15 +179,17 @@ function Anchor({ index, reach }: { index: number; reach: number }) {
 }
 
 export function GuideLine({ still }: { still: boolean }) {
-  const { pieces, flare, uTip, uPluck } = useMemo(() => {
+  const { pieces, flare, uTip, uPluck, uVoice } = useMemo(() => {
     // All pieces share these values, so they always move together.
     const uTip = { value: 0 }
     const uPluck = { value: 0 }
+    const uVoice = { value: new Vector2() }
     const uColor = { value: COLOR }
     const additive = { transparent: true, depthWrite: false, blending: AdditiveBlending }
     return {
       uTip,
       uPluck,
+      uVoice,
       flare: new ShaderMaterial({ uniforms: { uColor }, vertexShader: flareVertex, fragmentShader: flareShader, ...additive }),
       pieces: STRETCHES.map(([from, to, first, last, radius, detail]) => {
         const stretch = new Stretch(from, to)
@@ -191,6 +198,7 @@ export function GuideLine({ still }: { still: boolean }) {
           uTime: clock,
           uColor,
           uPluck: from === 'stringIn' ? uPluck : { value: 0 },
+          uVoice: from === 'stringOut' ? uVoice : { value: new Vector2() },
           uWave: { value: from === 'waveIn' ? 1 : 0 },
           uFrom: { value: stretch.from },
           uTo: { value: stretch.to },
@@ -224,6 +232,7 @@ export function GuideLine({ still }: { still: boolean }) {
     ride.drawn = uTip.value = shown * tipDistance(ride.u, ride.narrow, ride.quote)
     if (!still) clock.value += Math.min(delta, 0.1)
     uPluck.value = ride.pluck
+    uVoice.value.set(QUOTE_LINE[0] + ride.quote * QUOTE_GAP, still ? 0 : (0.34 + scroll.energy * 1.5) * quoteWeight(ride.u))
     pointAlong(ride.drawn, ride.tip)
     bendTip()
     tip.current.position.copy(ride.tip)

@@ -4,14 +4,14 @@ import { ExtrudeGeometry, MathUtils, MeshStandardMaterial, Shape } from 'three'
 import { CLIENTS, CONTACT, LOGO, QUOTE_GAP, VOICES } from '../journey'
 import { ride } from './ride'
 import { Chapter, Glow } from './screens'
-import { Words } from './Words'
+import { SoundField } from './SoundField'
 
-/** The words of the quotes, in light. */
-export function Voices({ still, specks }: { still: boolean; specks: number }) {
+/** The room around the quotes. The quotes themselves are on the page: see LivingQuote. */
+export function Voices({ still, light }: { still: boolean; light: boolean }) {
   return (
     <Chapter index={VOICES} before={0.04} after={0.08}>
-      <Glow at={[4, -17, -612]} size={[70, 40]} follow={() => ride.quote * QUOTE_GAP} color="#1f5fc4" strength={0.32} show={[6.95, 7.08]} />
-      <Words count={specks} still={still} />
+      <Glow at={[0.6, -20, -612]} size={[70, 40]} follow={() => ride.quote * QUOTE_GAP} color="#1f5fc4" strength={0.32} show={[6.95, 7.08]} />
+      <SoundField still={still} light={light} />
     </Chapter>
   )
 }
