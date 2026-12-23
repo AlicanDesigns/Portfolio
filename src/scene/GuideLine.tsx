@@ -2,7 +2,7 @@ import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Billboard, Line } from '@react-three/drei'
 import { AdditiveBlending, Color, Group, MathUtils, Mesh, PointLight, ShaderMaterial, TubeGeometry } from 'three'
-import { APOLLO, CHAT, line, PEOPLE_GAP, pointAlong, SPE, Stretch, tipDistance, VOICES } from '../journey'
+import { APOLLO, CHAT, line, pointAlong, QUOTE_GAP, SPE, Stretch, tipDistance, VOICES } from '../journey'
 import { ride } from './ride'
 
 const COLOR = new Color('#2f9dff')
@@ -26,8 +26,8 @@ const STRETCHES: [string | number, string | number, number, number, number, numb
   ['mapEnd', 'waveIn', 3.6, 5.35, 0.036, 800],
   ['waveIn', 'stringIn', 4.7, 6.35, 0.028, 1000],
   ['stringIn', 'stringOut', 5.7, 7.1, 0.03, 500],
-  ['stringOut', 'person5', 6.6, 8.2, 0.032, 700],
-  ['person5', 'logoIn', 7.6, 9.1, 0.032, 400],
+  ['stringOut', 'quote5', 6.6, 8.2, 0.032, 700],
+  ['quote5', 'logoIn', 7.6, 9.1, 0.032, 400],
   ['logoIn', 'logoOut', 7.6, 9.1, 0.05, 1200],
 ]
 
@@ -236,7 +236,7 @@ export function GuideLine({ still }: { still: boolean }) {
     lamps.current.children.forEach((child, i) => {
       const { at, color, power, reach } = LAMPS[chapter][i]
       const light = child as PointLight
-      light.position.set(at[0] + (chapter === VOICES ? ride.quote * PEOPLE_GAP : chapter === SPE ? Math.min(Math.max(ride.look.x, -8), 15) : 0), at[1], at[2] + (chapter < 2 ? 0.4 : 0))
+      light.position.set(at[0] + (chapter === VOICES ? ride.quote * QUOTE_GAP : chapter === SPE ? Math.min(Math.max(ride.look.x, -8), 15) : 0), at[1], at[2] + (chapter < 2 ? 0.4 : 0))
       light.color.set(color)
       light.intensity = power * strength
       light.distance = reach

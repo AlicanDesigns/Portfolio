@@ -4,7 +4,7 @@ import { Environment, Lightformer, PerformanceMonitor } from '@react-three/drei'
 import { Bloom, EffectComposer, Noise, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { DepthOfFieldEffect, EffectPass, ToneMappingMode } from 'postprocessing'
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
-import { APOLLO, cameraAt, CHAT, darkAt, foldAt, leadAt, liquidAt, PEOPLE_GAP, PGE, quoteWeight, restAt, rushAt, scroll, SHOP, SPE } from '../journey'
+import { APOLLO, cameraAt, CHAT, darkAt, foldAt, leadAt, liquidAt, PGE, QUOTE_GAP, quoteWeight, restAt, rushAt, scroll, SHOP, SPE } from '../journey'
 import { Apollo } from './Apollo'
 import { Atmosphere } from './Atmosphere'
 import { Chat } from './Chat'
@@ -45,11 +45,11 @@ function CameraRig({ still }: { still: boolean }) {
     ride.narrow = size.width < size.height
     ride.quote = still ? scroll.quote : MathUtils.damp(ride.quote, scroll.quote, 4, dt)
     cameraAt(ride.u, camera.position, ride.look, ride.narrow)
-    const along = ride.quote * PEOPLE_GAP * quoteWeight(ride.u)
+    const along = ride.quote * QUOTE_GAP * quoteWeight(ride.u)
     camera.position.x += along
     ride.look.x += along
     ride.focus.copy(ride.look)
-    ride.calm = 0
+    ride.calm = quoteWeight(ride.u)
     for (const [chapter, from, place] of FOCUS) {
       const t = ride.u - chapter
       const near = MathUtils.smoothstep(t, from, from + 0.1) * (1 - MathUtils.smoothstep(t, 0.85, 0.95))
@@ -170,7 +170,7 @@ export default function Scene({ still, light, paused }: { still: boolean; light:
       <Locomotive still={still} />
       <Chat still={still} />
       <Apollo still={still} />
-      <Voices still={still} />
+      <Voices still={still} specks={light ? 9000 : 22000} />
       <Contact />
       <Preload samples={light ? 2 : 4} />
       <Effects key={simple ? 'simple' : 'full'} still={still} depthBlur={!simple} />

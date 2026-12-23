@@ -351,33 +351,40 @@ export const PROJECTS: Project[] = [
 
 // Word for word. Each one is a complete, unbroken part of the published quote.
 export const QUOTES = [
+  // key: the words shown large, exactly as in the quote.
   {
     text: 'Alican is an excellent UX practitioner who consistently demonstrates a strong foundation in user experience principles and a genuine commitment to supporting his clients’ digital experience efforts.',
+    key: 'excellent UX practitioner',
     name: 'Scott Miller',
     role: 'Associate Vice President, XD North America, HCLTech',
   },
   {
     text: 'UX designers Allan & Alican continued to do a great job putting the user first in their design approach to SP&E.',
+    key: 'putting the user first',
     name: 'Steven Sides',
     role: 'Superintendent Locomotive Shop, Norfolk Southern',
   },
   {
     text: 'He’s easily in the top 1% of graduates from George Brown College, and his quality of work is outstanding.',
+    key: 'top 1%',
     name: 'Josh Gonsalves',
     role: 'Co-Founder & CEO, Contraverse',
   },
   {
     text: 'Alican is creative, reliable, and easy to work with.',
+    key: 'easy to work with',
     name: 'Faisal Ali',
     role: 'Senior UX/UI Designer, HCLTech',
   },
   {
     text: 'He is quick on his feet, learns new techniques quickly and concisely executes them.',
+    key: 'quick on his feet',
     name: 'Emre C. Aydin',
     role: 'Frontend Developer, Bam Digital',
   },
   {
     text: 'He works hard and delivers on-time!',
+    key: 'delivers on-time!',
     name: 'Nastaran Dadashi',
     role: 'Professor & Research Coordinator, George Brown College',
   },

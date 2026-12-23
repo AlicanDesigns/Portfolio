@@ -52,9 +52,11 @@ export const POLES: Point[] = [-26, -12, 2, 16, 30].map((x, i) => [x, -12.2, -11
 /** The railway in the SP&E scene. The line lies on it, as one of the rails. */
 export const TRACK = { y: -27.3, z: -360 }
 
-/** The six people in the quotes chapter, side by side on the line. */
-export const PEOPLE_GAP = 9
-export const PEOPLE: Point[] = [0, 1, 2, 3, 4, 5].map((i) => [3.4 + i * PEOPLE_GAP, i % 2 ? -17.9 : -16.7, -590 + (i % 2 ? -1.5 : 0.5)])
+/** The quotes chapter. The line runs straight along here and underlines the words above it: middle, height, depth. */
+export const QUOTE_LINE: Point = [0.6, -19.5, -590]
+/** How far the view glides along the line from one quote to the next. */
+export const QUOTE_GAP = 9
+const QUOTE_ENDS: Point[] = [0, 1, 2, 3, 4, 5].map((i) => [QUOTE_LINE[0] + 8.8 + i * QUOTE_GAP, QUOTE_LINE[1], QUOTE_LINE[2]])
 
 /** Six guitar strings run into the distance. The line is the third one. */
 export const STRINGS = [0, 1, 2, 3, 4, 5].map((i) => (i - 2.5) * 1.3)
@@ -116,13 +118,14 @@ add([-15, -25, -448], [-4, -23.9, -459], [stringX, STRING_Y, -467])
 mark('stringIn')
 add([stringX, STRING_Y, -490], [stringX, STRING_Y, -515], [stringX, STRING_Y, -540])
 mark('stringOut')
-add([0, -24, -558], [2, -23, -575])
-PEOPLE.forEach(([x, y, z], i) => {
-  // Just below each person, so it doesn't cross their initials.
-  add([x, y - 2.1, z])
-  mark('person' + i)
+add([-6, -24.4, -556], [-19, -22, -577], [-11, QUOTE_LINE[1] - 0.05, QUOTE_LINE[2]], [-1, QUOTE_LINE[1], QUOTE_LINE[2]])
+QUOTE_ENDS.forEach((end, i) => {
+  add(end)
+  mark('quote' + i)
 })
-add([58, -12, -602], [44, 3, -618], [14, 9, -632], [-6, 12.4, -637])
+// Straight on for a moment, so the last quote is underlined as well.
+add([QUOTE_LINE[0] + 8.8 + 5.45 * QUOTE_GAP, QUOTE_LINE[1], QUOTE_LINE[2]])
+add([66, -12, -602], [44, 3, -618], [14, 9, -632], [-6, 12.4, -637])
 addStraight(LOGO, 0.12)
 mark('logoOut')
 marks.logoIn = points.findIndex((p) => p.x === LOGO[0][0] && p.y === LOGO[0][1])
@@ -256,8 +259,8 @@ const cameraKeys = smoothKeys([
   [6.78, -2, -20.8, -477.5, 2, -21.8, -498],
   [6.95, -4, -17.5, -530, 0, -18, -575],
   // Voices
-  [7.14, -1.4, -19.8, -571.5, 0.4, -19.8, -590],
-  [7.76, -1, -19.8, -571, 0.6, -19.8, -590],
+  [7.14, 0.6, -19.8, -571.4, 0.6, -19.8, -590],
+  [7.76, 0.6, -19.8, -571.2, 0.6, -19.8, -590],
   // Contact
   [7.97, -5, 12.5, -600, 0, 15, -640],
   [8.2, 0, 15.4, -616, 1.2, 15.4, -640],
@@ -270,7 +273,7 @@ const phoneKeys = smoothKeys([
   [0, 0, 0], [2, 0, 0],
   [2.2, 3.2, 1.6], [2.8, 3.2, 1.6], [3, 0, 0], [3.15, 2.4, 2], [3.3, 0.5, 1.5], [3.45, 0, 1], [3.6, 1, 1.5], [3.72, 4.6, 2.4], [3.86, 4.6, 2.4],
   [4, 0, 0], [4.2, 2.8, 2.6], [4.8, 2.8, 2.6], [5, 0, 0], [5.2, 4, 2.6], [5.8, 4, 2.6], [6, 0, 0], [6.3, 3.6, 1.8], [6.8, 3.6, 1.8], [7, 0, 0],
-  [7.14, 3.6, 3.4], [7.76, 3.6, 3.4], [8, 0, 0], [8.2, 4.1, 3.4], [9, 4.1, 3.4],
+  [7.14, 0, 3.4], [7.76, 0, 3.4], [8, 0, 0], [8.2, 4.1, 3.4], [9, 4.1, 3.4],
 ])
 
 const cam: number[] = []
@@ -295,7 +298,7 @@ const tipKeys = (first: number) =>
     [2.0, along('pole0') - 6], [2.2, along('pole1')], [2.66, along('pole4')],
     [3.0, along('mapStart') - 8], [3.2, along('mapStart') + 4], [3.42, along('mapStart') + 36], [3.72, along('mapEnd') - 22],
     [3.9, along('mapEnd')], [4.2, along('locoIn') + 1], [4.62, along('locoOut') - 3], [4.76, along('locoOut')], [5.02, along('waveIn')], [5.6, along('waveOut')],
-    [5.98, along('stringIn')], [6.6, along('stringOut')], [7.12, along('person0')], [7.76, along('person0')],
+    [5.98, along('stringIn')], [6.6, along('stringOut')], [7.12, along('quote0')], [7.76, along('quote0')],
     [8.02, along('logoIn')], [8.75, along('logoOut')],
   ])
 const tipWide = tipKeys(4)
@@ -304,10 +307,10 @@ const tipNarrow = tipKeys(3.3)
 const tip: number[] = []
 export function tipDistance(u: number, narrow: boolean, quote: number) {
   const distance = (narrow ? tipNarrow : tipWide)(u, tip)[0]
-  // Among the quotes, the line reaches as far as the person who is speaking.
+  // Among the quotes, the line underlines the one that is chosen.
   const low = Math.floor(quote)
-  const reached = MathUtils.lerp(along('person' + low), along('person' + Math.min(low + 1, 5)), quote - low)
-  return distance + (reached - along('person0')) * quoteWeight(u)
+  const reached = MathUtils.lerp(along('quote' + low), along('quote' + Math.min(low + 1, 5)), quote - low)
+  return distance + (reached - along('quote0')) * quoteWeight(u)
 }
 
 /** 1 while the quotes are on screen, so the camera and the line follow the carousel. */

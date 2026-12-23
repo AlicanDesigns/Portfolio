@@ -40,6 +40,30 @@ const openProject = () => PROJECTS.find((project) => location.hash === `#work/${
 /** Page numbers. The flight after the intro has no page, so PGE is number 2. */
 const number = (i: number) => String(Math.max(i, 1)).padStart(2, '0')
 
+/** A quote whose words arrive one after another, with its key words marked. */
+function Quote({ text, mark }: { text: string; mark: string }) {
+  const [before, after] = text.split(mark)
+  const total = text.split(' ').length
+  let n = 0
+  const words = (part: string) =>
+    part.split(/( )/).map((word, i) =>
+      word === ' ' || !word ? (
+        word
+      ) : (
+        <span key={i} className="arrive" style={{ '--at': n++ / total } as CSSProperties}>
+          {word}
+        </span>
+      ),
+    )
+  return (
+    <blockquote>
+      {words(before)}
+      <mark>{words(mark)}</mark>
+      {words(after)}
+    </blockquote>
+  )
+}
+
 /** A heading whose letters come into focus one after another. Screen readers get it whole. */
 function Letters({ text }: { text: string }) {
   const words = text.split(' ')
@@ -141,7 +165,7 @@ export default function App() {
     play('step', next)
   }, [])
 
-  // The quotes also turn with the arrow keys, a sideways swipe or drag, or a click on a person.
+  // The quotes also turn with the arrow keys, a sideways swipe or drag, or a click on a name.
   useEffect(() => {
     if (!has3D) return
     const here = () => Math.floor(scroll.u) === VOICES && !openProject()
@@ -160,20 +184,17 @@ export default function App() {
     const onUp = (event: PointerEvent) => void (event.pointerType === 'mouse' && end(event.clientX, event.clientY))
     const onTouch = (event: TouchEvent) => void begin(event.touches[0].clientX, event.touches[0].clientY)
     const onLift = (event: TouchEvent) => end(event.changedTouches[0].clientX, event.changedTouches[0].clientY)
-    const onPick = (event: Event) => showQuote((event as CustomEvent<number>).detail)
     window.addEventListener('keydown', onKey)
     window.addEventListener('pointerdown', onDown)
     window.addEventListener('pointerup', onUp)
     window.addEventListener('touchstart', onTouch, { passive: true })
     window.addEventListener('touchend', onLift)
-    window.addEventListener('quote', onPick)
     return () => {
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('pointerdown', onDown)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('touchstart', onTouch)
       window.removeEventListener('touchend', onLift)
-      window.removeEventListener('quote', onPick)
     }
   }, [has3D, showQuote])
 
@@ -379,11 +400,11 @@ export default function App() {
         <section id="voices" style={size(VOICES)}>
           <div className="copy">
             {label(VOICES)}
-            <h2 className="small">What people say</h2>
+            <h2 className={has3D ? 'sr-only' : 'small'}>What people say</h2>
             <div className="quotes" aria-live={has3D ? 'polite' : undefined}>
               {QUOTES.map((item, i) => (
                 <figure key={item.name} className={!has3D || quote === i ? 'on' : i < quote ? 'before' : 'after'} aria-hidden={has3D && quote !== i}>
-                  <blockquote>{item.text}</blockquote>
+                  <Quote text={item.text} mark={item.key} />
                   <figcaption>
                     <strong>{item.name}</strong>
                     {item.role}
@@ -399,7 +420,9 @@ export default function App() {
                   </svg>
                 </button>
                 {QUOTES.map((item, i) => (
-                  <button key={item.name} type="button" className="dot" aria-label={item.name} aria-current={quote === i ? 'true' : undefined} onClick={() => showQuote(i)} />
+                  <button key={item.name} type="button" className="who" aria-current={quote === i ? 'true' : undefined} onClick={() => showQuote(i)}>
+                    <span>{item.name}</span>
+                  </button>
                 ))}
                 <button type="button" className="arrow" aria-label="Next quote" aria-disabled={quote === QUOTES.length - 1} onClick={() => showQuote(quote + 1)}>
                   <svg viewBox="0 0 24 24" aria-hidden="true">
