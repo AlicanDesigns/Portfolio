@@ -232,7 +232,7 @@ export function GuideLine({ still }: { still: boolean }) {
     // Lamps dim, move and come back while the picture is rippling between chapters.
     const chapter = MathUtils.clamp(Math.floor(ride.u + 0.02), 0, LAMPS.length - 1)
     const edge = Math.abs(ride.u + 0.02 - Math.round(ride.u + 0.02))
-    const strength = ride.u < 1.5 ? 1 : MathUtils.smoothstep(edge, 0, 0.08)
+    const strength = ride.u < 1.2 ? 1 : MathUtils.smoothstep(edge, 0, 0.08)
     lamps.current.children.forEach((child, i) => {
       const { at, color, power, reach } = LAMPS[chapter][i]
       const light = child as PointLight

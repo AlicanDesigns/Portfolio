@@ -4,8 +4,8 @@ import { Uniform, Vector2 } from 'three'
 // Everything the "camera lens" does to the finished picture:
 // - streaks outwards when the ride is fast
 // - splits colours slightly towards the edges
-// - bends the image like liquid between the intro and the about text
-// - folds it like marbled ink between chapters, and darkens all but the line
+// - bends the image like liquid on the way from the intro to the first project
+// - folds it like marbled ink between projects, and darkens all but the line
 const shader = /* glsl */ `
   uniform float uLiquid;
   uniform float uClock;

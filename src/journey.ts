@@ -5,7 +5,8 @@ import { CatmullRomCurve3, Curve, MathUtils, Vector3 } from 'three'
 // the third chapter (they start at 0).
 
 export const INTRO = 0
-export const ABOUT = 1
+/** The flight from the intro to the first project. It has no page of its own: the intro's scrolling covers it. */
+export const FLIGHT = 1
 export const PGE = 2
 export const SHOP = 3
 export const SPE = 4
@@ -15,9 +16,8 @@ export const VOICES = 7
 export const CONTACT = 8
 
 export const CHAPTERS = [
-  { id: 'intro', label: 'Intro', height: 580, rest: 0 },
-  // Part of the first page: it has no number or menu line of its own.
-  { id: 'about', label: 'Intro', height: 300, rest: 0.3 },
+  { id: 'intro', label: 'Intro', height: 640, rest: 0 },
+  { id: 'flight', label: '', height: 0, rest: 0 },
   { id: 'pge', label: 'PGE', height: 480, rest: 0.62 },
   { id: 'shop-map', label: 'Shop Map', height: 580, rest: 0.74 },
   { id: 'spe', label: 'SP&E', height: 460, rest: 0.55 },
@@ -201,16 +201,16 @@ function smoothKeys(keys: number[][]) {
 
 // --- The camera -----------------------------------------------------------
 
-// The opening ride from the hero to the About scene keeps its own curve.
+// The dive out of the hero, through the sharp turn, keeps its own curve.
 const openingPath = new CatmullRomCurve3(
   [[0, 0, 11], [0.4, -6, 9.5], [1.4, -18.5, 6.5], [-1, -18, -5], [-2, -19.5, -16], [-1.5, -21.8, -22]].map(([x, y, z]) => new Vector3(x, y, z)),
 )
 const openingLook = new CatmullRomCurve3(
   [[0, 0, 0], [0.2, -10, 0], [-0.5, -22, -4], [-4.5, -18.5, -19], [-3.5, -23, -34], [-1.5, -23.9, -46]].map(([x, y, z]) => new Vector3(x, y, z)),
 )
-const opening = Array.from({ length: 21 }, (_, i) => {
+const opening = Array.from({ length: 14 }, (_, i) => {
   const p = i / 20
-  // Slightly slower as it leaves the hero and reaches the second scene.
+  // Slightly slower as it leaves the hero.
   const t = MathUtils.lerp(p, MathUtils.smootherstep(p, 0, 1), 0.45)
   return [p, ...openingPath.getPoint(t).toArray(), ...openingLook.getPoint(t).toArray()]
 })
@@ -218,8 +218,9 @@ const opening = Array.from({ length: 21 }, (_, i) => {
 // [time, camera x y z, looking at x y z]
 const cameraKeys = smoothKeys([
   ...opening,
-  [1.55, -0.8, -21.4, -23.6, -1.1, -23.4, -46],
-  [1.8, 3, -12, -38, 1, -14.5, -64],
+  // Along the line and up, towards the mountains.
+  [1.0, -1.4, -19.6, -20, -0.5, -19, -46],
+  [1.4, 0.6, -14.5, -39, 0.6, -14.5, -76],
   [2.0, -5, -10.5, -68, 2, -16.5, -112],
   // PGE
   [2.2, -7, -17.4, -87, 2, -17.4, -112],
@@ -266,7 +267,7 @@ const cameraKeys = smoothKeys([
 // On upright phones the main object sits above the text, so the camera shifts
 // sideways and aims lower: [time, shift x, aim lower].
 const phoneKeys = smoothKeys([
-  [0, 0, 0], [0.6, 0, 0], [1, 3.3, 0], [1.6, 3.3, 0], [2, 0, 0],
+  [0, 0, 0], [2, 0, 0],
   [2.2, 3.2, 1.6], [2.8, 3.2, 1.6], [3, 0, 0], [3.15, 2.4, 2], [3.3, 0.5, 1.5], [3.45, 0, 1], [3.6, 1, 1.5], [3.72, 4.6, 2.4], [3.86, 4.6, 2.4],
   [4, 0, 0], [4.2, 2.8, 2.6], [4.8, 2.8, 2.6], [5, 0, 0], [5.2, 4, 2.6], [5.8, 4, 2.6], [6, 0, 0], [6.3, 3.6, 1.8], [6.8, 3.6, 1.8], [7, 0, 0],
   [7.14, 3.6, 3.4], [7.76, 3.6, 3.4], [8, 0, 0], [8.2, 4.1, 3.4], [9, 4.1, 3.4],
@@ -291,7 +292,7 @@ export function cameraAt(u: number, position: Vector3, look: Vector3, narrow: bo
 const tipKeys = (first: number) =>
   smoothKeys([
     [0, along(first)], [0.2, along(5.1)], [0.4, along(6.7)], [0.6, along(8.6)], [0.8, along(10.6)], [1, along('about')],
-    [1.6, along('about') + 3], [2.0, along('pole0') - 6], [2.2, along('pole1')], [2.66, along('pole4')],
+    [2.0, along('pole0') - 6], [2.2, along('pole1')], [2.66, along('pole4')],
     [3.0, along('mapStart') - 8], [3.2, along('mapStart') + 4], [3.42, along('mapStart') + 36], [3.72, along('mapEnd') - 22],
     [3.9, along('mapEnd')], [4.2, along('locoIn') + 1], [4.62, along('locoOut') - 3], [4.76, along('locoOut')], [5.02, along('waveIn')], [5.6, along('waveOut')],
     [5.98, along('stringIn')], [6.6, along('stringOut')], [7.12, along('person0')], [7.76, along('person0')],
@@ -314,7 +315,7 @@ export const quoteWeight = (u: number) => MathUtils.smoothstep(u, VOICES - 0.02,
 
 // --- Mood and transitions -------------------------------------------------
 
-/** 0 in the first scene's colours, 1 in the second's. */
+/** 0 in the hero's colours, 1 in those of the flight. */
 export const moodAt = (u: number) => MathUtils.smoothstep(u, 0.38, 0.72)
 
 /** Chapter number for colours, blending from one to the next around each border. */
@@ -324,9 +325,9 @@ export function colourAt(u: number) {
   return border - 1 + MathUtils.smoothstep(u, border - 0.14, border + 0.1)
 }
 
-// Between chapters, in three beats: the picture melts, everything but the line
-// goes dark, and the next place rushes in. The intro and the about text are one
-// page, with a softer ripple between them.
+// Between projects, in three beats: the picture melts, everything but the line
+// goes dark, and the next place rushes in. The way from the intro to the first
+// project is one long flight, with a softer ripple after the dive.
 
 /** Strength of that ripple. */
 export function liquidAt(u: number) {
@@ -336,7 +337,7 @@ export function liquidAt(u: number) {
 /** Time from the nearest border between chapters, or null when there is none. */
 function fromBorder(u: number) {
   const border = Math.round(u)
-  return border < PGE || border > CONTACT ? null : u - border
+  return border < SHOP || border > CONTACT ? null : u - border
 }
 /** The picture folds like marbled ink. */
 export function foldAt(u: number) {
@@ -363,7 +364,7 @@ export function leadAt(u: number) {
 export function copyParts(chapter: number, u: number): [number, number] {
   const t = u - chapter
   const [in0, in1, out0, out1] =
-    chapter === INTRO ? [-2, -1, 0.02, 0.1] : chapter === ABOUT ? [-0.12, 0.05, 0.6, 0.72] : chapter === VOICES ? [0.06, 0.16, 0.76, 0.88] : [0.07, 0.19, 0.8, 0.91]
+    chapter === INTRO ? [-2, -1, 0.02, 0.1] : chapter === VOICES ? [0.06, 0.16, 0.76, 0.88] : [0.07, 0.19, 0.8, 0.91]
   const out = chapter === CONTACT ? 1 : 1 - MathUtils.smoothstep(t, out0, out1)
   return [MathUtils.smoothstep(t, in0, in1), out]
 }
@@ -373,9 +374,24 @@ export function copyAt(chapter: number, u: number) {
   return come * left
 }
 
+/** The chapter whose page is on screen. */
+export const pageAt = (u: number) => (u < PGE ? INTRO : Math.min(Math.floor(u), CONTACT))
+
+/** From how far the intro page is scrolled (0 to 1) to time: calm in the dive, faster in the flight, and into PGE without a jolt. */
+export function introTime(k: number) {
+  const dive = 0.55
+  if (k < dive) return k * 1.1
+  const h = 1 - dive
+  const x = (k - dive) / h
+  const from = dive * 1.1
+  const x2 = x * x
+  const x3 = x2 * x
+  return (2 * x3 - 3 * x2 + 1) * from + (x3 - 2 * x2 + x) * h * 1.1 + (3 * x2 - 2 * x3) * PGE + (x3 - x2) * h * (CHAPTERS[INTRO].height / CHAPTERS[PGE].height)
+}
+
 /** Reduced motion: one calm view per chapter instead of a ride. */
 export function restAt(u: number) {
-  const chapter = MathUtils.clamp(Math.floor(u + 0.001), 0, CONTACT)
+  const chapter = pageAt(u + 0.001)
   return chapter + CHAPTERS[chapter].rest
 }
 

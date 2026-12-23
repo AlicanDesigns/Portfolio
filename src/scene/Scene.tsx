@@ -63,7 +63,7 @@ function CameraRig({ still }: { still: boolean }) {
       heading.copy(camera.position).sub(last)
       if (heading.length() > 0.004) {
         heading.normalize().multiplyScalar(20).add(camera.position).project(camera)
-        const ahead = heading.z < 1 && ride.u > 1.5
+        const ahead = heading.z < 1 && ride.u > 2
         ride.heading.x = MathUtils.damp(ride.heading.x, ahead ? MathUtils.clamp(heading.x, -0.5, 0.5) : 0, 4, dt)
         ride.heading.y = MathUtils.damp(ride.heading.y, ahead ? MathUtils.clamp(heading.y, -0.5, 0.5) : 0, 4, dt)
       }
@@ -81,7 +81,7 @@ function CameraRig({ still }: { still: boolean }) {
     }
     camera.lookAt(ride.look)
     // Lean into the ride a little, like a camera on a rail.
-    if (!still) camera.rotateZ(Math.sin(ride.u * Math.PI * 2) * (ride.u < 1.5 ? 0.07 : 0.035))
+    if (!still) camera.rotateZ(Math.sin(ride.u * Math.PI * 2) * MathUtils.lerp(0.07, 0.035, MathUtils.smoothstep(ride.u, 1, 2)))
 
     // Narrow screens see a wider angle, so the objects still fit.
     const lens = camera as PerspectiveCamera
@@ -111,8 +111,8 @@ function Effects({ still, depthBlur }: { still: boolean; depthBlur: boolean }) {
   useEffect(() => () => blur?.dispose(), [blur])
 
   useFrame(({ clock }) => {
-    // The first page keeps its own, stronger streak. Later there are designs to read.
-    const most = ride.u < 1.5 ? 0.32 : 0.15 * (1 - ride.calm * 0.7)
+    // The way to the first project keeps its own, stronger streak. Later there are designs to read.
+    const most = ride.u < 2 ? 0.32 : 0.15 * (1 - ride.calm * 0.7)
     const streak = still ? 0 : MathUtils.clamp((ride.speed - 0.03) * 1.7, 0, most)
     const rush = still ? 0 : rushAt(ride.u) * MathUtils.clamp(ride.speed * 5, 0, 1) * 0.1
     lens.set({

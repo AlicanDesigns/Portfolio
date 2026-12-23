@@ -2,12 +2,10 @@ import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
 import { CanvasTexture, Group, MathUtils, SRGBColorSpace } from 'three'
-import { ride } from './ride'
 
-type Kind = 'phone' | 'page' | 'card' | 'nav' | 'side' | 'feature'
+type Kind = 'phone' | 'page' | 'card'
 type Triple = [number, number, number]
 
-const ACCENT = '#59b8ff'
 const PIXELS_PER_UNIT = 240
 
 /** Draws a fine-lined wireframe. These are abstract shapes, not real projects. */
@@ -19,7 +17,7 @@ function drawWireframe(kind: Kind, w: number, h: number) {
   // From here on, one drawing unit is one 3D unit, so lines match on every panel.
   c.scale(PIXELS_PER_UNIT, PIXELS_PER_UNIT)
   c.lineWidth = 0.012
-  const m = kind === 'nav' ? 0.3 : 0.2
+  const m = 0.2
 
   const box = (x: number, y: number, bw: number, bh: number, r: number) => {
     c.beginPath()
@@ -54,19 +52,11 @@ function drawWireframe(kind: Kind, w: number, h: number) {
     box(x, y, bw, bh, 0.06)
     c.stroke()
   }
-  const button = (x: number, y: number, bw: number, bh: number, filled: boolean) => {
-    c.globalAlpha = filled ? 1 : 0.6
-    c.fillStyle = c.strokeStyle = filled ? ACCENT : '#ffffff'
+  const button = (x: number, y: number, bw: number, bh: number) => {
+    c.globalAlpha = 0.6
+    c.strokeStyle = '#ffffff'
     box(x, y, bw, bh, bh / 2)
-    if (filled) c.fill()
-    else c.stroke()
-  }
-  const dot = (x: number, y: number, r: number, alpha: number) => {
-    c.globalAlpha = alpha
-    c.fillStyle = '#ffffff'
-    c.beginPath()
-    c.arc(x, y, r, 0, Math.PI * 2)
-    c.fill()
+    c.stroke()
   }
 
   // The bright rim of the glass.
@@ -75,45 +65,14 @@ function drawWireframe(kind: Kind, w: number, h: number) {
   box(0.02, 0.02, w - 0.04, h - 0.04, 0.09)
   c.stroke()
 
-  if (kind === 'nav') {
-    dot(m + 0.08, h / 2, 0.09, 0.95)
-    text(m + 0.34, h / 2 - 0.02, 0.9, 0.04, 0.8)
-    for (let i = 0; i < 4; i++) text(w - 4.4 + i * 0.75, h / 2 - 0.014, 0.42)
-    button(w - m - 0.95, h / 2 - 0.15, 0.95, 0.3, false)
-  } else if (kind === 'side') {
-    text(m, 0.32, 0.6, 0.028, 0.3)
-    for (let i = 0; i < 7; i++) {
-      const y = 0.72 + i * 0.44
-      if (i === 1) {
-        c.globalAlpha = 0.14
-        c.fillStyle = ACCENT
-        box(m - 0.08, y - 0.15, w - m * 2 + 0.16, 0.32, 0.07)
-        c.fill()
-      }
-      dot(m + 0.06, y + 0.014, 0.045, i === 1 ? 1 : 0.4)
-      text(m + 0.26, y, [1.1, 0.8, 1.25, 0.7, 1, 0.9, 0.6][i], 0.028, i === 1 ? 0.95 : 0.42)
-    }
-    dot(m + 0.12, h - 0.38, 0.12, 0.3)
-    text(m + 0.36, h - 0.4, 0.8)
-  } else if (kind === 'feature') {
-    text(0.4, 0.5, 0.7, 0.028, 0.45)
-    text(0.4, 0.85, 3.1, 0.11, 0.95)
-    text(0.4, 1.12, 2.3, 0.11, 0.95)
-    text(0.4, 1.52, 2.7)
-    text(0.4, 1.66, 2.4)
-    button(0.4, 2.1, 1.15, 0.36, true)
-    button(1.7, 2.1, 1.05, 0.36, false)
-    image(w * 0.52, 0.24, w * 0.48 - 0.24, h - 0.48)
-  } else {
-    const imageHeight = h * (kind === 'phone' ? 0.46 : 0.54)
-    image(m, m, w - m * 2, imageHeight)
-    const top = m + imageHeight + 0.2
-    text(m, top, (w - m * 2) * 0.62, 0.06, 0.92)
-    text(m, top + 0.18, (w - m * 2) * 0.88)
-    text(m, top + 0.28, (w - m * 2) * 0.7)
-    if (kind === 'phone') button(m, h - m - 0.26, w - m * 2, 0.26, false)
-    if (kind === 'page') button(w - m - 0.7, h - m - 0.22, 0.7, 0.22, false)
-  }
+  const imageHeight = h * (kind === 'phone' ? 0.46 : 0.54)
+  image(m, m, w - m * 2, imageHeight)
+  const top = m + imageHeight + 0.2
+  text(m, top, (w - m * 2) * 0.62, 0.06, 0.92)
+  text(m, top + 0.18, (w - m * 2) * 0.88)
+  text(m, top + 0.28, (w - m * 2) * 0.7)
+  if (kind === 'phone') button(m, h - m - 0.26, w - m * 2, 0.26)
+  if (kind === 'page') button(w - m - 0.7, h - m - 0.22, 0.7, 0.22)
 
   const texture = new CanvasTexture(canvas)
   texture.colorSpace = SRGBColorSpace
@@ -190,45 +149,6 @@ function LoosePanels({ still }: { still: boolean }) {
   )
 }
 
-// The same kind of pieces, which fly together into one interface.
-const BLOCKS: { kind: Kind; size: [number, number]; at: Triple; from: Triple; spin: Triple }[] = [
-  { kind: 'nav', size: [12, 0.8], at: [0, 3.25, 0], from: [3, 7, 6], spin: [1.1, 0.5, 0.4] },
-  { kind: 'side', size: [2.4, 5.7], at: [-4.8, -0.15, 0.25], from: [-8, 3, 5], spin: [0.3, 1.5, -0.6] },
-  { kind: 'feature', size: [9.4, 3], at: [1.3, 1.2, 0.5], from: [5, 2, 9], spin: [-0.9, -0.8, 0.5] },
-  { kind: 'card', size: [3, 2.5], at: [-1.9, -1.75, 0.8], from: [-5, -3, 8], spin: [1.2, 0.7, 0.9] },
-  { kind: 'card', size: [3, 2.5], at: [1.3, -1.75, 0.8], from: [2, -4, 10], spin: [-1, 0.9, -0.8] },
-  { kind: 'card', size: [3, 2.5], at: [4.5, -1.75, 0.8], from: [9, -1, 5], spin: [0.6, -1.6, 0.7] },
-]
-
-function Interface({ still }: { still: boolean }) {
-  const group = useRef<Group>(null)
-  useFrame(({ clock }) => {
-    if (!group.current) return
-    if (!still) group.current.position.y = -20.3 + Math.sin(clock.elapsedTime * 0.5) * 0.12
-    group.current.children.forEach((block, i) => {
-      const { at, from, spin } = BLOCKS[i]
-      const start = 0.62 + i * 0.03
-      const apart = 1 - MathUtils.smootherstep(ride.u, start, start + 0.22)
-      block.position.set(at[0] + from[0] * apart, at[1] + from[1] * apart, at[2] + from[2] * apart)
-      block.rotation.set(spin[0] * apart, spin[1] * apart, spin[2] * apart)
-    })
-  })
-  return (
-    <group ref={group} position={[1.9, -20.3, -46]} rotation={[0, -0.3, 0]}>
-      {BLOCKS.map(({ kind, size }, i) => (
-        <group key={i}>
-          <Panel kind={kind} w={size[0]} h={size[1]} />
-        </group>
-      ))}
-    </group>
-  )
-}
-
 export function Panels({ still }: { still: boolean }) {
-  return (
-    <>
-      <LoosePanels still={still} />
-      <Interface still={still} />
-    </>
-  )
+  return <LoosePanels still={still} />
 }

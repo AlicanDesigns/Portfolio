@@ -200,7 +200,7 @@ const PHONES = [
 
 export function Pge({ still }: { still: boolean }) {
   return (
-    <Chapter index={PGE} before={0.3} after={0.05}>
+    <Chapter index={PGE} before={1.45} after={0.05}>
       <mesh position={[0, GROUND, -130]} rotation-x={-Math.PI / 2}>
         <planeGeometry args={[240, 90]} />
         <meshStandardMaterial color="#060c14" roughness={0.95} />

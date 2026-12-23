@@ -17,7 +17,7 @@ const mood = (deep: string, glow: string, key: string, fog: [number, number], li
 // One set of colours per chapter, in the same order as CHAPTERS.
 const MOODS = [
   mood('#010207', '#0c1238', '#9fb2ff', [14, 46]),
-  mood('#040201', '#331404', '#ffb066', [14, 46]),
+  mood('#01030a', '#0a2350', '#93bbff', [18, 74], 1.2),
   mood('#01040b', '#0b3148', '#8fc4ff', [22, 90], 1.3),
   mood('#030302', '#241d10', '#ffe0a6', [30, 95]),
   mood('#020407', '#10283a', '#bcd8ff', [30, 80], 1.6),

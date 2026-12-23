@@ -240,7 +240,7 @@ export function Screen({ names, width, height, radius = 0.12, phone = false, bri
 
   const frame = useRef<Group>(null)
   useFrame((_, delta) => {
-    if (Math.abs(ride.u - chapter - 0.5) > 1) return
+    if (Math.abs(ride.u - chapter - 0.5) > 1) return void (frame.current && (frame.current.visible = false))
     const u = material.uniforms
     const at = MathUtils.clamp(step ? step() : 0, 0, names.length - 1)
     const index = Math.min(Math.floor(at), Math.max(names.length - 2, 0))

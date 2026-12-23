@@ -6,7 +6,7 @@ import Lenis from 'lenis'
 import logo from './assets/logo.svg'
 import { CaseStudy, Shot } from './CaseStudy'
 import { LINKEDIN, PROJECTS, QUOTES } from './content'
-import { ABOUT, APOLLO, CHAPTERS, CONTACT, copyAt, copyParts, PGE, scroll, VOICES } from './journey'
+import { APOLLO, CHAPTERS, CONTACT, copyAt, copyParts, FLIGHT, introTime, pageAt, PGE, scroll, VOICES } from './journey'
 import { isMuted, play, setMuted, setStrings, wakeSound } from './sound'
 
 gsap.registerPlugin(ScrollTrigger, useGSAP)
@@ -37,8 +37,8 @@ class SceneGuard extends Component<{ children: ReactNode; onFail: () => void }, 
 }
 
 const openProject = () => PROJECTS.find((project) => location.hash === `#work/${project.id}`)
-/** The intro and the about text are one page, so they share a number. */
-const number = (i: number) => String(Math.max(i, ABOUT)).padStart(2, '0')
+/** Page numbers. The flight after the intro has no page, so PGE is number 2. */
+const number = (i: number) => String(Math.max(i, 1)).padStart(2, '0')
 
 /** A heading whose letters come into focus one after another. Screen readers get it whole. */
 function Letters({ text }: { text: string }) {
@@ -193,21 +193,24 @@ export default function App() {
 
   useGSAP(
     () => {
-      const sections = CHAPTERS.map((chapter) => document.getElementById(chapter.id)!)
-      const copies = sections.map((section) => section.querySelector<HTMLElement>('.copy')!)
+      const pages = CHAPTERS.flatMap(({ id }, i) => {
+        const section = document.getElementById(id)
+        return section ? [{ i, section, copy: section.querySelector<HTMLElement>('.copy')! }] : []
+      })
 
       const update = () => {
         // Which chapter we are in, and how far through it.
-        let index = sections.length - 1
-        while (index > 0 && scrollY < sections[index].offsetTop) index--
-        const section = sections[index]
+        let page = pages.length - 1
+        while (page > 0 && scrollY < pages[page].section.offsetTop) page--
+        const { i: index, section } = pages[page]
         const room = index === CONTACT ? section.offsetHeight - innerHeight : section.offsetHeight
-        const u = index + gsap.utils.clamp(0, 1, (scrollY - section.offsetTop) / Math.max(room, 1))
+        const through = gsap.utils.clamp(0, 1, (scrollY - section.offsetTop) / Math.max(room, 1))
+        const u = index === 0 ? introTime(through) : index + through
         scroll.u = u
-        setActive(Math.min(Math.floor(u + 0.06), CONTACT))
+        setActive(pageAt(u + 0.06))
         if (!has3D) return
-        copies.forEach((copy, i) => {
-          const shown = setup.still ? Number(Math.floor(u + 0.001) === i || (i === CONTACT && u >= CONTACT)) : copyAt(i, u)
+        pages.forEach(({ i, copy }) => {
+          const shown = setup.still ? Number(pageAt(u + 0.001) === i) : copyAt(i, u)
           const [come, left] = setup.still ? [shown, 1] : copyParts(i, u)
           copy.style.visibility = shown > 0 ? 'visible' : 'hidden'
           copy.style.setProperty('--shown', String(shown))
@@ -305,8 +308,8 @@ export default function App() {
         </div>
         {CHAPTERS.map(
           (chapter, i) =>
-            i !== ABOUT && (
-              <a key={chapter.id} href={`#${chapter.id}`} aria-current={active === i || (i === 0 && active === ABOUT) ? 'true' : undefined}>
+            i !== FLIGHT && (
+              <a key={chapter.id} href={`#${chapter.id}`} aria-current={active === i ? 'true' : undefined}>
                 <span>{number(i)}</span>
                 {chapter.label}
               </a>
@@ -325,19 +328,13 @@ export default function App() {
               <wbr />
               +Interfaces
             </h1>
-            {has3D && <p className="hint">Scroll to follow the line</p>}
-          </div>
-        </section>
-
-        <section id="about" style={size(ABOUT)}>
-          <div className="copy">
-            <h2>Intuitive digital experiences</h2>
             <p>
               I help transform business and user needs into intuitive digital experiences through creative &amp; empathetic UX design.
             </p>
             <p>
               Currently at <a href="https://www.hcltech.com/">HCLTech</a>
             </p>
+            {has3D && <p className="hint">Scroll to follow the line</p>}
           </div>
         </section>
 

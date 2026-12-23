@@ -4,8 +4,8 @@ import { AdditiveBlending, Color, MathUtils, Mesh, Vector3 } from 'three'
 import { moodAt } from '../journey'
 import { ride } from './ride'
 
-// The dotted canvas of a design tool, as a backdrop in the first scene and a
-// floor in the second. It is only visible where light falls on it.
+// The dotted canvas of a design tool, as a backdrop in the hero and a
+// floor below the flight to the first project. It is only visible where light falls on it.
 
 const vertexShader = /* glsl */ `
   varying vec2 vPlane;
@@ -40,16 +40,6 @@ const dotShader = /* glsl */ `
   }
 `
 
-const glowShader = /* glsl */ `
-  uniform vec3 uColor;
-  uniform float uStrength;
-  varying vec2 vPlane;
-  void main() {
-    float r = length(vPlane / vec2(20.0, 11.0));
-    gl_FragColor = vec4(uColor * pow(max(1.0 - r, 0.0), 2.2) * uStrength, 1.0);
-  }
-`
-
 const TIP_COLOR = new Color('#2f9dff')
 
 type Strength = { value: number }
@@ -76,23 +66,14 @@ function Dots({ color, focus, reach, strength }: { color: string; focus: [number
 }
 
 export function DesignCanvas() {
-  const { back, floor, strength } = useMemo(() => ({ back: { value: 1 }, floor: { value: 0 }, strength: { value: 0 } }), [])
+  const { back, floor } = useMemo(() => ({ back: { value: 1 }, floor: { value: 0 } }), [])
   const backdrop = useRef<Mesh>(null)
-  const glow = useMemo(
-    () => ({
-      uniforms: { uColor: { value: new Color('#ff8436') }, uStrength: strength },
-      vertexShader,
-      fragmentShader: glowShader,
-    }),
-    [strength],
-  )
   useFrame(() => {
     const mood = moodAt(ride.u)
     back.value = 1 - mood
     // Fades as the camera leaves for the first project.
-    const leaving = 1 - MathUtils.smoothstep(ride.u, 1.62, 1.85)
+    const leaving = 1 - MathUtils.smoothstep(ride.u, 1.1, 1.6)
     floor.value = mood * leaving
-    strength.value = mood * leaving * 0.42
     // Out of the way once the camera has flown past it.
     if (backdrop.current) backdrop.current.visible = back.value > 0.01
   })
@@ -105,12 +86,7 @@ export function DesignCanvas() {
       </mesh>
       <mesh position={[0, -26.2, -50]} rotation-x={-Math.PI / 2}>
         <planeGeometry args={[90, 70]} />
-        <Dots color="#ff9a4a" focus={[2, -26.2, -44]} reach={17} strength={floor} />
-      </mesh>
-      {/* Light source behind the finished interface. */}
-      <mesh position={[3.5, -19.5, -54]}>
-        <planeGeometry args={[40, 22]} />
-        <shaderMaterial args={[glow]} transparent depthWrite={false} blending={AdditiveBlending} />
+        <Dots color="#4f7dff" focus={[2, -26.2, -44]} reach={17} strength={floor} />
       </mesh>
     </>
   )
