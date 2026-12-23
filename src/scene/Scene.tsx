@@ -4,7 +4,7 @@ import { Environment, Lightformer, PerformanceMonitor } from '@react-three/drei'
 import { Bloom, EffectComposer, Noise, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { DepthOfFieldEffect, EffectPass, ToneMappingMode } from 'postprocessing'
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
-import { cameraAt, liquidAt, restAt, scroll } from '../journey'
+import { APOLLO, cameraAt, CHAT, liquidAt, PEOPLE_GAP, PGE, quoteWeight, restAt, scroll, SHOP, SPE } from '../journey'
 import { Apollo } from './Apollo'
 import { Atmosphere } from './Atmosphere'
 import { Chat } from './Chat'
@@ -19,6 +19,16 @@ import { ride } from './ride'
 import { Chapter, Preload } from './screens'
 import { ShopMap } from './ShopMap'
 
+// The depth blur focuses on the screens, so the designs on them stay sharp:
+// [chapter, from, place].
+const FOCUS: [number, number, Vector3][] = [
+  [PGE, 0.05, new Vector3(5.1, -17.6, -105.2)],
+  [SHOP, 0.5, new Vector3(8, -18.7, -280)],
+  [SPE, 0.1, new Vector3(0, -21, -358)],
+  [CHAT, 0.08, new Vector3(4, -25.6, -430.5)],
+  [APOLLO, 0.05, new Vector3(5.4, -20, -492)],
+]
+
 function CameraRig({ still }: { still: boolean }) {
   const sway = useMemo(() => ({ x: 0, y: 0 }), [])
   const last = useMemo(() => new Vector3(0, 0, 11), [])
@@ -32,7 +42,17 @@ function CameraRig({ still }: { still: boolean }) {
     else if (!started.current) ride.u = scroll.u
     else ride.u = MathUtils.damp(ride.u, scroll.u, 5, dt)
     ride.narrow = size.width < size.height
+    ride.quote = still ? scroll.quote : MathUtils.damp(ride.quote, scroll.quote, 4, dt)
     cameraAt(ride.u, camera.position, ride.look, ride.narrow)
+    const along = ride.quote * PEOPLE_GAP * quoteWeight(ride.u)
+    camera.position.x += along
+    ride.look.x += along
+    ride.focus.copy(ride.look)
+    for (const [chapter, from, place] of FOCUS) {
+      const t = ride.u - chapter
+      const near = MathUtils.smoothstep(t, from, from + 0.1) * (1 - MathUtils.smoothstep(t, 0.85, 0.95))
+      if (near > 0) ride.focus.lerp(chapter === SPE ? place.setX(camera.position.x) : place, near)
+    }
     const speed = still || !started.current ? 0 : camera.position.distanceTo(last) / Math.max(dt, 0.001) / 60
     ride.speed = MathUtils.damp(ride.speed, speed, 6, dt)
     last.copy(camera.position)
@@ -69,7 +89,7 @@ function Effects({ still, depthBlur }: { still: boolean; depthBlur: boolean }) {
   const blur = useMemo(() => {
     if (!depthBlur) return null
     const effect = new DepthOfFieldEffect(camera, { worldFocusRange: 21, bokehScale: 3.2, resolutionScale: 0.75 })
-    effect.target = ride.look
+    effect.target = ride.focus
     return effect
   }, [camera, depthBlur])
   useEffect(() => () => blur?.dispose(), [blur])
@@ -86,7 +106,7 @@ function Effects({ still, depthBlur }: { still: boolean; depthBlur: boolean }) {
       <Bloom mipmapBlur intensity={0.95} luminanceThreshold={1} luminanceSmoothing={0.3} radius={0.86} />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
       <Vignette offset={0.22} darkness={0.78} />
-      <Noise premultiply opacity={0.35} />
+      <Noise premultiply opacity={0.14} />
     </EffectComposer>
   )
 }

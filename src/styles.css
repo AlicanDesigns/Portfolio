@@ -95,6 +95,13 @@ img {
   font-size: 0.875rem;
 }
 
+.views button {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-decoration: underline;
+}
+
 .counter {
   font-variant-numeric: tabular-nums;
 }
@@ -140,6 +147,13 @@ img {
   opacity: 0.8;
 }
 
+/* A dark backing, for when a bright screen passes behind it. */
+.rail a[aria-current] {
+  padding: 0.15rem 0.6rem;
+  border-radius: 1rem;
+  background: rgb(1 2 7 / 0.72);
+}
+
 .rail a[aria-current],
 .rail a:hover,
 .rail a:focus-visible {
@@ -178,7 +192,7 @@ main {
 }
 
 #intro .copy {
-  max-width: 48rem;
+  max-width: min(80rem, 100vw - 2 * var(--edge));
 }
 
 h1,
@@ -293,16 +307,105 @@ h2 {
 .quotes figure {
   grid-area: 1 / 1;
   opacity: 0;
-  transition: opacity 0.5s;
+  transition:
+    opacity 0.45s,
+    transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
+/* The quotes slide sideways: earlier ones to the left, later ones to the right. */
 .quotes figure:not(.on) {
-  position: absolute;
-  bottom: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.3s,
+    transform 0.5s cubic-bezier(0.5, 0, 0.8, 0.4),
+    visibility 0s 0.5s;
+}
+
+.quotes .before {
+  transform: translateX(-5rem);
+}
+
+.quotes .after {
+  transform: translateX(5rem);
 }
 
 .quotes figure.on {
   opacity: 1;
+}
+
+.turn {
+  display: flex;
+  align-items: center;
+  margin-top: 1.5rem;
+}
+
+.arrow {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / 0.45);
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.35);
+  transition:
+    border-color 0.25s,
+    color 0.25s,
+    opacity 0.25s;
+}
+
+.arrow:first-child {
+  margin-right: 0.75rem;
+}
+
+.arrow:last-child {
+  margin-left: 0.75rem;
+}
+
+.arrow:hover {
+  border-color: var(--line);
+  color: var(--line);
+}
+
+.arrow[aria-disabled='true'] {
+  opacity: 0.35;
+}
+
+.arrow svg {
+  width: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.dot {
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.dot::before {
+  content: '';
+  display: block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin: auto;
+  border-radius: 1rem;
+  background: rgb(255 255 255 / 0.5);
+  transition:
+    width 0.3s,
+    background 0.3s;
+}
+
+.dot:hover::before {
+  background: #fff;
+}
+
+.dot[aria-current]::before {
+  width: 1.4rem;
+  background: var(--line);
 }
 
 .quotes blockquote {
@@ -536,8 +639,18 @@ html:has(.case[open]) {
   border-radius: 0.5rem;
 }
 
+.flat #voices .copy {
+  max-width: none;
+}
+
 .flat .quotes {
-  gap: 3rem;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  align-items: start;
+  gap: 2.5rem;
+}
+
+.flat .quotes blockquote {
+  font-size: 1.25rem;
 }
 
 .flat .quotes figure {
@@ -553,6 +666,19 @@ html:has(.case[open]) {
 
 @media (max-width: 768px) {
   .rail a {
+    display: none;
+  }
+
+  /* Room for the longer title and the sound button. */
+  h1 {
+    font-size: 2rem;
+  }
+
+  .views {
+    gap: 1rem;
+  }
+
+  .counter {
     display: none;
   }
 

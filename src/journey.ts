@@ -16,13 +16,14 @@ export const CONTACT = 8
 
 export const CHAPTERS = [
   { id: 'intro', label: 'Intro', height: 580, rest: 0 },
-  { id: 'about', label: 'About', height: 300, rest: 0.3 },
+  // Part of the first page: it has no number or menu line of its own.
+  { id: 'about', label: 'Intro', height: 300, rest: 0.3 },
   { id: 'pge', label: 'PGE', height: 480, rest: 0.62 },
-  { id: 'shop-map', label: 'Shop Map', height: 580, rest: 0.76 },
-  { id: 'spe', label: 'SP&E', height: 460, rest: 0.68 },
+  { id: 'shop-map', label: 'Shop Map', height: 580, rest: 0.74 },
+  { id: 'spe', label: 'SP&E', height: 460, rest: 0.55 },
   { id: 'chat', label: 'AI booking', height: 460, rest: 0.62 },
   { id: 'apollo', label: 'Apollo', height: 440, rest: 0.55 },
-  { id: 'voices', label: 'Voices', height: 640, rest: 0.13 },
+  { id: 'voices', label: 'Voices', height: 240, rest: 0.4 },
   { id: 'contact', label: 'Contact', height: 260, rest: 0.95 },
 ]
 
@@ -48,8 +49,12 @@ export const LOGO: Point[] = LOGO_CORNERS.map(([x, y]) => [5.4 + (x - 464) * 0.0
 /** Wooden power poles in the PGE scene, by the top of the pole. */
 export const POLES: Point[] = [-26, -12, 2, 16, 30].map((x, i) => [x, -12.2, -119 - i * 3])
 
-/** Where the line reaches each of the six people in the quotes chapter. */
-export const PEOPLE: Point[] = [0, 1, 2, 3, 4, 5].map((i) => [i % 2 ? 7.6 : 3.4, -19 + i * 5, -590 + (i % 2 ? -2 : 1)])
+/** The railway in the SP&E scene. The line lies on it, as one of the rails. */
+export const TRACK = { y: -27.3, z: -360 }
+
+/** The six people in the quotes chapter, side by side on the line. */
+export const PEOPLE_GAP = 9
+export const PEOPLE: Point[] = [0, 1, 2, 3, 4, 5].map((i) => [3.4 + i * PEOPLE_GAP, i % 2 ? -17.9 : -16.7, -590 + (i % 2 ? -1.5 : 0.5)])
 
 /** Six guitar strings run into the distance. The line is the third one. */
 export const STRINGS = [0, 1, 2, 3, 4, 5].map((i) => (i - 2.5) * 1.3)
@@ -98,11 +103,11 @@ addStraight(
 )
 mark('mapEnd')
 marks.mapStart = points.findIndex((p) => p.z === onMap(40, 466)[2])
-add([-15, -25, -322], [-27, -24.6, -346], [-20, -24.5, -360], [-12, -24.5, -360])
+add([-15, -25, -322], [-30, -27, -346], [-23, TRACK.y + 0.02, -359.5], [-14, TRACK.y + 0.02, -359.5])
 mark('locoIn')
-add([0, -24.5, -360], [12, -24.5, -360])
+add([0, TRACK.y + 0.02, -359.5], [13, TRACK.y + 0.02, -359.5], [27, TRACK.y + 0.02, -359.5])
 mark('locoOut')
-add([22, -25, -363], [27, -28, -385], [22, -30.2, -418], [13, -30.4, -428])
+add([35, -27.6, -365], [35, -29, -388], [25, -30.2, -418], [13, -30.4, -428])
 mark('waveIn')
 add([2, -30.4, -428], [-9, -30.4, -428], [-18, -29.6, -433])
 mark('waveOut')
@@ -112,11 +117,12 @@ mark('stringIn')
 add([stringX, STRING_Y, -490], [stringX, STRING_Y, -515], [stringX, STRING_Y, -540])
 mark('stringOut')
 add([0, -24, -558], [2, -23, -575])
-PEOPLE.forEach((person, i) => {
-  add(person)
+PEOPLE.forEach(([x, y, z], i) => {
+  // Just below each person, so it doesn't cross their initials.
+  add([x, y - 2.1, z])
   mark('person' + i)
 })
-add([2, 13, -600], [-9, 12, -622], [-6, 12.4, -636])
+add([58, -12, -602], [44, 3, -618], [14, 9, -632], [-6, 12.4, -637])
 addStraight(LOGO, 0.12)
 mark('logoOut')
 marks.logoIn = points.findIndex((p) => p.x === LOGO[0][0] && p.y === LOGO[0][1])
@@ -230,11 +236,15 @@ const cameraKeys = smoothKeys([
   [3.86, -2.6, -17.4, -255.5, 3.6, -20.4, -280],
   [4.0, -15, -13, -298, -6, -23, -340],
   // SP&E
-  [4.16, 17.5, -25.4, -345, 5, -25.2, -360],
-  [4.42, 1.5, -23.8, -335, -3.6, -25.3, -360],
-  [4.8, -6, -23.4, -334, -5, -25.2, -360],
-  [4.94, -17, -20.5, -354, -16, -26, -392],
-  [5.05, -13, -24, -386, -1, -28, -432],
+  // The camera travels past three large screens, with the train below.
+  [4.18, -8, -23.4, -341.5, -7.6, -23.5, -360],
+  [4.36, -7.4, -23.4, -341.5, -7, -23.5, -360],
+  [4.5, 3.8, -23.4, -341.5, 3.8, -23.5, -360],
+  [4.6, 4.6, -23.4, -341.5, 4.6, -23.5, -360],
+  [4.74, 15.2, -23.4, -341.5, 14.8, -23.5, -360],
+  [4.84, 15.8, -23.3, -342, 15, -23.5, -360],
+  [4.96, 25, -19.5, -358, 16, -26, -396],
+  [5.06, 12, -25, -388, 4, -28, -432],
   // AI booking
   [5.2, -2.6, -28.8, -408, 2, -27.6, -432],
   [5.78, 1, -28.3, -411, 2.6, -27.4, -432],
@@ -245,8 +255,8 @@ const cameraKeys = smoothKeys([
   [6.78, -2, -20.8, -477.5, 2, -21.8, -498],
   [6.95, -4, -17.5, -530, 0, -18, -575],
   // Voices
-  [7.12, -1.4, -19.8, -571, 0.8, -19.6, -590],
-  [7.8, 0.4, 5.2, -572, 0.8, 5.4, -590],
+  [7.14, -1.4, -19.8, -571.5, 0.4, -19.8, -590],
+  [7.76, -1, -19.8, -571, 0.6, -19.8, -590],
   // Contact
   [7.97, -5, 12.5, -600, 0, 15, -640],
   [8.2, 0, 15.4, -616, 1.2, 15.4, -640],
@@ -258,8 +268,8 @@ const cameraKeys = smoothKeys([
 const phoneKeys = smoothKeys([
   [0, 0, 0], [0.6, 0, 0], [1, 3.3, 0], [1.6, 3.3, 0], [2, 0, 0],
   [2.2, 3.2, 1.6], [2.8, 3.2, 1.6], [3, 0, 0], [3.15, 2.4, 2], [3.3, 0.5, 1.5], [3.45, 0, 1], [3.6, 1, 1.5], [3.72, 4.6, 2.4], [3.86, 4.6, 2.4],
-  [4, 0, 0], [4.2, 0, 2.4], [4.8, 2.6, 2.6], [5, 0, 0], [5.2, 4, 2.6], [5.8, 4, 2.6], [6, 0, 0], [6.3, 3.6, 1.8], [6.8, 3.6, 1.8], [7, 0, 0],
-  [7.12, 4.6, 2.6], [7.8, 4.6, 2.6], [8, 0, 0], [8.2, 4.1, 3.4], [9, 4.1, 3.4],
+  [4, 0, 0], [4.2, 2.8, 2.6], [4.8, 2.8, 2.6], [5, 0, 0], [5.2, 4, 2.6], [5.8, 4, 2.6], [6, 0, 0], [6.3, 3.6, 1.8], [6.8, 3.6, 1.8], [7, 0, 0],
+  [7.14, 3.6, 3.4], [7.76, 3.6, 3.4], [8, 0, 0], [8.2, 4.1, 3.4], [9, 4.1, 3.4],
 ])
 
 const cam: number[] = []
@@ -283,16 +293,24 @@ const tipKeys = (first: number) =>
     [0, along(first)], [0.2, along(5.1)], [0.4, along(6.7)], [0.6, along(8.6)], [0.8, along(10.6)], [1, along('about')],
     [1.6, along('about') + 3], [2.0, along('pole0') - 6], [2.2, along('pole1')], [2.66, along('pole4')],
     [3.0, along('mapStart') - 8], [3.2, along('mapStart') + 4], [3.42, along('mapStart') + 36], [3.72, along('mapEnd') - 22],
-    [3.9, along('mapEnd')], [4.12, along('locoIn')], [4.62, along('locoOut')], [5.02, along('waveIn')], [5.6, along('waveOut')],
-    [5.98, along('stringIn')], [6.6, along('stringOut')], [7.08, along('person0') - 2],
-    ...[0, 1, 2, 3, 4, 5].map((i) => [7.13 + i * 0.125, along('person' + i)]),
+    [3.9, along('mapEnd')], [4.2, along('locoIn') + 1], [4.62, along('locoOut') - 3], [4.76, along('locoOut')], [5.02, along('waveIn')], [5.6, along('waveOut')],
+    [5.98, along('stringIn')], [6.6, along('stringOut')], [7.12, along('person0')], [7.76, along('person0')],
     [8.02, along('logoIn')], [8.75, along('logoOut')],
   ])
 const tipWide = tipKeys(4)
 // On phones the line waits above the headline, which fills the width there.
 const tipNarrow = tipKeys(3.3)
 const tip: number[] = []
-export const tipDistance = (u: number, narrow: boolean) => (narrow ? tipNarrow : tipWide)(u, tip)[0]
+export function tipDistance(u: number, narrow: boolean, quote: number) {
+  const distance = (narrow ? tipNarrow : tipWide)(u, tip)[0]
+  // Among the quotes, the line reaches as far as the person who is speaking.
+  const low = Math.floor(quote)
+  const reached = MathUtils.lerp(along('person' + low), along('person' + Math.min(low + 1, 5)), quote - low)
+  return distance + (reached - along('person0')) * quoteWeight(u)
+}
+
+/** 1 while the quotes are on screen, so the camera and the line follow the carousel. */
+export const quoteWeight = (u: number) => MathUtils.smoothstep(u, VOICES - 0.02, VOICES + 0.12) * (1 - MathUtils.smoothstep(u, VOICES + 0.76, VOICES + 0.98))
 
 // --- Mood and transitions -------------------------------------------------
 
@@ -313,23 +331,24 @@ export function liquidAt(u: number) {
   return Math.round(u) > CONTACT ? 0 : 1 - MathUtils.smoothstep(away, 0.02, 0.13)
 }
 
-/** Which quote is showing. */
-export const quoteAt = (u: number) => MathUtils.clamp(Math.floor((u - VOICES - 0.07) / 0.125), 0, 5)
-
 /** How visible a chapter's text is. */
 export function copyAt(chapter: number, u: number) {
   const t = u - chapter
   const [in0, in1, out0, out1] =
-    chapter === INTRO ? [-2, -1, 0.02, 0.1] : chapter === ABOUT ? [-0.12, 0.05, 0.6, 0.72] : chapter === VOICES ? [0.03, 0.1, 0.85, 0.92] : [0.06, 0.16, 0.82, 0.91]
+    chapter === INTRO ? [-2, -1, 0.02, 0.1] : chapter === ABOUT ? [-0.12, 0.05, 0.6, 0.72] : chapter === VOICES ? [0.04, 0.14, 0.76, 0.88] : [0.06, 0.16, 0.82, 0.91]
   const out = chapter === CONTACT ? 1 : 1 - MathUtils.smoothstep(t, out0, out1)
   return MathUtils.smoothstep(t, in0, in1) * out
 }
 
-/** Reduced motion: one calm view per chapter (and one per quote) instead of a ride. */
+/** Reduced motion: one calm view per chapter instead of a ride. */
 export function restAt(u: number) {
   const chapter = MathUtils.clamp(Math.floor(u + 0.001), 0, CONTACT)
-  return chapter === VOICES ? VOICES + 0.13 + quoteAt(u) * 0.125 : chapter + CHAPTERS[chapter].rest
+  return chapter + CHAPTERS[chapter].rest
 }
 
 /** Scroll position shared between the page and the 3D scene. */
-export const scroll = { u: 0 }
+export const scroll = {
+  u: 0,
+  /** Which quote is chosen, 0 to 5. */
+  quote: 0,
+}

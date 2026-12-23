@@ -173,8 +173,18 @@ export function ShopMap({ still }: { still: boolean }) {
       <Floor />
       <Locomotives />
       <Whiteboard />
-      <Float at={[10, -18.7, -282]} turn={[0, -0.24, 0]} still={still}>
-        <Screen names={['shop-main']} width={17} height={9.56} radius={0.2} bright={0.72} project="shop-map" chapter={SHOP} show={3.56} />
+      <Float at={[8.6, -18.5, -281]} turn={[0, -0.2, 0]} still={still}>
+        <Screen
+          names={['shop-main', 'shop-move']}
+          width={18.4}
+          height={10.35}
+          radius={0.2}
+          ink={[1.5, 0.5]}
+          project="shop-map"
+          chapter={SHOP}
+          show={3.54}
+          step={() => MathUtils.smoothstep(ride.u, 3.77, 3.83)}
+        />
       </Float>
     </Chapter>
   )

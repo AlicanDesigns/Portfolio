@@ -130,7 +130,7 @@ export function Chat({ still }: { still: boolean }) {
           names={['chat-start', 'chat-resort', 'chat-room', 'chat-done']}
           width={10.2}
           height={5.67}
-          bright={0.74}
+          ink={[0, 0.25, 0.25, 0.25]}
           project="chat"
           chapter={CHAT}
           show={5.1}

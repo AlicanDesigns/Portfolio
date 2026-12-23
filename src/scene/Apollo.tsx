@@ -165,7 +165,7 @@ export function Apollo({ still }: { still: boolean }) {
       <Strings still={still} />
       {PHONES.map(({ name, x, y, z, turn, show }, i) => (
         <Float key={name} at={[x, y, z]} turn={[0, turn, 0]} seed={i} still={still}>
-          <Screen names={[name]} width={3} height={6.5} radius={0.42} phone project="apollo" chapter={APOLLO} show={show} />
+          <Screen names={[name]} width={3.2} height={6.93} radius={0.45} phone project="apollo" chapter={APOLLO} show={show} />
         </Float>
       ))}
     </Chapter>

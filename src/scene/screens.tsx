@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
-import { Color, Group, HalfFloatType, MathUtils, Object3D, ShaderMaterial, SRGBColorSpace, Texture, TextureLoader, WebGLRenderTarget } from 'three'
+import { Color, Group, HalfFloatType, MathUtils, Mesh, Object3D, ShaderMaterial, SRGBColorSpace, Texture, TextureLoader, WebGLRenderTarget } from 'three'
+import { play } from '../sound'
 import { fogUniforms } from './Atmosphere'
 import { ride } from './ride'
 
@@ -31,7 +32,7 @@ export function picture(name: string) {
   if (!texture) {
     texture = new Texture()
     texture.colorSpace = SRGBColorSpace
-    texture.anisotropy = 8
+    texture.anisotropy = 16
     pictures.set(name, texture)
     waiting.push({ name, texture })
   }
@@ -121,6 +122,8 @@ const screenFragment = /* glsl */ `
   uniform float uReady;
   uniform float uShow;
   uniform float uBright;
+  uniform float uInk;
+  uniform float uInkB;
   uniform float uRadius;
   uniform vec2 uSize;
   uniform vec3 uFogColor;
@@ -128,21 +131,50 @@ const screenFragment = /* glsl */ `
   uniform float uFogFar;
   varying vec2 vUv;
   varying float vDist;
+
+  // The picture, with its fine dark text and lines kept strong. At this size they
+  // would otherwise thin out to pale grey, as on a photo of a screen.
+  vec3 design(sampler2D map, float ink) {
+    vec2 px = fwidth(vUv) * 0.55;
+    vec3 c = texture2D(map, vUv, -0.7).rgb;
+    vec3 darkest = min(min(texture2D(map, vUv + vec2(px.x, 0.0), -0.7).rgb, texture2D(map, vUv - vec2(px.x, 0.0), -0.7).rgb),
+                       min(texture2D(map, vUv + vec2(0.0, px.y), -0.7).rgb, texture2D(map, vUv - vec2(0.0, px.y), -0.7).rgb));
+    // Only on light backgrounds, and not on colours: yellow should stay yellow.
+    vec3 around = texture2D(map, vUv, 4.5).rgb;
+    float high = max(c.r, max(c.g, c.b));
+    float grey = 1.0 - (high - min(c.r, min(c.g, c.b))) / max(high, 0.001);
+    float paper = smoothstep(0.25, 0.7, dot(around, vec3(0.3, 0.6, 0.1))) * smoothstep(0.3, 0.8, grey);
+    c = mix(c, min(c, darkest), 0.6 * paper * step(0.01, ink));
+    return pow(max(c, 0.0), vec3(1.0 + ink * paper));
+  }
+
+  // Undoes the film-like colour treatment that the whole picture gets later,
+  // so the designs keep their real colours.
+  vec3 trueColor(vec3 c) {
+    const mat3 before = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
+    const mat3 after = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
+    vec3 y = clamp(inverse(after) * c, 0.0, 0.95);
+    vec3 a = 1.0 - 0.983729 * y;
+    vec3 b = 0.0245786 - 0.432951 * y;
+    vec3 v = (-b + sqrt(b * b + 4.0 * a * (0.000090537 + 0.238081 * y))) / (2.0 * a);
+    return max(inverse(before) * v * 0.6, 0.0);
+  }
+
   void main() {
     vec2 p = abs((vUv - 0.5) * uSize) - uSize * 0.5 + uRadius;
     float corner = length(max(p, 0.0)) - uRadius;
     float inside = 1.0 - smoothstep(-0.012, 0.012, corner);
     // The second picture sweeps in from the left, behind a thin bright edge.
     float sweep = uMix * 1.3 - 0.15 - vUv.x * 0.85 - vUv.y * 0.15;
-    vec3 color = mix(texture2D(uA, vUv).rgb, texture2D(uB, vUv).rgb, smoothstep(0.0, 0.03, sweep));
-    color *= uBright;
-    color += vec3(0.3, 0.9, 2.2) * exp(-pow(sweep * 40.0, 2.0)) * step(0.001, uMix) * step(uMix, 0.999);
+    vec3 color = mix(design(uA, uInk), design(uB, uInkB), smoothstep(0.0, 0.03, sweep));
+    color = trueColor(color * uBright);
+    color += vec3(0.3, 0.9, 2.2) * exp(-pow(abs(sweep) * 40.0, 2.0)) * step(0.001, uMix) * step(uMix, 0.999);
     // Switching on: a line of light opens up into the picture.
     float open = smoothstep(0.0, 1.0, uReady * uShow);
     float band = abs(vUv.y - 0.5) * 2.0;
     float lit = 1.0 - smoothstep(open - 0.02, open + 0.02, band * 1.02);
     lit *= step(0.001, open);
-    color = color * lit + vec3(0.4, 1.1, 2.4) * exp(-pow((band - open) * 30.0, 2.0)) * (1.0 - open) * step(0.01, open);
+    color = color * lit + vec3(0.4, 1.1, 2.4) * exp(-pow(abs(band - open) * 30.0, 2.0)) * (1.0 - open) * step(0.01, open);
     color = mix(color, uFogColor, smoothstep(uFogNear, uFogFar, vDist));
     gl_FragColor = vec4(color, inside);
   }
@@ -163,7 +195,10 @@ type ScreenProps = {
   height: number
   radius?: number
   phone?: boolean
+  /** Brightness of white, from 0 to 1. */
   bright?: number
+  /** How much to strengthen text and lines: about 0.4 for light designs, 0 for dark ones. */
+  ink?: number[]
   project: string
   chapter: number
   /** When the screen switches on, in chapter time. */
@@ -173,7 +208,7 @@ type ScreenProps = {
 }
 
 /** A floating phone or monitor showing one of Alican's real designs. */
-export function Screen({ names, width, height, radius = 0.12, phone = false, bright = 0.82, project, chapter, show, step }: ScreenProps) {
+export function Screen({ names, width, height, radius = 0.12, phone = false, bright = 0.74, ink = [0.4], project, chapter, show, step }: ScreenProps) {
   const material = useMemo(() => {
     const first = picture(names[0])
     names.forEach(picture)
@@ -185,6 +220,8 @@ export function Screen({ names, width, height, radius = 0.12, phone = false, bri
         uReady: { value: 0 },
         uShow: { value: 0 },
         uBright: { value: bright },
+        uInk: { value: ink[0] },
+        uInkB: { value: ink[0] },
         uRadius: { value: radius },
         uSize: { value: { x: width, y: height } },
         ...fogUniforms,
@@ -207,6 +244,8 @@ export function Screen({ names, width, height, radius = 0.12, phone = false, bri
     u.uA.value = a
     u.uB.value = b
     u.uMix.value = at - index
+    u.uInk.value = ink[index] ?? ink[0]
+    u.uInkB.value = ink[index + 1] ?? ink[0]
     const ready = a.userData.ready && b.userData.ready ? 1 : 0
     u.uReady.value = MathUtils.damp(u.uReady.value, ready, 4, Math.min(delta, 0.05))
     u.uShow.value = MathUtils.smoothstep(ride.u, show, show + 0.09)
@@ -222,7 +261,11 @@ export function Screen({ names, width, height, radius = 0.12, phone = false, bri
         position-z={0.085}
         material={material}
         onClick={(event) => openProject(event, project, chapter)}
-        onPointerOver={() => (document.body.style.cursor = Math.floor(ride.u + 0.05) === chapter ? 'pointer' : '')}
+        onPointerOver={() => {
+          if (Math.floor(ride.u + 0.05) !== chapter) return
+          document.body.style.cursor = 'pointer'
+          play('tick')
+        }}
         onPointerOut={() => (document.body.style.cursor = '')}
       >
         <planeGeometry args={[width, height]} />
@@ -252,13 +295,15 @@ export function Float({ at, turn = [0, 0, 0], seed = 0, still, children }: { at:
 }
 
 /** Soft light from behind, on a plane facing the camera. */
-export function Glow({ at, size, color, strength = 1, show, hide }: { at: Triple; size: [number, number]; color: string; strength?: number; show?: [number, number]; hide?: [number, number] }) {
+export function Glow({ at, size, color, strength = 1, follow, show, hide }: { at: Triple; size: [number, number]; color: string; strength?: number; follow?: () => number; show?: [number, number]; hide?: [number, number] }) {
   const uniforms = useMemo(() => ({ uColor: { value: new Color(color).multiplyScalar(strength) }, uShow: { value: 1 } }), [color, strength])
+  const mesh = useRef<Mesh>(null)
   useFrame(() => {
+    if (follow && mesh.current) mesh.current.position.x = at[0] + follow()
     uniforms.uShow.value = (show ? MathUtils.smoothstep(ride.u, ...show) : 1) * (hide ? 1 - MathUtils.smoothstep(ride.u, ...hide) : 1)
   })
   return (
-    <mesh position={at} renderOrder={-0.5}>
+    <mesh ref={mesh} position={at} renderOrder={-0.5}>
       <planeGeometry args={size} />
       <shaderMaterial
         uniforms={uniforms}

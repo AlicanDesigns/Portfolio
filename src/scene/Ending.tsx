@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { Billboard } from '@react-three/drei'
 import { CanvasTexture, ExtrudeGeometry, Group, MathUtils, MeshBasicMaterial, MeshStandardMaterial, Shape, SRGBColorSpace } from 'three'
 import { QUOTES } from '../content'
-import { CONTACT, LOGO, PEOPLE, quoteAt, VOICES } from '../journey'
+import { CONTACT, LOGO, PEOPLE, PEOPLE_GAP, scroll, VOICES } from '../journey'
 import { ride } from './ride'
 import { Chapter, Glow } from './screens'
 
@@ -32,7 +32,7 @@ function Person({ index, still }: { index: number; still: boolean }) {
   const active = useRef(0)
   useFrame(({ clock }, delta) => {
     if (!group.current || !rings.current || !letters.current || !ring.current) return
-    const on = quoteAt(ride.u) === index && ride.u > VOICES + 0.03 && ride.u < VOICES + 0.92
+    const on = scroll.quote === index && ride.u > VOICES + 0.03 && ride.u < VOICES + 0.9
     active.current = MathUtils.damp(active.current, on ? 1 : 0, 5, Math.min(delta, 0.05))
     const a = active.current
     group.current.scale.setScalar(0.75 + a * 0.45)
@@ -44,7 +44,17 @@ function Person({ index, still }: { index: number; still: boolean }) {
     })
   })
   return (
-    <group ref={group} position={PEOPLE[index]}>
+    <group
+      ref={group}
+      position={PEOPLE[index]}
+      onClick={(event) => {
+        if (Math.floor(ride.u) !== VOICES || (event.nativeEvent.target as HTMLElement).closest('a, button, dialog')) return
+        event.stopPropagation()
+        window.dispatchEvent(new CustomEvent('quote', { detail: index }))
+      }}
+      onPointerOver={() => (document.body.style.cursor = Math.floor(ride.u) === VOICES ? 'pointer' : '')}
+      onPointerOut={() => (document.body.style.cursor = '')}
+    >
       <Billboard>
         <mesh position-z={0.3}>
           <circleGeometry args={[1.5, 64]} />
@@ -74,7 +84,7 @@ function Person({ index, still }: { index: number; still: boolean }) {
 export function Voices({ still }: { still: boolean }) {
   return (
     <Chapter index={VOICES} before={0.12} after={0.08}>
-      <Glow at={[4, -7, -612]} size={[60, 70]} color="#1f5fc4" strength={0.5} show={[6.95, 7.08]} />
+      <Glow at={[4, -19, -612]} size={[64, 40]} follow={() => ride.quote * PEOPLE_GAP} color="#1f5fc4" strength={0.5} show={[6.95, 7.08]} />
       {QUOTES.map((quote, i) => (
         <Person key={quote.name} index={i} still={still} />
       ))}

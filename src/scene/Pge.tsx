@@ -193,9 +193,9 @@ function Pole({ at }: { at: [number, number, number] }) {
 }
 
 const PHONES = [
-  { names: ['pge-home-light', 'pge-home-dark'], x: 1.1, y: -17.9, z: -104.5, turn: 0.2, show: 2.06 },
-  { names: ['pge-outage-light', 'pge-outage-dark'], x: 4.9, y: -17.3, z: -106, turn: 0.02, show: 2.1 },
-  { names: ['pge-bill-light', 'pge-bill-dark'], x: 8.6, y: -17.9, z: -104.8, turn: -0.18, show: 2.14 },
+  { names: ['pge-home-light', 'pge-home-dark'], x: 1.35, y: -17.7, z: -104.5, turn: 0.2, show: 2.06 },
+  { names: ['pge-outage-light', 'pge-outage-dark'], x: 5.15, y: -17.2, z: -106, turn: 0.02, show: 2.1 },
+  { names: ['pge-bill-light', 'pge-bill-dark'], x: 8.9, y: -17.7, z: -104.8, turn: -0.18, show: 2.14 },
 ]
 
 export function Pge({ still }: { still: boolean }) {
@@ -214,9 +214,10 @@ export function Pge({ still }: { still: boolean }) {
         <Float key={x} at={[x, y, z]} turn={[0, turn, 0]} seed={i} still={still}>
           <Screen
             names={names}
-            width={3}
-            height={6.5}
-            radius={0.42}
+            width={3.3}
+            height={7.15}
+            radius={0.46}
+            ink={[0.4, 0]}
             phone
             project="pge"
             chapter={PGE}

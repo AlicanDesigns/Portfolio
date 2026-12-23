@@ -2,7 +2,7 @@ import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Billboard, Line } from '@react-three/drei'
 import { AdditiveBlending, Color, Group, MathUtils, Mesh, PointLight, ShaderMaterial, TubeGeometry } from 'three'
-import { APOLLO, CHAT, line, pointAlong, Stretch, tipDistance } from '../journey'
+import { APOLLO, CHAT, line, PEOPLE_GAP, pointAlong, SPE, Stretch, tipDistance, VOICES } from '../journey'
 import { ride } from './ride'
 
 const COLOR = new Color('#2f9dff')
@@ -41,10 +41,10 @@ const LAMPS: Lamp[][] = [
   [2, 3.2, 11.3].map((i) => lamp(onLine(i), '#2f9dff', 55, 16)),
   [lamp([-10, -20, -112], '#ffb35c', 160, 30), lamp([12, -20, -114], '#ffb35c', 160, 30), lamp([4, -14, -96], '#9fd0ff', 80, 26)],
   [lamp([6, -17, -215], '#ffd27a', 260, 40), lamp([0, -15, -245], '#ffd27a', 260, 42), lamp([2, -16, -272], '#cfe4ff', 260, 40)],
-  [lamp([12, -20, -350], '#ffffff', 260, 34), lamp([-10, -19, -350], '#7fc0ff', 260, 34), lamp([0, -26, -354], '#62ff9c', 16, 14)],
+  [lamp([13, -20, -349], '#ffffff', 560, 44), lamp([-3, -20.5, -350], '#cfe0ff', 420, 44), lamp([-9, -25, -347], '#fff1dc', 200, 34)],
   [lamp([10, -24, -422], '#ff9a5c', 160, 34), lamp([-8, -25, -422], '#ff6f7d', 120, 30), lamp([2, -29, -424], '#5ab8ff', 60, 18)],
   [lamp([6, -17, -482], '#ff4a3a', 220, 34), lamp([-6, -19, -492], '#ff2a2a', 220, 34), lamp([0, -20, -472], '#ffd9c0', 90, 20)],
-  [lamp([0, -16, -582], '#5aa8ff', 130, 26), lamp([10, -4, -582], '#8f9dff', 130, 26), lamp([0, 6, -582], '#5aa8ff', 130, 26)],
+  [lamp([-4, -14, -582], '#5aa8ff', 130, 30), lamp([12, -14, -582], '#8f9dff', 130, 30), lamp([4, -25, -582], '#5aa8ff', 90, 26)],
   [lamp([-2, 20, -630], '#6fa8ff', 200, 34), lamp([12, 20, -630], '#a58cff', 200, 34), lamp([5, 10, -628], '#ffffff', 90, 26)],
 ]
 
@@ -219,7 +219,7 @@ export function GuideLine({ still }: { still: boolean }) {
     // On load the line draws itself down the screen; after that, scroll drives it.
     intro.current = Math.min(1, intro.current + Math.min(delta, 0.2) / INTRO_SECONDS)
     const shown = 1 - (1 - intro.current) ** 3 * 0.75
-    ride.drawn = uTip.value = shown * tipDistance(ride.u, ride.narrow)
+    ride.drawn = uTip.value = shown * tipDistance(ride.u, ride.narrow, ride.quote)
     if (!still) clock.value += Math.min(delta, 0.1)
     uPluck.value = ride.pluck
     pointAlong(ride.drawn, ride.tip)
@@ -236,7 +236,7 @@ export function GuideLine({ still }: { still: boolean }) {
     lamps.current.children.forEach((child, i) => {
       const { at, color, power, reach } = LAMPS[chapter][i]
       const light = child as PointLight
-      light.position.set(at[0], at[1], at[2] + (chapter < 2 ? 0.4 : 0))
+      light.position.set(at[0] + (chapter === VOICES ? ride.quote * PEOPLE_GAP : chapter === SPE ? Math.min(Math.max(ride.look.x, -8), 15) : 0), at[1], at[2] + (chapter < 2 ? 0.4 : 0))
       light.color.set(color)
       light.intensity = power * strength
       light.distance = reach

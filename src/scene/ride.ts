@@ -14,6 +14,10 @@ export const ride = {
   tip: new Vector3(),
   /** What the camera looks at, and so what is in focus. */
   look: new Vector3(),
+  /** What is sharpest: the screens, when there are any. */
+  focus: new Vector3(),
+  /** The chosen quote, eased, so the camera glides from person to person. */
+  quote: 0,
   /** How strongly the line vibrates while it is a guitar string. */
   pluck: 0,
 }

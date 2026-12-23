@@ -6,8 +6,8 @@ import Lenis from 'lenis'
 import logo from './assets/logo.svg'
 import { CaseStudy, Shot } from './CaseStudy'
 import { LINKEDIN, PROJECTS, QUOTES } from './content'
-import { ABOUT, APOLLO, CHAPTERS, CONTACT, copyAt, PGE, quoteAt, scroll, VOICES } from './journey'
-import { setSound } from './sound'
+import { ABOUT, APOLLO, CHAPTERS, CONTACT, copyAt, PGE, scroll, VOICES } from './journey'
+import { isMuted, play, setMuted, setStrings, wakeSound } from './sound'
 
 gsap.registerPlugin(ScrollTrigger, useGSAP)
 
@@ -37,13 +37,15 @@ class SceneGuard extends Component<{ children: ReactNode; onFail: () => void }, 
 }
 
 const openProject = () => PROJECTS.find((project) => location.hash === `#work/${project.id}`)
-const number = (i: number) => String(i + 1).padStart(2, '0')
+/** The intro and the about text are one page, so they share a number. */
+const number = (i: number) => String(Math.max(i, ABOUT)).padStart(2, '0')
 
 export default function App() {
   const root = useRef<HTMLDivElement>(null)
   const lenis = useRef<Lenis | null>(null)
   const [active, setActive] = useState(0)
   const [quote, setQuote] = useState(0)
+  const [quiet, setQuiet] = useState(isMuted)
   const [has3D, setHas3D] = useState(canRun3D)
   const [playing, setPlaying] = useState(false)
   const [project, setProject] = useState(openProject)
@@ -73,11 +75,83 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
+  const wasOpen = useRef(Boolean(project))
   useEffect(() => {
     if (project) lenis.current?.stop()
     else lenis.current?.start()
-    document.title = project ? `${project.name}, Alican Tasdemir` : 'Alican Tasdemir, Senior UX/UI Designer'
+    document.title = project ? `${project.name}, Alican Tasdemir` : 'Alican Tasdemir, Sr. Designer of Experiences+Interfaces'
+    if (project) play('open')
+    else if (wasOpen.current) play('close')
+    wasOpen.current = Boolean(project)
   }, [project])
+
+  // Small sounds for everything clickable. Case studies and the quotes have their own.
+  useEffect(() => {
+    let last: Element | null = null
+    const onOver = (event: PointerEvent) => {
+      const item = event.target instanceof Element ? event.target.closest('a, button') : null
+      if (item && item !== last && event.pointerType === 'mouse') play('tick')
+      last = item
+    }
+    const onClick = (event: Event) => {
+      const item = event.target instanceof Element ? event.target.closest('a, button') : null
+      if (item && !item.closest('.case-bar, .turn') && !item.getAttribute('href')?.startsWith('#work/')) play('pop')
+    }
+    window.addEventListener('pointerdown', wakeSound, true)
+    window.addEventListener('keydown', wakeSound, true)
+    document.addEventListener('pointerover', onOver)
+    document.addEventListener('click', onClick, true)
+    return () => {
+      window.removeEventListener('pointerdown', wakeSound, true)
+      window.removeEventListener('keydown', wakeSound, true)
+      document.removeEventListener('pointerover', onOver)
+      document.removeEventListener('click', onClick, true)
+    }
+  }, [])
+
+  const showQuote = useCallback((index: number) => {
+    const next = gsap.utils.clamp(0, QUOTES.length - 1, index)
+    if (next === scroll.quote) return
+    scroll.quote = next
+    setQuote(next)
+    play('step', next)
+  }, [])
+
+  // The quotes also turn with the arrow keys, a sideways swipe or drag, or a click on a person.
+  useEffect(() => {
+    if (!has3D) return
+    const here = () => Math.floor(scroll.u) === VOICES && !openProject()
+    const onKey = (event: KeyboardEvent) => {
+      if (!here() || event.altKey || event.ctrlKey || event.metaKey) return
+      if (event.key === 'ArrowRight') showQuote(scroll.quote + 1)
+      if (event.key === 'ArrowLeft') showQuote(scroll.quote - 1)
+    }
+    let from: [number, number] | null = null
+    const begin = (x: number, y: number) => (from = here() ? [x, y] : null)
+    const end = (x: number, y: number) => {
+      if (from && Math.abs(x - from[0]) > 50 && Math.abs(x - from[0]) > Math.abs(y - from[1]) * 1.5) showQuote(scroll.quote + (x < from[0] ? 1 : -1))
+      from = null
+    }
+    const onDown = (event: PointerEvent) => void (event.pointerType === 'mouse' && begin(event.clientX, event.clientY))
+    const onUp = (event: PointerEvent) => void (event.pointerType === 'mouse' && end(event.clientX, event.clientY))
+    const onTouch = (event: TouchEvent) => void begin(event.touches[0].clientX, event.touches[0].clientY)
+    const onLift = (event: TouchEvent) => end(event.changedTouches[0].clientX, event.changedTouches[0].clientY)
+    const onPick = (event: Event) => showQuote((event as CustomEvent<number>).detail)
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('pointerdown', onDown)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('touchstart', onTouch, { passive: true })
+    window.addEventListener('touchend', onLift)
+    window.addEventListener('quote', onPick)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('touchstart', onTouch)
+      window.removeEventListener('touchend', onLift)
+      window.removeEventListener('quote', onPick)
+    }
+  }, [has3D, showQuote])
 
   const closeProject = useCallback(() => {
     if (openProject()) history.replaceState(null, '', location.pathname + location.search)
@@ -107,7 +181,6 @@ export default function App() {
         const u = index + gsap.utils.clamp(0, 1, (scrollY - section.offsetTop) / Math.max(room, 1))
         scroll.u = u
         setActive(Math.min(Math.floor(u + 0.06), CONTACT))
-        setQuote(quoteAt(u))
         if (!has3D) return
         copies.forEach((copy, i) => {
           const shown = setup.still ? Number(Math.floor(u + 0.001) === i || (i === CONTACT && u >= CONTACT)) : copyAt(i, u)
@@ -181,6 +254,17 @@ export default function App() {
         </a>
         <p className="views">
           {has3D ? <a href="?simple">Simple version</a> : <a href={location.pathname}>3D version</a>}
+          <button
+            type="button"
+            aria-pressed={!quiet}
+            onClick={() => {
+              setMuted(!quiet)
+              setQuiet(!quiet)
+              if (quiet) play('pop')
+            }}
+          >
+            {quiet ? 'Sound off' : 'Sound on'}
+          </button>
           <span className="counter" aria-hidden="true">
             {number(active)} <span>/ {number(CHAPTERS.length - 1)}</span>
           </span>
@@ -191,12 +275,15 @@ export default function App() {
         <div className="progress" aria-hidden="true">
           <div className="progress-fill" />
         </div>
-        {CHAPTERS.map((chapter, i) => (
-          <a key={chapter.id} href={`#${chapter.id}`} aria-current={active === i ? 'true' : undefined}>
-            <span>{number(i)}</span>
-            {chapter.label}
-          </a>
-        ))}
+        {CHAPTERS.map(
+          (chapter, i) =>
+            i !== ABOUT && (
+              <a key={chapter.id} href={`#${chapter.id}`} aria-current={active === i || (i === 0 && active === ABOUT) ? 'true' : undefined}>
+                <span>{number(i)}</span>
+                {chapter.label}
+              </a>
+            ),
+        )}
       </nav>
 
       <main onFocus={onFocus}>
@@ -206,7 +293,9 @@ export default function App() {
             <h1>
               Alican Tasdemir
               <br />
-              Senior UX/UI Designer
+              Sr. Designer of Experiences
+              <wbr />
+              +Interfaces
             </h1>
             {has3D && <p className="hint">Scroll to follow the line</p>}
           </div>
@@ -214,7 +303,6 @@ export default function App() {
 
         <section id="about" style={size(ABOUT)}>
           <div className="copy">
-            {label(ABOUT)}
             <h2>Intuitive digital experiences</h2>
             <p>
               I help transform business and user needs into intuitive digital experiences through creative &amp; empathetic UX design.
@@ -246,8 +334,12 @@ export default function App() {
                     className="button quiet"
                     aria-pressed={playing}
                     onClick={() => {
-                      setSound(!playing)
+                      setStrings(!playing)
                       setPlaying(!playing)
+                      if (!playing) {
+                        setMuted(false)
+                        setQuiet(false)
+                      }
                     }}
                   >
                     {playing ? 'Sound on: brush the strings' : 'Play the strings'}
@@ -263,9 +355,9 @@ export default function App() {
           <div className="copy">
             {label(VOICES)}
             <h2 className="small">What people say</h2>
-            <div className="quotes">
+            <div className="quotes" aria-live={has3D ? 'polite' : undefined}>
               {QUOTES.map((item, i) => (
-                <figure key={item.name} className={!has3D || quote === i ? 'on' : undefined}>
+                <figure key={item.name} className={!has3D || quote === i ? 'on' : i < quote ? 'before' : 'after'} aria-hidden={has3D && quote !== i}>
                   <blockquote>{item.text}</blockquote>
                   <figcaption>
                     <strong>{item.name}</strong>
@@ -274,6 +366,23 @@ export default function App() {
                 </figure>
               ))}
             </div>
+            {has3D && (
+              <div className="turn" role="group" aria-label="Choose a quote">
+                <button type="button" className="arrow" aria-label="Previous quote" aria-disabled={quote === 0} onClick={() => showQuote(quote - 1)}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M19 12H5m6-6-6 6 6 6" />
+                  </svg>
+                </button>
+                {QUOTES.map((item, i) => (
+                  <button key={item.name} type="button" className="dot" aria-label={item.name} aria-current={quote === i ? 'true' : undefined} onClick={() => showQuote(i)} />
+                ))}
+                <button type="button" className="arrow" aria-label="Next quote" aria-disabled={quote === QUOTES.length - 1} onClick={() => showQuote(quote + 1)}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 12h14m-6-6 6 6-6 6" />
+                  </svg>
+                </button>
+              </div>
+            )}
           </div>
         </section>
 
