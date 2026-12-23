@@ -11,14 +11,13 @@ import { Chat } from './Chat'
 import { DesignCanvas } from './DesignCanvas'
 import { Clients, Contact, Voices } from './Ending'
 import { GuideLine } from './GuideLine'
+import { Hero } from './Hero'
 import { LensEffect } from './lens'
 import { Locomotive } from './Locomotive'
-import { Panels } from './Panels'
 import { Pge } from './Pge'
 import { ride } from './ride'
-import { Chapter, Preload } from './screens'
+import { Preload } from './screens'
 import { ShopMap } from './ShopMap'
-import { Tangle } from './Tangle'
 
 // The depth blur focuses on the screens, so the designs on them stay sharp:
 // [chapter, from, place].
@@ -169,10 +168,7 @@ export default function Scene({ still, light, paused }: { still: boolean; light:
       <Atmosphere dust={light ? 6000 : 26000} still={still} />
       <DesignCanvas />
       <GuideLine still={still} />
-      <Tangle still={still} />
-      <Chapter index={0} before={9} after={0.95}>
-        <Panels still={still} />
-      </Chapter>
+      <Hero still={still} />
       <Pge still={still} />
       <ShopMap still={still} />
       <Locomotive still={still} />

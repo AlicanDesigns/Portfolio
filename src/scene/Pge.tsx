@@ -213,7 +213,7 @@ export function Pge({ still }: { still: boolean }) {
         <Pole key={pole[0]} at={pole} />
       ))}
     </Chapter>
-    {/* These are there from the start, as wireframes in the intro. */}
+    {/* These are there from the start, as the sheets of glass in the hero. */}
     <Chapter index={PGE} before={9} after={0.05}>
       {PHONES.map(({ names, x, y, z, turn, show }, i) => (
         <Float key={x} at={[x, y, z]} turn={[0, turn, 0]} seed={i} still={still}>
@@ -230,7 +230,7 @@ export function Pge({ still }: { still: boolean }) {
             show={show}
             step={() => MathUtils.smoothstep(ride.u, 2.42 + i * 0.05, 2.54 + i * 0.05)}
           />
-          <Blueprint index={i} show={show} />
+          <Blueprint index={i} show={show} still={still} />
         </Float>
       ))}
     </Chapter>

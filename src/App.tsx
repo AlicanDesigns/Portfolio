@@ -387,7 +387,7 @@ export default function App() {
                 HCLTech
               </a>
             </p>
-            {has3D && <p className="hint">{setup.still ? 'Scroll to see my work' : setup.light ? 'Tap to untangle, scroll to dive in' : 'Move to untangle, click to connect, scroll to dive in'}</p>}
+            {has3D && <p className="hint">{setup.still ? 'Scroll to see my work' : 'Scroll to dive in'}</p>}
           </div>
         </section>
 

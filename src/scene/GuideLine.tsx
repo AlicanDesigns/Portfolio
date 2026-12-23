@@ -34,7 +34,8 @@ const onLine = (index: number) => line.getPoint(index / (line.points.length - 1)
 type Lamp = { at: number[]; color: string; power: number; reach: number }
 const lamp = (at: number[], color: string, power: number, reach: number): Lamp => ({ at, color, power, reach })
 const LAMPS: Lamp[][] = [
-  [2, 3.2, 6.4].map((i) => lamp(onLine(i), '#2f9dff', 55, 16)),
+  // The hero: around the glass, never close to it.
+  [lamp([-5, 5, 6], '#5fa8ff', 45, 22), lamp([10, -3, 5], '#ff4f9a', 60, 22), lamp([3, -8, 6], '#8a5cff', 40, 22)],
   [2, 3.2, 6.4].map((i) => lamp(onLine(i), '#2f9dff', 55, 16)),
   [lamp([-10, -20, -112], '#ffb35c', 160, 30), lamp([12, -20, -114], '#ffb35c', 160, 30), lamp([4, -14, -96], '#9fd0ff', 80, 26)],
   [lamp([6, -17, -215], '#ffd27a', 260, 40), lamp([0, -15, -245], '#ffd27a', 260, 42), lamp([2, -16, -272], '#cfe4ff', 260, 40)],

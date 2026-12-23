@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { AdditiveBlending, Color, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector3 } from 'three'
+import { AdditiveBlending, Color, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Matrix4, Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector3 } from 'three'
 import { darkAt, pointAlong } from '../journey'
 import { ride } from './ride'
 
@@ -175,7 +175,8 @@ export function Dust({ count, still, keyColor, glowColor }: { count: number; sti
     shared.uEye.value.copy(camera.position)
     shared.uFocus.value = Math.min(Math.max(camera.position.distanceTo(ride.focus), 7), 20)
     shared.uDark.value = still ? 0 : darkAt(ride.u)
-    shared.uCalm.value = ride.calm
+    // Nothing drifts in front of the hero either, until the dive begins.
+    shared.uCalm.value = Math.max(ride.calm, 1 - MathUtils.smoothstep(ride.u, 0.02, 0.15))
     shared.uLine.value.forEach((point, i) => pointAlong(ride.drawn - i * GAP, point))
     if (!still) shared.uTime.value += Math.min(delta, 0.1)
   })
