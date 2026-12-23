@@ -351,42 +351,49 @@ export const PROJECTS: Project[] = [
 
 // Word for word. Each one is a complete, unbroken part of the published quote.
 export const QUOTES = [
-  // key: the words shown large, exactly as in the quote.
+  // Word for word, as Alican sent them.
+  // key: the words shown large. marks: more words worth skimming to. Both exactly as in the text.
   {
-    text: 'Alican is an excellent UX practitioner who consistently demonstrates a strong foundation in user experience principles and a genuine commitment to supporting his clients’ digital experience efforts.',
+    text: '...Alican is an excellent UX practitioner who consistently demonstrates a strong foundation in user experience principles and a genuine commitment to supporting his clients’ digital experience efforts. I was particularly impressed by Alican’s willingness to learn and grow, as well as his positive attitude and dedication to our team’s goals. His contributions helped ensure our clients’ projects met both user needs and business objectives...',
     key: 'excellent UX practitioner',
+    marks: ['willingness to learn and grow', 'met both user needs and business objectives'],
     name: 'Scott Miller',
-    role: 'Associate Vice President, XD North America, HCLTech',
+    role: 'Associate Vice President, XD North America @HCLTech USA',
   },
   {
-    text: 'UX designers Allan & Alican continued to do a great job putting the user first in their design approach to SP&E.',
-    key: 'putting the user first',
-    name: 'Steven Sides',
-    role: 'Superintendent Locomotive Shop, Norfolk Southern',
+    text: '...Beyond being a great teammate, he became someone I could always rely on the onshore team whether it was handling work, brainstorming ideas, or simply bringing positive energy to the team every single day. What makes him truly special is not just his skills or dedication, but the kind of person he is. He is the one who is always supportive, kind-hearted, approachable, and always willing to help others without hesitation....',
+    key: 'great teammate',
+    marks: ['positive energy', 'always willing to help others'],
+    name: 'Ramu Yadav',
+    role: 'Lead Consultant, Design System Architect @HCLTech India',
   },
   {
-    text: 'He’s easily in the top 1% of graduates from George Brown College, and his quality of work is outstanding.',
-    key: 'top 1%',
-    name: 'Josh Gonsalves',
-    role: 'Co-Founder & CEO, Contraverse',
-  },
-  {
-    text: 'Alican is creative, reliable, and easy to work with.',
+    text: '...Alican is creative, reliable, and easy to work with. He communicates clearly, takes feedback positively, and always focuses on delivering designs that meet both user needs and business goals. His ability to combine aesthetics with practical UX thinking makes him a valuable designer for any product or team...',
     key: 'easy to work with',
+    marks: ['communicates clearly', 'combine aesthetics with practical UX thinking'],
     name: 'Faisal Ali',
-    role: 'Senior UX/UI Designer, HCLTech',
+    role: 'Senior UX/UI Designer @HCLTech USA',
   },
   {
-    text: 'He is quick on his feet, learns new techniques quickly and concisely executes them.',
+    text: 'Alican has great communication skills. He keeps the team informed at all times. He is quick on his feet, learns new techniques quickly and concisely executes them. Overall, it was a pleasure to work with him on the same project. He is a great team player to have on any design team.',
     key: 'quick on his feet',
+    marks: ['great communication skills', 'great team player'],
     name: 'Emre C. Aydin',
-    role: 'Frontend Developer, Bam Digital',
+    role: 'Frontend Developer @Bam Digital',
   },
   {
-    text: 'He works hard and delivers on-time!',
+    text: 'My experience working with Alican at Contraverse has been absolutely incredible. He’s easily in the top 1% of graduates from George Brown College, and his quality of work is outstanding. Not only does he go above and beyond, but his overall mindset and attitude toward his work is excellent. He’ll always make extra effort to push through to make sure his work meets a high standard. Any one who gets to work with Alican is very lucky.',
+    key: 'top 1%',
+    marks: ['quality of work is outstanding', 'above and beyond'],
+    name: 'Josh Gonsalves',
+    role: 'Co-Founder & CEO @Contraverse',
+  },
+  {
+    text: 'I worked with Alican on a recent design research project, he is a very good researcher and has a very good understanding of user experience. He works hard and delivers on-time!',
     key: 'delivers on-time!',
+    marks: ['very good researcher', 'very good understanding of user experience'],
     name: 'Nastaran Dadashi',
-    role: 'Professor & Research Coordinator, George Brown College',
+    role: 'Professor & Research Coordinator @George Brown College',
   },
 ]
 

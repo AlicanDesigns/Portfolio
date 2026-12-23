@@ -40,9 +40,11 @@ const openProject = () => PROJECTS.find((project) => location.hash === `#work/${
 /** Page numbers. The flight after the intro has no page, so PGE is number 2. */
 const number = (i: number) => String(Math.max(i, 1)).padStart(2, '0')
 
-/** A quote whose words arrive one after another, with its key words marked. */
-function Quote({ text, mark }: { text: string; mark: string }) {
-  const [before, after] = text.split(mark)
+/** A quote whose words arrive one after another, with the words worth skimming to marked. */
+function Quote({ text, marks }: { text: string; marks: string[] }) {
+  // Cuts the text around the marked words and keeps them.
+  let parts = [text]
+  for (const mark of marks) parts = parts.flatMap((part) => (marks.includes(part) ? [part] : part.split(mark).flatMap((piece, i) => (i ? [mark, piece] : [piece]))))
   const total = text.split(' ').length
   let n = 0
   const words = (part: string) =>
@@ -55,13 +57,7 @@ function Quote({ text, mark }: { text: string; mark: string }) {
         </span>
       ),
     )
-  return (
-    <blockquote>
-      {words(before)}
-      <mark>{words(mark)}</mark>
-      {words(after)}
-    </blockquote>
-  )
+  return <blockquote>{parts.map((part, i) => (marks.includes(part) ? <mark key={i}>{words(part)}</mark> : <Fragment key={i}>{words(part)}</Fragment>))}</blockquote>
 }
 
 /** A heading whose letters come into focus one after another. Screen readers get it whole. */
@@ -404,7 +400,7 @@ export default function App() {
             <div className="quotes" aria-live={has3D ? 'polite' : undefined}>
               {QUOTES.map((item, i) => (
                 <figure key={item.name} className={!has3D || quote === i ? 'on' : i < quote ? 'before' : 'after'} aria-hidden={has3D && quote !== i}>
-                  <Quote text={item.text} mark={item.key} />
+                  <Quote text={item.text} marks={[item.key, ...item.marks]} />
                   <figcaption>
                     <strong>{item.name}</strong>
                     {item.role}
