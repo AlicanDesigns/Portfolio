@@ -1,8 +1,8 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Billboard, Line } from '@react-three/drei'
-import { AdditiveBlending, Color, Group, PointLight, ShaderMaterial, TubeGeometry } from 'three'
-import { line, tipDistance } from '../journey'
+import { AdditiveBlending, Color, Group, MathUtils, Mesh, PointLight, ShaderMaterial, TubeGeometry } from 'three'
+import { APOLLO, CHAT, line, pointAlong, Stretch, tipDistance } from '../journey'
 import { ride } from './ride'
 
 const COLOR = new Color('#2f9dff')
@@ -18,16 +18,72 @@ const ANCHORS = [
   [12, 2.2],
 ]
 
-// Fixed lights along the line, so nearby objects look lit by it.
-const LIT_POINTS = [2, 3.2, 11.3].map((index) => line.getPoint(index / (line.points.length - 1)))
+// The line in pieces: [from, to, first and last chapter time it can be seen, thickness, detail].
+const STRETCHES: [string | number, string | number, number, number, number, number][] = [
+  [0, 'about', -1, 2.1, 0.024, 900],
+  ['about', 'pole4', 0.6, 3.25, 0.032, 700],
+  ['pole4', 'mapEnd', 2.5, 4.25, 0.05, 1300],
+  ['mapEnd', 'waveIn', 3.6, 5.35, 0.036, 800],
+  ['waveIn', 'stringIn', 4.7, 6.35, 0.028, 1000],
+  ['stringIn', 'stringOut', 5.7, 7.1, 0.03, 500],
+  ['stringOut', 'person5', 6.6, 8.2, 0.032, 700],
+  ['person5', 'logoIn', 7.6, 9.1, 0.032, 400],
+  ['logoIn', 'logoOut', 7.6, 9.1, 0.05, 1200],
+]
+
+// Three lights that move from chapter to chapter. Their number never changes,
+// because adding or removing a light makes the graphics card rebuild every material.
+const onLine = (index: number) => line.getPoint(index / (line.points.length - 1)).toArray()
+type Lamp = { at: number[]; color: string; power: number; reach: number }
+const lamp = (at: number[], color: string, power: number, reach: number): Lamp => ({ at, color, power, reach })
+const LAMPS: Lamp[][] = [
+  [2, 3.2, 11.3].map((i) => lamp(onLine(i), '#2f9dff', 55, 16)),
+  [2, 3.2, 11.3].map((i) => lamp(onLine(i), '#2f9dff', 55, 16)),
+  [lamp([-10, -20, -112], '#ffb35c', 160, 30), lamp([12, -20, -114], '#ffb35c', 160, 30), lamp([4, -14, -96], '#9fd0ff', 80, 26)],
+  [lamp([6, -17, -215], '#ffd27a', 260, 40), lamp([0, -15, -245], '#ffd27a', 260, 42), lamp([2, -16, -272], '#cfe4ff', 260, 40)],
+  [lamp([12, -20, -350], '#ffffff', 260, 34), lamp([-10, -19, -350], '#7fc0ff', 260, 34), lamp([0, -26, -354], '#62ff9c', 16, 14)],
+  [lamp([10, -24, -422], '#ff9a5c', 160, 34), lamp([-8, -25, -422], '#ff6f7d', 120, 30), lamp([2, -29, -424], '#5ab8ff', 60, 18)],
+  [lamp([6, -17, -482], '#ff4a3a', 220, 34), lamp([-6, -19, -492], '#ff2a2a', 220, 34), lamp([0, -20, -472], '#ffd9c0', 90, 20)],
+  [lamp([0, -16, -582], '#5aa8ff', 130, 26), lamp([10, -4, -582], '#8f9dff', 130, 26), lamp([0, 6, -582], '#5aa8ff', 130, 26)],
+  [lamp([-2, 20, -630], '#6fa8ff', 200, 34), lamp([12, 20, -630], '#a58cff', 200, 34), lamp([5, 10, -628], '#ffffff', 90, 26)],
+]
+
+// In the AI chapter the line is a voice; in the Apollo chapter, a guitar string.
+const bend = /* glsl */ `
+  uniform float uTime;
+  uniform float uWave;
+  uniform float uPluck;
+  vec3 bend(vec3 p) {
+    float speech = 0.55 + 0.45 * sin(uTime * 1.3 + p.x * 0.35) * sin(uTime * 0.7);
+    float envelope = smoothstep(14.0, 6.0, p.x) * smoothstep(-13.0, -5.0, p.x);
+    p.y += uWave * envelope * speech * (0.5 * sin(p.x * 2.3 + uTime * 3.1) + 0.34 * sin(p.x * 4.1 - uTime * 4.3) + 0.2 * sin(p.x * 7.3 + uTime * 6.0));
+    p.y += uPluck * sin(3.14159 * clamp((-467.0 - p.z) / 73.0, 0.0, 1.0)) * sin(uTime * 46.0);
+    return p;
+  }
+`
+function bendTip() {
+  const p = ride.tip
+  if (ride.u > CHAT - 0.05 && ride.u < APOLLO - 0.1 && p.z > -429 && p.z < -427) {
+    const t = clock.value
+    const speech = 0.55 + 0.45 * Math.sin(t * 1.3 + p.x * 0.35) * Math.sin(t * 0.7)
+    const envelope = (1 - MathUtils.smoothstep(p.x, 6, 14)) * MathUtils.smoothstep(p.x, -13, -5)
+    p.y += envelope * speech * (0.5 * Math.sin(p.x * 2.3 + t * 3.1) + 0.34 * Math.sin(p.x * 4.1 - t * 4.3) + 0.2 * Math.sin(p.x * 7.3 + t * 6))
+  }
+}
+const clock = { value: 0 }
 
 const vertexShader = /* glsl */ `
+  uniform float uFrom;
+  uniform float uTo;
   varying float vAlong;
+  varying float vDist;
   varying vec3 vNormalView;
   varying vec3 vView;
+  ${bend}
   void main() {
-    vAlong = uv.x;
-    vec4 view = modelViewMatrix * vec4(position, 1.0);
+    vAlong = mix(uFrom, uTo, uv.x);
+    vec4 view = modelViewMatrix * vec4(bend(position), 1.0);
+    vDist = -view.z;
     vNormalView = normalize(normalMatrix * normal);
     vView = normalize(-view.xyz);
     gl_Position = projectionMatrix * view;
@@ -39,13 +95,14 @@ const coreShader = /* glsl */ `
   uniform float uTime;
   uniform vec3 uColor;
   varying float vAlong;
+  varying float vDist;
   void main() {
     float behind = uTip - vAlong;
     if (behind < 0.0) discard;
-    float nearTip = exp(-behind * 40.0);
-    float pulse = pow(0.5 + 0.5 * sin(vAlong * 120.0 - uTime * 1.6), 12.0);
+    float nearTip = exp(-behind * 0.6);
+    float pulse = pow(0.5 + 0.5 * sin(vAlong * 1.7 - uTime * 1.6), 12.0);
     vec3 color = uColor * (5.0 + pulse * 5.0) + vec3(1.6 + nearTip * 5.0);
-    gl_FragColor = vec4(color, 1.0);
+    gl_FragColor = vec4(color, 1.0 - smoothstep(55.0, 120.0, vDist));
   }
 `
 
@@ -54,13 +111,14 @@ const haloShader = /* glsl */ `
   uniform float uTip;
   uniform vec3 uColor;
   varying float vAlong;
+  varying float vDist;
   varying vec3 vNormalView;
   varying vec3 vView;
   void main() {
     float behind = uTip - vAlong;
     if (behind < 0.0) discard;
     float facing = max(dot(normalize(vNormalView), normalize(vView)), 0.0);
-    float glow = pow(facing, 5.0) * smoothstep(0.0, 0.01, behind);
+    float glow = pow(facing, 5.0) * smoothstep(0.0, 0.7, behind) * (1.0 - smoothstep(40.0, 90.0, vDist));
     gl_FragColor = vec4(uColor * glow * 0.3, 1.0);
   }
 `
@@ -77,7 +135,7 @@ const flareShader = /* glsl */ `
   uniform vec3 uColor;
   varying vec2 vUv;
   void main() {
-    float streak = exp(-abs(vUv.y) * 26.0) * pow(1.0 - abs(vUv.x), 3.0);
+    float streak = exp(-abs(vUv.y) * 26.0) * pow(max(1.0 - abs(vUv.x), 0.0), 3.0);
     gl_FragColor = vec4(uColor * streak * 0.9, 1.0);
   }
 `
@@ -114,43 +172,85 @@ function Anchor({ index, reach }: { index: number; reach: number }) {
 }
 
 export function GuideLine({ still }: { still: boolean }) {
-  const { core, halo, flare, uTip, uTime, coreTube, haloTube } = useMemo(() => {
-    // The core and the halo share these values, so they always move together.
+  const { pieces, flare, uTip, uPluck } = useMemo(() => {
+    // All pieces share these values, so they always move together.
     const uTip = { value: 0 }
-    const uTime = { value: 0 }
+    const uPluck = { value: 0 }
     const uColor = { value: COLOR }
     const additive = { transparent: true, depthWrite: false, blending: AdditiveBlending }
     return {
       uTip,
-      uTime,
-      coreTube: new TubeGeometry(line, 900, 0.024, 8, false),
-      haloTube: new TubeGeometry(line, 500, 0.5, 20, false),
-      core: new ShaderMaterial({ uniforms: { uTip, uTime, uColor }, vertexShader, fragmentShader: coreShader }),
-      halo: new ShaderMaterial({ uniforms: { uTip, uColor }, vertexShader, fragmentShader: haloShader, ...additive }),
+      uPluck,
       flare: new ShaderMaterial({ uniforms: { uColor }, vertexShader: flareVertex, fragmentShader: flareShader, ...additive }),
+      pieces: STRETCHES.map(([from, to, first, last, radius, detail]) => {
+        const stretch = new Stretch(from, to)
+        const uniforms = {
+          uTip,
+          uTime: clock,
+          uColor,
+          uPluck: from === 'stringIn' ? uPluck : { value: 0 },
+          uWave: { value: from === 'waveIn' ? 1 : 0 },
+          uFrom: { value: stretch.from },
+          uTo: { value: stretch.to },
+        }
+        return {
+          first,
+          last,
+          core: new Mesh(
+            new TubeGeometry(stretch, detail, radius, 8, false),
+            new ShaderMaterial({ uniforms, vertexShader, fragmentShader: coreShader, transparent: true }),
+          ),
+          halo: new Mesh(
+            new TubeGeometry(stretch, Math.round(detail / 2), radius * 12 + 0.2, 16, false),
+            new ShaderMaterial({ uniforms, vertexShader, fragmentShader: haloShader, ...additive }),
+          ),
+        }
+      }),
     }
   }, [])
   const tip = useRef<Group>(null)
-  const light = useRef<PointLight>(null)
+  const tipLight = useRef<PointLight>(null)
+  const lamps = useRef<Group>(null)
+  const anchors = useRef<Group>(null)
   const intro = useRef(still ? 1 : 0)
 
   useFrame((_, delta) => {
-    if (!tip.current || !light.current) return
+    if (!tip.current || !tipLight.current || !lamps.current || !anchors.current) return
     // On load the line draws itself down the screen; after that, scroll drives it.
     intro.current = Math.min(1, intro.current + Math.min(delta, 0.2) / INTRO_SECONDS)
-    const drawn = 1 - (1 - intro.current) ** 3 * 0.75
-    const distance = drawn * tipDistance(ride.progress, ride.narrow)
-    uTip.value = distance
-    if (!still) uTime.value += delta
-    line.getPointAt(distance, ride.tip)
+    const shown = 1 - (1 - intro.current) ** 3 * 0.75
+    ride.drawn = uTip.value = shown * tipDistance(ride.u, ride.narrow)
+    if (!still) clock.value += Math.min(delta, 0.1)
+    uPluck.value = ride.pluck
+    pointAlong(ride.drawn, ride.tip)
+    bendTip()
     tip.current.position.copy(ride.tip)
-    light.current.position.copy(ride.tip).z += 1.2
+    tipLight.current.position.copy(ride.tip).z += 1.2
+    for (const { first, last, core, halo } of pieces) core.visible = halo.visible = ride.u > first && ride.u < last
+    anchors.current.visible = ride.u < 2
+
+    // Lamps dim, move and come back while the picture is rippling between chapters.
+    const chapter = MathUtils.clamp(Math.floor(ride.u + 0.02), 0, LAMPS.length - 1)
+    const edge = Math.abs(ride.u + 0.02 - Math.round(ride.u + 0.02))
+    const strength = ride.u < 1.5 ? 1 : MathUtils.smoothstep(edge, 0, 0.08)
+    lamps.current.children.forEach((child, i) => {
+      const { at, color, power, reach } = LAMPS[chapter][i]
+      const light = child as PointLight
+      light.position.set(at[0], at[1], at[2] + (chapter < 2 ? 0.4 : 0))
+      light.color.set(color)
+      light.intensity = power * strength
+      light.distance = reach
+    })
   })
 
   return (
     <>
-      <mesh geometry={coreTube} material={core} frustumCulled={false} />
-      <mesh geometry={haloTube} material={halo} frustumCulled={false} />
+      {pieces.map(({ core, halo }, i) => (
+        <group key={i} userData={{ warmUp: true }}>
+          <primitive object={core} frustumCulled={false} />
+          <primitive object={halo} frustumCulled={false} />
+        </group>
+      ))}
       <group ref={tip}>
         <mesh>
           <sphereGeometry args={[0.06, 16, 16]} />
@@ -162,13 +262,17 @@ export function GuideLine({ still }: { still: boolean }) {
           </mesh>
         </Billboard>
       </group>
-      <pointLight ref={light} color={COLOR} intensity={60} distance={20} />
-      {LIT_POINTS.map((p, i) => (
-        <pointLight key={i} position={[p.x, p.y, p.z + 0.4]} color={COLOR} intensity={55} distance={16} />
-      ))}
-      {ANCHORS.map(([index, reach]) => (
-        <Anchor key={index} index={index} reach={reach} />
-      ))}
+      <pointLight ref={tipLight} color={COLOR} intensity={60} distance={20} />
+      <group ref={lamps}>
+        <pointLight />
+        <pointLight />
+        <pointLight />
+      </group>
+      <group ref={anchors}>
+        {ANCHORS.map(([index, reach]) => (
+          <Anchor key={index} index={index} reach={reach} />
+        ))}
+      </group>
     </>
   )
 }

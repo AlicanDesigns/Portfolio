@@ -208,7 +208,7 @@ function Interface({ still }: { still: boolean }) {
     group.current.children.forEach((block, i) => {
       const { at, from, spin } = BLOCKS[i]
       const start = 0.62 + i * 0.03
-      const apart = 1 - MathUtils.smootherstep(ride.progress, start, start + 0.22)
+      const apart = 1 - MathUtils.smootherstep(ride.u, start, start + 0.22)
       block.position.set(at[0] + from[0] * apart, at[1] + from[1] * apart, at[2] + from[2] * apart)
       block.rotation.set(spin[0] * apart, spin[1] * apart, spin[2] * apart)
     })

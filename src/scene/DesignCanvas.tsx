@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { AdditiveBlending, Color, Mesh, Vector3 } from 'three'
+import { AdditiveBlending, Color, MathUtils, Mesh, Vector3 } from 'three'
 import { moodAt } from '../journey'
 import { ride } from './ride'
 
@@ -87,10 +87,12 @@ export function DesignCanvas() {
     [strength],
   )
   useFrame(() => {
-    const mood = moodAt(ride.progress)
+    const mood = moodAt(ride.u)
     back.value = 1 - mood
-    floor.value = mood
-    strength.value = mood * 0.42
+    // Fades as the camera leaves for the first project.
+    const leaving = 1 - MathUtils.smoothstep(ride.u, 1.62, 1.85)
+    floor.value = mood * leaving
+    strength.value = mood * leaving * 0.42
     // Out of the way once the camera has flown past it.
     if (backdrop.current) backdrop.current.visible = back.value > 0.01
   })

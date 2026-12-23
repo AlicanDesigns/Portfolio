@@ -1,31 +1,42 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Environment, Lightformer, PerformanceMonitor } from '@react-three/drei'
 import { Bloom, EffectComposer, Noise, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { DepthOfFieldEffect, EffectPass, ToneMappingMode } from 'postprocessing'
-import { MathUtils, PerspectiveCamera } from 'three'
-import { cameraAt, liquidAt, scroll } from '../journey'
+import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
+import { cameraAt, liquidAt, restAt, scroll } from '../journey'
+import { Apollo } from './Apollo'
 import { Atmosphere } from './Atmosphere'
+import { Chat } from './Chat'
 import { DesignCanvas } from './DesignCanvas'
+import { Contact, Voices } from './Ending'
 import { GuideLine } from './GuideLine'
 import { LensEffect } from './lens'
+import { Locomotive } from './Locomotive'
 import { Panels } from './Panels'
+import { Pge } from './Pge'
 import { ride } from './ride'
+import { Chapter, Preload } from './screens'
+import { ShopMap } from './ShopMap'
 
 function CameraRig({ still }: { still: boolean }) {
   const sway = useMemo(() => ({ x: 0, y: 0 }), [])
+  const last = useMemo(() => new Vector3(0, 0, 11), [])
+  const started = useRef(false)
 
   useFrame(({ camera, pointer, size }, delta) => {
     const dt = Math.min(delta, 0.05)
-    const before = ride.progress
-    // Reduced motion: no ride, just the first view or the second.
-    ride.progress = still
-      ? Math.round(scroll.progress)
-      : MathUtils.damp(ride.progress, scroll.progress, 5, dt)
-    const speed = still ? 0 : Math.abs(ride.progress - before) / Math.max(dt, 0.001)
-    ride.speed = MathUtils.damp(ride.speed, speed, 6, dt)
+    // Reduced motion: no ride, just one calm view per chapter.
+    // A link to a chapter further on also starts there, without flying past everything.
+    if (still) ride.u = restAt(scroll.u)
+    else if (!started.current) ride.u = scroll.u
+    else ride.u = MathUtils.damp(ride.u, scroll.u, 5, dt)
     ride.narrow = size.width < size.height
-    cameraAt(ride.progress, camera.position, ride.look, ride.narrow)
+    cameraAt(ride.u, camera.position, ride.look, ride.narrow)
+    const speed = still || !started.current ? 0 : camera.position.distanceTo(last) / Math.max(dt, 0.001) / 60
+    ride.speed = MathUtils.damp(ride.speed, speed, 6, dt)
+    last.copy(camera.position)
+    started.current = true
     if (!still) {
       sway.x = MathUtils.damp(sway.x, pointer.x * 0.6, 2.5, dt)
       sway.y = MathUtils.damp(sway.y, pointer.y * 0.35, 2.5, dt)
@@ -34,7 +45,7 @@ function CameraRig({ still }: { still: boolean }) {
     }
     camera.lookAt(ride.look)
     // Lean into the ride a little, like a camera on a rail.
-    if (!still) camera.rotateZ(Math.sin(ride.progress * Math.PI * 2) * 0.07)
+    if (!still) camera.rotateZ(Math.sin(ride.u * Math.PI * 2) * (ride.u < 1.5 ? 0.07 : 0.035))
 
     // Narrow screens see a wider angle, so the objects still fit.
     const lens = camera as PerspectiveCamera
@@ -65,7 +76,7 @@ function Effects({ still, depthBlur }: { still: boolean; depthBlur: boolean }) {
 
   useFrame(({ clock }) => {
     const streak = still ? 0 : MathUtils.clamp((ride.speed - 0.03) * 1.7, 0, 0.32)
-    lens.set(still ? 0 : liquidAt(ride.progress), streak, clock.elapsedTime)
+    lens.set(still ? 0 : liquidAt(ride.u), streak, clock.elapsedTime)
   })
 
   return (
@@ -80,14 +91,15 @@ function Effects({ still, depthBlur }: { still: boolean; depthBlur: boolean }) {
   )
 }
 
-export default function Scene({ still, light }: { still: boolean; light: boolean }) {
+export default function Scene({ still, light, paused }: { still: boolean; light: boolean; paused: boolean }) {
   // Starts at full quality and steps down once if the frame rate can't keep up.
   const [slow, setSlow] = useState(false)
   const simple = light || slow
 
   return (
     <Canvas
-      camera={{ position: [0, 0, 11], fov: 45, near: 0.1, far: 120 }}
+      camera={{ position: [0, 0, 11], fov: 45, near: 0.1, far: 190 }}
+      frameloop={paused ? 'never' : 'always'}
       dpr={slow ? 1 : light ? [1, 1.25] : [1, 1.5]}
       gl={{ antialias: false, powerPreference: 'high-performance' }}
       eventSource={document.getElementById('root')!}
@@ -104,7 +116,17 @@ export default function Scene({ still, light }: { still: boolean; light: boolean
       <Atmosphere dust={light ? 700 : 2600} still={still} />
       <DesignCanvas />
       <GuideLine still={still} />
-      <Panels still={still} />
+      <Chapter index={0} before={9} after={0.95}>
+        <Panels still={still} />
+      </Chapter>
+      <Pge still={still} />
+      <ShopMap still={still} />
+      <Locomotive still={still} />
+      <Chat still={still} />
+      <Apollo still={still} />
+      <Voices still={still} />
+      <Contact />
+      <Preload samples={light ? 2 : 4} />
       <Effects key={simple ? 'simple' : 'full'} still={still} depthBlur={!simple} />
     </Canvas>
   )

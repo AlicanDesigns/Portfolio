@@ -2,14 +2,18 @@ import { Vector3 } from 'three'
 
 // What the 3D scene shares between its parts each frame.
 export const ride = {
-  /** The eased scroll position, 0 to 1. */
-  progress: 0,
-  /** How fast the camera is travelling, in progress per second. */
+  /** The eased scroll position, in chapters. */
+  u: 0,
+  /** How fast the camera is travelling. */
   speed: 0,
   /** True on upright screens such as phones. */
   narrow: false,
+  /** How far along the line its bright end is, in world units. */
+  drawn: 0,
   /** Where the bright end of the line is. */
   tip: new Vector3(),
   /** What the camera looks at, and so what is in focus. */
   look: new Vector3(),
+  /** How strongly the line vibrates while it is a guitar string. */
+  pluck: 0,
 }
