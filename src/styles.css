@@ -1,0 +1,174 @@
+:root {
+  --edge: clamp(1.25rem, 2.6vw, 2.5rem);
+  --line: #6fd6ff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #05061a;
+  color: #fff;
+  font-family: 'Hanken Grotesk Variable', system-ui, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+}
+
+a:focus-visible {
+  outline: 2px solid var(--line);
+  outline-offset: 6px;
+  border-radius: 2px;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+.stage {
+  position: fixed;
+  inset: 0;
+}
+
+/* Darkens the corner behind the copy so text stays readable over the 3D. */
+.stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 75% 70% at 0% 100%, rgb(0 0 0 / 0.72), transparent 75%);
+  pointer-events: none;
+}
+
+.top {
+  position: fixed;
+  z-index: 2;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--edge);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+/* The logo file is black, so it is flipped to white for the dark scenes. */
+.brand img {
+  display: block;
+  filter: brightness(0) invert(1);
+}
+
+.counter {
+  font-variant-numeric: tabular-nums;
+}
+
+.counter span {
+  opacity: 0.7;
+}
+
+.rail {
+  position: fixed;
+  z-index: 2;
+  top: 50%;
+  right: var(--edge);
+  height: 11rem;
+  padding-right: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  transform: translateY(-50%);
+  font-size: 0.9375rem;
+}
+
+.rail a {
+  text-decoration: none;
+  opacity: 0.72;
+  transition: opacity 0.3s;
+}
+
+.rail a:hover,
+.rail a[aria-current] {
+  opacity: 1;
+}
+
+.progress {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 2px;
+  background: rgb(255 255 255 / 0.25);
+}
+
+.progress-fill {
+  height: 100%;
+  background: var(--line);
+  transform: scaleY(0);
+  transform-origin: top;
+}
+
+main {
+  position: relative;
+  z-index: 1;
+}
+
+section {
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  align-items: flex-end;
+  padding: 7rem var(--edge) var(--edge);
+}
+
+/* Scroll distance for the ride between the two sections. */
+.travel {
+  height: 300vh;
+}
+
+.copy {
+  max-width: 48rem;
+}
+
+h1,
+h2 {
+  font-size: clamp(2.25rem, 4.4vw, 4rem);
+  font-weight: 300;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.copy p {
+  margin-top: 1.25rem;
+  max-width: 32rem;
+}
+
+.copy .hint {
+  color: var(--line);
+}
+
+.flat {
+  background: linear-gradient(#14133f, #05061a 45%, #3a2009);
+}
+
+.flat .travel {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .rail a {
+    display: none;
+  }
+}
