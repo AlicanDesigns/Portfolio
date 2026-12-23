@@ -169,7 +169,7 @@ function Whiteboard() {
 
 export function ShopMap({ still }: { still: boolean }) {
   return (
-    <Chapter index={SHOP} before={0.12} after={0.06}>
+    <Chapter index={SHOP} before={0.04} after={0.06}>
       <Floor />
       <Locomotives />
       <Whiteboard />

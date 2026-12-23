@@ -184,7 +184,45 @@ main {
   position: fixed;
   left: var(--edge);
   bottom: var(--edge);
-  opacity: 0;
+  visibility: hidden;
+}
+
+/* Text comes into focus and leaves again: headlines letter by letter, the rest as a whole. */
+.page:not(.flat) main .copy > * {
+  opacity: var(--shown, 0);
+  filter: blur(calc((1 - var(--shown, 0)) * 14px));
+}
+
+.page:not(.flat) main .copy > h2:has(.letter) {
+  opacity: 1;
+  filter: none;
+}
+
+.word {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.letter {
+  --in: clamp(0, var(--come, 0) * 1.9 - var(--at) * 0.9, 1);
+  --out: clamp(0, var(--left, 0) * 1.9 - (1 - var(--at)) * 0.9, 1);
+  display: inline-block;
+  opacity: calc(var(--in) * var(--out));
+  filter: blur(calc((1 - var(--in) * var(--out)) * 12px));
+}
+
+.page:not(.flat) main .copy.settled > *,
+.settled .letter {
+  filter: none;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .copy {

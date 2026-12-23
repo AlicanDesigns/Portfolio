@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { Component, Fragment, lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { useGSAP } from '@gsap/react'
@@ -6,7 +6,7 @@ import Lenis from 'lenis'
 import logo from './assets/logo.svg'
 import { CaseStudy, Shot } from './CaseStudy'
 import { LINKEDIN, PROJECTS, QUOTES } from './content'
-import { ABOUT, APOLLO, CHAPTERS, CONTACT, copyAt, PGE, scroll, VOICES } from './journey'
+import { ABOUT, APOLLO, CHAPTERS, CONTACT, copyAt, copyParts, PGE, scroll, VOICES } from './journey'
 import { isMuted, play, setMuted, setStrings, wakeSound } from './sound'
 
 gsap.registerPlugin(ScrollTrigger, useGSAP)
@@ -39,6 +39,30 @@ class SceneGuard extends Component<{ children: ReactNode; onFail: () => void }, 
 const openProject = () => PROJECTS.find((project) => location.hash === `#work/${project.id}`)
 /** The intro and the about text are one page, so they share a number. */
 const number = (i: number) => String(Math.max(i, ABOUT)).padStart(2, '0')
+
+/** A heading whose letters come into focus one after another. Screen readers get it whole. */
+function Letters({ text }: { text: string }) {
+  const words = text.split(' ')
+  let n = 0
+  return (
+    <>
+      <span className="sr-only">{text}</span>
+      <span aria-hidden="true">
+        {words.map((word, w) => (
+          <Fragment key={w}>
+            <span className="word">
+              {[...word].map((letter, i) => (
+                <span key={i} className="letter" style={{ '--at': n++ / text.length } as CSSProperties}>
+                  {letter}
+                </span>
+              ))}
+            </span>{' '}
+          </Fragment>
+        ))}
+      </span>
+    </>
+  )
+}
 
 export default function App() {
   const root = useRef<HTMLDivElement>(null)
@@ -184,8 +208,12 @@ export default function App() {
         if (!has3D) return
         copies.forEach((copy, i) => {
           const shown = setup.still ? Number(Math.floor(u + 0.001) === i || (i === CONTACT && u >= CONTACT)) : copyAt(i, u)
-          copy.style.opacity = String(shown)
-          copy.style.filter = shown > 0.99 || setup.still ? 'none' : `blur(${(1 - shown) * 14}px)`
+          const [come, left] = setup.still ? [shown, 1] : copyParts(i, u)
+          copy.style.visibility = shown > 0 ? 'visible' : 'hidden'
+          copy.style.setProperty('--shown', String(shown))
+          copy.style.setProperty('--come', String(come))
+          copy.style.setProperty('--left', String(left))
+          copy.classList.toggle('settled', shown > 0.99 || setup.still)
           copy.style.pointerEvents = shown > 0.5 ? 'auto' : 'none'
         })
       }
@@ -317,7 +345,7 @@ export default function App() {
           <section key={item.id} id={CHAPTERS[PGE + i].id} className="project" style={size(PGE + i)}>
             <div className="copy">
               {label(PGE + i)}
-              <h2>{item.headline}</h2>
+              <h2>{has3D ? <Letters text={item.headline} /> : item.headline}</h2>
               <p>{item.short}</p>
               <ul className="facts">
                 {item.facts.map((fact) => (
@@ -389,7 +417,7 @@ export default function App() {
         <section id="contact" style={size(CONTACT)}>
           <div className="copy">
             {label(CONTACT)}
-            <h2>Let’s make something awesome together!</h2>
+            <h2>{has3D ? <Letters text="Let’s make something awesome together!" /> : 'Let’s make something awesome together!'}</h2>
             <p className="actions">
               <a className="button" href={LINKEDIN} target="_blank" rel="noreferrer">
                 Connect on LinkedIn

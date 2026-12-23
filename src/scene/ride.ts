@@ -1,9 +1,11 @@
-import { Vector3 } from 'three'
+import { Vector2, Vector3 } from 'three'
 
 // What the 3D scene shares between its parts each frame.
 export const ride = {
   /** The eased scroll position, in chapters. */
   u: 0,
+  /** The spot on screen the camera is flying to, from -1 to 1. */
+  heading: new Vector2(),
   /** How fast the camera is travelling. */
   speed: 0,
   /** True on upright screens such as phones. */
@@ -16,6 +18,8 @@ export const ride = {
   look: new Vector3(),
   /** What is sharpest: the screens, when there are any. */
   focus: new Vector3(),
+  /** 1 while there are designs on screen, so the air in front of them stays clear. */
+  calm: 0,
   /** The chosen quote, eased, so the camera glides from person to person. */
   quote: 0,
   /** How strongly the line vibrates while it is a guitar string. */

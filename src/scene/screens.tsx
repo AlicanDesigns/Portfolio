@@ -54,9 +54,12 @@ export function Preload({ samples }: { samples: number }) {
       const draw = (part?: Object3D) => {
         const shown = part?.visible
         const culled: Object3D[] = []
+        const hidden: Object3D[] = []
         if (part) {
           part.visible = true
           part.traverse((child) => {
+            if (!child.visible) hidden.push(child)
+            child.visible = true
             if (child.frustumCulled) culled.push(child)
             child.frustumCulled = false
           })
@@ -68,6 +71,7 @@ export function Preload({ samples }: { samples: number }) {
         gl.setRenderTarget(before)
         if (part) part.visible = shown!
         for (const child of culled) child.frustumCulled = true
+        for (const child of hidden) child.visible = false
       }
       draw()
       const parts: Object3D[] = []
@@ -234,6 +238,7 @@ export function Screen({ names, width, height, radius = 0.12, phone = false, bri
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const frame = useRef<Group>(null)
   useFrame((_, delta) => {
     if (Math.abs(ride.u - chapter - 0.5) > 1) return
     const u = material.uniforms
@@ -248,12 +253,18 @@ export function Screen({ names, width, height, radius = 0.12, phone = false, bri
     u.uInkB.value = ink[index + 1] ?? ink[0]
     const ready = a.userData.ready && b.userData.ready ? 1 : 0
     u.uReady.value = MathUtils.damp(u.uReady.value, ready, 4, Math.min(delta, 0.05))
-    u.uShow.value = MathUtils.smoothstep(ride.u, show, show + 0.09)
+    const shown = MathUtils.smoothstep(ride.u, show, show + 0.09)
+    u.uShow.value = shown
+    // Before it switches on there is nothing: it opens from a thin line of light.
+    if (frame.current) {
+      frame.current.visible = shown > 0.001
+      frame.current.scale.y = 0.02 + 0.98 * (1 - (1 - MathUtils.clamp(shown * 1.5, 0, 1)) ** 3)
+    }
   })
 
   const edge = phone ? 0.1 : 0.07
   return (
-    <group>
+    <group ref={frame} visible={false}>
       <RoundedBox args={[width + edge * 2, height + edge * 2, 0.16]} radius={0.078} smoothness={4}>
         <meshStandardMaterial color="#0b0e15" roughness={0.32} metalness={0.8} envMapIntensity={1.4} />
       </RoundedBox>

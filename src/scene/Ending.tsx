@@ -83,7 +83,7 @@ function Person({ index, still }: { index: number; still: boolean }) {
 
 export function Voices({ still }: { still: boolean }) {
   return (
-    <Chapter index={VOICES} before={0.12} after={0.08}>
+    <Chapter index={VOICES} before={0.04} after={0.08}>
       <Glow at={[4, -19, -612]} size={[64, 40]} follow={() => ride.quote * PEOPLE_GAP} color="#1f5fc4" strength={0.5} show={[6.95, 7.08]} />
       {QUOTES.map((quote, i) => (
         <Person key={quote.name} index={i} still={still} />
@@ -105,11 +105,11 @@ export function Contact() {
   }, [])
   useFrame(() => {
     const fill = MathUtils.smoothstep(ride.u, 8.66, 8.86)
-    material.opacity = 0.12 + fill * 0.88
+    material.opacity = MathUtils.smoothstep(ride.u, 8.1, 8.25) * 0.12 + fill * 0.88
     material.emissiveIntensity = fill * 0.6 + 1.6 * fill * (1 - fill)
   })
   return (
-    <Chapter index={CONTACT} before={0.15} after={1}>
+    <Chapter index={CONTACT} before={0.05} after={1}>
       <Glow at={[5.4, 17.6, -650]} size={[46, 34]} color="#3f6bff" strength={0.7} />
       <mesh geometry={geometry} material={material} />
     </Chapter>

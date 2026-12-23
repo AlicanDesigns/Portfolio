@@ -4,7 +4,7 @@ import { Environment, Lightformer, PerformanceMonitor } from '@react-three/drei'
 import { Bloom, EffectComposer, Noise, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { DepthOfFieldEffect, EffectPass, ToneMappingMode } from 'postprocessing'
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
-import { APOLLO, cameraAt, CHAT, liquidAt, PEOPLE_GAP, PGE, quoteWeight, restAt, scroll, SHOP, SPE } from '../journey'
+import { APOLLO, cameraAt, CHAT, darkAt, foldAt, leadAt, liquidAt, PEOPLE_GAP, PGE, quoteWeight, restAt, rushAt, scroll, SHOP, SPE } from '../journey'
 import { Apollo } from './Apollo'
 import { Atmosphere } from './Atmosphere'
 import { Chat } from './Chat'
@@ -32,6 +32,7 @@ const FOCUS: [number, number, Vector3][] = [
 function CameraRig({ still }: { still: boolean }) {
   const sway = useMemo(() => ({ x: 0, y: 0 }), [])
   const last = useMemo(() => new Vector3(0, 0, 11), [])
+  const heading = useMemo(() => new Vector3(), [])
   const started = useRef(false)
 
   useFrame(({ camera, pointer, size }, delta) => {
@@ -48,13 +49,28 @@ function CameraRig({ still }: { still: boolean }) {
     camera.position.x += along
     ride.look.x += along
     ride.focus.copy(ride.look)
+    ride.calm = 0
     for (const [chapter, from, place] of FOCUS) {
       const t = ride.u - chapter
       const near = MathUtils.smoothstep(t, from, from + 0.1) * (1 - MathUtils.smoothstep(t, 0.85, 0.95))
+      ride.calm = Math.max(ride.calm, near)
       if (near > 0) ride.focus.lerp(chapter === SPE ? place.setX(camera.position.x) : place, near)
     }
     const speed = still || !started.current ? 0 : camera.position.distanceTo(last) / Math.max(dt, 0.001) / 60
     ride.speed = MathUtils.damp(ride.speed, speed, 6, dt)
+    if (!still) {
+      // Where we are heading, on screen: the streaks start there.
+      heading.copy(camera.position).sub(last)
+      if (heading.length() > 0.004) {
+        heading.normalize().multiplyScalar(20).add(camera.position).project(camera)
+        const ahead = heading.z < 1 && ride.u > 1.5
+        ride.heading.x = MathUtils.damp(ride.heading.x, ahead ? MathUtils.clamp(heading.x, -0.5, 0.5) : 0, 4, dt)
+        ride.heading.y = MathUtils.damp(ride.heading.y, ahead ? MathUtils.clamp(heading.y, -0.5, 0.5) : 0, 4, dt)
+      }
+      // Between chapters the line leads the way.
+      const lead = leadAt(ride.u) * 0.72
+      if (lead > 0) ride.look.lerp(ride.tip, lead)
+    }
     last.copy(camera.position)
     started.current = true
     if (!still) {
@@ -95,8 +111,18 @@ function Effects({ still, depthBlur }: { still: boolean; depthBlur: boolean }) {
   useEffect(() => () => blur?.dispose(), [blur])
 
   useFrame(({ clock }) => {
-    const streak = still ? 0 : MathUtils.clamp((ride.speed - 0.03) * 1.7, 0, 0.32)
-    lens.set(still ? 0 : liquidAt(ride.u), streak, clock.elapsedTime)
+    // The first page keeps its own, stronger streak. Later there are designs to read.
+    const most = ride.u < 1.5 ? 0.32 : 0.15 * (1 - ride.calm * 0.7)
+    const streak = still ? 0 : MathUtils.clamp((ride.speed - 0.03) * 1.7, 0, most)
+    const rush = still ? 0 : rushAt(ride.u) * MathUtils.clamp(ride.speed * 5, 0, 1) * 0.1
+    lens.set({
+      liquid: still ? 0 : liquidAt(ride.u),
+      fold: still ? 0 : foldAt(ride.u),
+      dark: still ? 0 : darkAt(ride.u),
+      streak: streak + rush,
+      clock: clock.elapsedTime,
+      heading: ride.heading,
+    })
   })
 
   return (
@@ -133,7 +159,7 @@ export default function Scene({ still, light, paused }: { still: boolean; light:
         <Lightformer form="rect" intensity={1.4} color="#ffffff" position={[7, 2, 3]} scale={[0.5, 7, 1]} target={[0, 0, 0]} />
         <Lightformer form="rect" intensity={0.8} color="#7f9bff" position={[0, -6, 2]} scale={[10, 0.5, 1]} target={[0, 0, 0]} />
       </Environment>
-      <Atmosphere dust={light ? 700 : 2600} still={still} />
+      <Atmosphere dust={light ? 6000 : 26000} still={still} />
       <DesignCanvas />
       <GuideLine still={still} />
       <Chapter index={0} before={9} after={0.95}>

@@ -115,7 +115,7 @@ export function Chat({ still }: { still: boolean }) {
     if (!still) sea.uniforms.uTime.value += Math.min(delta, 0.1)
   })
   return (
-    <Chapter index={CHAT} before={0.12} after={0.0}>
+    <Chapter index={CHAT} before={0.04} after={0.0}>
       <mesh position={[0, -32, -470]} rotation-x={-Math.PI / 2} material={sea}>
         <planeGeometry args={[420, 240]} />
       </mesh>

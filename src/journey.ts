@@ -324,20 +324,53 @@ export function colourAt(u: number) {
   return border - 1 + MathUtils.smoothstep(u, border - 0.14, border + 0.1)
 }
 
-/** Strength of the liquid distortion: only between chapters. */
+// Between chapters, in three beats: the picture melts, everything but the line
+// goes dark, and the next place rushes in. The intro and the about text are one
+// page, with a softer ripple between them.
+
+/** Strength of that ripple. */
 export function liquidAt(u: number) {
   if (u < 1.2) return MathUtils.smoothstep(u, 0.36, 0.52) * (1 - MathUtils.smoothstep(u, 0.54, 0.7))
-  const away = Math.abs(u - (Math.round(u) - 0.02))
-  return Math.round(u) > CONTACT ? 0 : 1 - MathUtils.smoothstep(away, 0.02, 0.13)
+  return 0
+}
+/** Time from the nearest border between chapters, or null when there is none. */
+function fromBorder(u: number) {
+  const border = Math.round(u)
+  return border < PGE || border > CONTACT ? null : u - border
+}
+/** The picture folds like marbled ink. */
+export function foldAt(u: number) {
+  const t = fromBorder(u)
+  return t === null ? 0 : MathUtils.smootherstep(t, -0.15, -0.03) * (1 - MathUtils.smoothstep(t, -0.02, 0.07))
+}
+/** Everything except the line goes dark. */
+export function darkAt(u: number) {
+  const t = fromBorder(u)
+  return t === null ? 0 : MathUtils.smoothstep(t, -0.09, -0.02) * (1 - MathUtils.smoothstep(t, 0.02, 0.12))
+}
+/** The next chapter rushes in. */
+export function rushAt(u: number) {
+  const t = fromBorder(u)
+  return t === null ? 0 : MathUtils.smoothstep(t, -0.03, 0.03) * (1 - MathUtils.smoothstep(t, 0.05, 0.15))
+}
+/** How much the camera looks at the tip of the line, so it leads the way across. */
+export function leadAt(u: number) {
+  const t = fromBorder(u)
+  return t === null ? 0 : 1 - MathUtils.smootherstep(Math.abs(t), 0.02, 0.16)
 }
 
-/** How visible a chapter's text is. */
-export function copyAt(chapter: number, u: number) {
+/** How far a chapter's text has come in and how much of it is left, from 0 to 1. */
+export function copyParts(chapter: number, u: number): [number, number] {
   const t = u - chapter
   const [in0, in1, out0, out1] =
-    chapter === INTRO ? [-2, -1, 0.02, 0.1] : chapter === ABOUT ? [-0.12, 0.05, 0.6, 0.72] : chapter === VOICES ? [0.04, 0.14, 0.76, 0.88] : [0.06, 0.16, 0.82, 0.91]
+    chapter === INTRO ? [-2, -1, 0.02, 0.1] : chapter === ABOUT ? [-0.12, 0.05, 0.6, 0.72] : chapter === VOICES ? [0.06, 0.16, 0.76, 0.88] : [0.07, 0.19, 0.8, 0.91]
   const out = chapter === CONTACT ? 1 : 1 - MathUtils.smoothstep(t, out0, out1)
-  return MathUtils.smoothstep(t, in0, in1) * out
+  return [MathUtils.smoothstep(t, in0, in1), out]
+}
+/** How visible a chapter's text is. */
+export function copyAt(chapter: number, u: number) {
+  const [come, left] = copyParts(chapter, u)
+  return come * left
 }
 
 /** Reduced motion: one calm view per chapter instead of a ride. */
