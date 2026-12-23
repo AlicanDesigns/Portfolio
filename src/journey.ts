@@ -43,7 +43,7 @@ const lookPath = new CatmullRomCurve3(
     [-0.5, -22, -4],
     [-4.5, -18.5, -19],
     [-3.5, -23, -34],
-    [-1.5, -23.6, -42],
+    [-1.5, -23.9, -46],
   ]),
 )
 
@@ -90,7 +90,7 @@ export const moodAt = (p: number) => MathUtils.smoothstep(p, 0.38, 0.72)
 
 /** Strength of the liquid distortion: only between the sections. */
 export const liquidAt = (p: number) =>
-  MathUtils.smoothstep(p, 0.22, 0.48) * (1 - MathUtils.smoothstep(p, 0.52, 0.8))
+  MathUtils.smoothstep(p, 0.36, 0.52) * (1 - MathUtils.smoothstep(p, 0.54, 0.7))
 
 /** Scroll position shared between the page and the 3D scene. */
 export const scroll = { progress: 0 }

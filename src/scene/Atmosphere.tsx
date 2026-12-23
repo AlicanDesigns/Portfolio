@@ -4,8 +4,8 @@ import { AdditiveBlending, BackSide, Color, DirectionalLight, Fog, Mesh, ShaderM
 import { moodAt } from '../journey'
 import { ride } from './ride'
 
-const FIRST = { deep: new Color('#05061a'), glow: new Color('#2a2790'), key: new Color('#8f8cff') }
-const SECOND = { deep: new Color('#120a05'), glow: new Color('#8a4a12'), key: new Color('#ffc27a') }
+const FIRST = { deep: new Color('#010207'), glow: new Color('#0c1238'), key: new Color('#9fb2ff') }
+const SECOND = { deep: new Color('#040201'), glow: new Color('#331404'), key: new Color('#ffb066') }
 
 const skyVertex = /* glsl */ `
   varying vec3 vDir;
@@ -55,7 +55,8 @@ const dustFragment = /* glsl */ `
   void main() {
     float r = length(gl_PointCoord - 0.5);
     float disc = smoothstep(0.5, 0.05, r);
-    gl_FragColor = vec4(uColor, disc * vAlpha * 0.55);
+    if (disc < 0.02) discard;
+    gl_FragColor = vec4(uColor, disc * vAlpha * 0.8);
   }
 `
 
@@ -85,7 +86,7 @@ export function Atmosphere({ dust, still }: { dust: number; still: boolean }) {
       positions[i * 3] = (Math.random() - 0.5) * 34
       positions[i * 3 + 1] = 8 - along * 32 + (Math.random() - 0.5) * 18
       positions[i * 3 + 2] = 8 - along * 56 + (Math.random() - 0.5) * 18
-      sizes[i] = 0.03 + Math.random() ** 4 * 0.16
+      sizes[i] = 0.018 + Math.random() ** 6 * 0.13
     }
     return { positions, sizes }
   }, [dust])
@@ -99,7 +100,7 @@ export function Atmosphere({ dust, still }: { dust: number; still: boolean }) {
     s.uGlow.value.lerpColors(FIRST.glow, SECOND.glow, mood)
     key.current.color.lerpColors(FIRST.key, SECOND.key, mood)
     d.uColor.value.copy(key.current.color)
-    fog.color.lerpColors(s.uDeep.value, s.uGlow.value, 0.5)
+    fog.color.lerpColors(s.uDeep.value, s.uGlow.value, 0.3)
     scene.fog = fog
     d.uScale.value = size.height * gl.getPixelRatio()
     if (!still) {
@@ -122,7 +123,7 @@ export function Atmosphere({ dust, still }: { dust: number; still: boolean }) {
           depthWrite={false}
         />
       </mesh>
-      <points frustumCulled={false}>
+      <points frustumCulled={false} renderOrder={10}>
         <bufferGeometry>
           <bufferAttribute attach="attributes-position" args={[positions, 3]} />
           <bufferAttribute attach="attributes-aSize" args={[sizes, 1]} />
@@ -133,12 +134,11 @@ export function Atmosphere({ dust, still }: { dust: number; still: boolean }) {
           vertexShader={dustVertex}
           fragmentShader={dustFragment}
           transparent
-          depthWrite={false}
           blending={AdditiveBlending}
         />
       </points>
-      <ambientLight intensity={0.9} />
-      <directionalLight ref={key} position={[6, 8, 9]} intensity={1.5} />
+      <ambientLight intensity={0.12} />
+      <directionalLight ref={key} position={[6, 9, -4]} intensity={1.1} />
     </>
   )
 }

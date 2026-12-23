@@ -70,18 +70,20 @@ export default function App() {
 
       gsap.to('#intro .copy', {
         opacity: 0,
+        filter: 'blur(14px)',
         ease: 'none',
         scrollTrigger: { trigger: '#intro', start: 'top top', end: '55% top', scrub: true },
       })
       gsap.from('#about .copy > *', {
         opacity: 0,
-        y: 50,
+        y: 28,
+        filter: 'blur(14px)',
         stagger: 0.15,
         ease: 'power2.out',
-        scrollTrigger: { trigger: '#about', start: 'top 45%', end: 'bottom bottom', scrub: true },
+        scrollTrigger: { trigger: '#about', start: 'top 35%', end: 'bottom bottom', scrub: true },
       })
 
-      const lenis = new Lenis({ lerp: 0.09, anchors: { duration: 3 } })
+      const lenis = new Lenis({ lerp: 0.08, anchors: { duration: 5 } })
       const tick = (time: number) => lenis.raf(time * 1000)
       lenis.on('scroll', ScrollTrigger.update)
       gsap.ticker.add(tick)
@@ -122,6 +124,7 @@ export default function App() {
         </div>
         {SECTIONS.map((section, i) => (
           <a key={section.id} href={`#${section.id}`} aria-current={active === i ? 'true' : undefined}>
+            <span>0{i + 1}</span>
             {section.label}
           </a>
         ))}
@@ -130,6 +133,9 @@ export default function App() {
       <main>
         <section id="intro">
           <div className="copy">
+            <p className="label">
+              <span>01</span> Intro
+            </p>
             <h1>
               Alican Tasdemir
               <br />
@@ -141,6 +147,9 @@ export default function App() {
         <div className="travel" aria-hidden="true" />
         <section id="about">
           <div className="copy">
+            <p className="label">
+              <span>02</span> About
+            </p>
             <h2>Intuitive digital experiences</h2>
             <p>
               I help transform business and user needs into intuitive digital experiences through

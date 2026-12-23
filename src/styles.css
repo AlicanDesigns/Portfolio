@@ -9,8 +9,8 @@
 
 body {
   margin: 0;
-  background: #05061a;
-  color: #fff;
+  background: #010207;
+  color: #f3f0e9;
   font-family: 'Hanken Grotesk Variable', system-ui, sans-serif;
   font-size: 1.0625rem;
   line-height: 1.5;
@@ -43,7 +43,7 @@ p {
   content: '';
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse 75% 70% at 0% 100%, rgb(0 0 0 / 0.72), transparent 75%);
+  background: radial-gradient(ellipse 75% 70% at 0% 100%, rgb(0 0 0 / 0.6), transparent 72%);
   pointer-events: none;
 }
 
@@ -61,6 +61,7 @@ p {
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  font-size: 0.9375rem;
   font-weight: 500;
   text-decoration: none;
 }
@@ -72,6 +73,7 @@ p {
 }
 
 .counter {
+  font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -91,7 +93,13 @@ p {
   justify-content: space-between;
   align-items: flex-end;
   transform: translateY(-50%);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
+}
+
+.rail a span {
+  margin-right: 0.6rem;
+  color: var(--line);
+  font-variant-numeric: tabular-nums;
 }
 
 .rail a {
@@ -108,7 +116,7 @@ p {
 .progress {
   position: absolute;
   inset: 0 0 0 auto;
-  width: 2px;
+  width: 1px;
   background: rgb(255 255 255 / 0.25);
 }
 
@@ -134,7 +142,7 @@ section {
 
 /* Scroll distance for the ride between the two sections. */
 .travel {
-  height: 300vh;
+  height: 480vh;
 }
 
 .copy {
@@ -144,15 +152,37 @@ section {
 h1,
 h2 {
   font-size: clamp(2.25rem, 4.4vw, 4rem);
-  font-weight: 300;
-  line-height: 1.08;
-  letter-spacing: -0.025em;
+  font-weight: 250;
+  line-height: 1.06;
+  letter-spacing: -0.035em;
   text-wrap: balance;
 }
 
 .copy p {
   margin-top: 1.25rem;
   max-width: 32rem;
+}
+
+.copy .label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0 0 1.25rem;
+  font-size: 0.875rem;
+}
+
+.copy .label span {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--line);
+}
+
+.copy .label span::after {
+  content: '';
+  width: 2.75rem;
+  height: 1px;
+  background: currentColor;
 }
 
 .copy .hint {
