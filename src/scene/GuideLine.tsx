@@ -27,8 +27,9 @@ const STRETCHES: [string | number, string | number, number, number, number, numb
   ['waveIn', 'stringIn', 4.7, 6.35, 0.028, 1000],
   ['stringIn', 'stringOut', 5.7, 7.1, 0.03, 500],
   ['stringOut', 'quote5', 6.6, 8.2, 0.032, 700],
-  ['quote5', 'logoIn', 7.6, 9.1, 0.032, 400],
-  ['logoIn', 'logoOut', 7.6, 9.1, 0.05, 1200],
+  ['quote5', 'clientsIn', 7.6, 8.9, 0.032, 600],
+  ['clientsIn', 'logoIn', 7.9, 10.1, 0.036, 600],
+  ['logoIn', 'logoOut', 8.6, 10.1, 0.05, 1200],
 ]
 
 // Three lights that move from chapter to chapter. Their number never changes,
@@ -45,7 +46,8 @@ const LAMPS: Lamp[][] = [
   [lamp([10, -24, -422], '#ff9a5c', 160, 34), lamp([-8, -25, -422], '#ff6f7d', 120, 30), lamp([2, -29, -424], '#5ab8ff', 60, 18)],
   [lamp([6, -17, -482], '#ff4a3a', 220, 34), lamp([-6, -19, -492], '#ff2a2a', 220, 34), lamp([0, -20, -472], '#ffd9c0', 90, 20)],
   [lamp([-4, -14, -582], '#5aa8ff', 130, 30), lamp([12, -14, -582], '#8f9dff', 130, 30), lamp([4, -25, -582], '#5aa8ff', 90, 26)],
-  [lamp([-2, 20, -630], '#6fa8ff', 200, 34), lamp([12, 20, -630], '#a58cff', 200, 34), lamp([5, 10, -628], '#ffffff', 90, 26)],
+  [lamp([-9, 3, -652], '#5aa8ff', 110, 30), lamp([9, 3, -652], '#8f9dff', 110, 30), lamp([0, -8, -652], '#5aa8ff', 80, 26)],
+  [lamp([-2, 20, -710], '#6fa8ff', 200, 34), lamp([12, 20, -710], '#a58cff', 200, 34), lamp([5, 10, -708], '#ffffff', 90, 26)],
 ]
 
 // In the AI chapter the line is a voice; in the Apollo chapter, a guitar string.

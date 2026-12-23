@@ -5,8 +5,8 @@ import { useGSAP } from '@gsap/react'
 import Lenis from 'lenis'
 import logo from './assets/logo.svg'
 import { CaseStudy, Shot } from './CaseStudy'
-import { LINKEDIN, PROJECTS, QUOTES } from './content'
-import { APOLLO, CHAPTERS, CONTACT, copyAt, copyParts, FLIGHT, introTime, pageAt, PGE, scroll, VOICES } from './journey'
+import { CLIENT_LOGOS, LINKEDIN, pictureUrl, PROJECTS, QUOTES } from './content'
+import { APOLLO, CHAPTERS, CLIENTS, clientSweep, CONTACT, copyAt, copyParts, FLIGHT, introTime, pageAt, PGE, scroll, VOICES } from './journey'
 import { isMuted, play, setMuted, setStrings, wakeSound } from './sound'
 
 gsap.registerPlugin(ScrollTrigger, useGSAP)
@@ -233,6 +233,7 @@ export default function App() {
           copy.style.setProperty('--shown', String(shown))
           copy.style.setProperty('--come', String(come))
           copy.style.setProperty('--left', String(left))
+          if (i === CLIENTS) copy.style.setProperty('--sweep', String(setup.still ? 1 : clientSweep(u)))
           copy.classList.toggle('settled', shown > 0.99 || setup.still)
           copy.style.pointerEvents = shown > 0.5 ? 'auto' : 'none'
         })
@@ -349,7 +350,10 @@ export default function App() {
               I help transform business and user needs into intuitive digital experiences through creative &amp; empathetic UX design.
             </p>
             <p>
-              Currently at <a href="https://www.hcltech.com/">HCLTech</a>
+              Currently at{' '}
+              <a href="https://www.hcltech.com/" target="_blank" rel="noreferrer">
+                HCLTech
+              </a>
             </p>
             {has3D && <p className="hint">Scroll to follow the line</p>}
           </div>
@@ -427,6 +431,27 @@ export default function App() {
                 </button>
               </div>
             )}
+          </div>
+        </section>
+
+        <section id="clients" style={size(CLIENTS)}>
+          <div className="copy">
+            <div className="clients-title">
+              {label(CLIENTS)}
+              <h2>I worked for</h2>
+            </div>
+            <ul className="clients">
+              {CLIENT_LOGOS.map((client, i) => (
+                <li key={client.name} style={{ '--col': i % 3 } as CSSProperties}>
+                  <a href={client.url} target="_blank" rel="noreferrer" aria-label={`${client.name} (opens in a new tab)`}>
+                    <img src={pictureUrl('clients', client.logo)} alt="" />
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M7 17 17 7M9 7h8v8" />
+                    </svg>
+                  </a>
+                </li>
+              ))}
+            </ul>
           </div>
         </section>
 

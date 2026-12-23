@@ -397,6 +397,16 @@ export const QUOTES = [
   },
 ]
 
+/** From "I Worked For" on Alican's Webflow site. The logos are white copies in public/work/clients. */
+export const CLIENT_LOGOS = [
+  { name: 'HCLTech', logo: 'hcltech', url: 'https://www.hcltech.com/' },
+  { name: 'Gap Inc.', logo: 'gap-inc', url: 'https://www.gapinc.com/en-us/' },
+  { name: 'Portland General Electric', logo: 'portland-general-electric', url: 'https://portlandgeneral.com/' },
+  { name: 'Norfolk Southern', logo: 'norfolk-southern', url: 'https://www.norfolksouthern.com/' },
+  { name: 'apoBank', logo: 'apobank', url: 'https://www.apobank.de/' },
+  { name: 'George Brown College, Research & Innovation', logo: 'george-brown-college', url: 'https://www.georgebrown.ca/partnerships/research-and-innovation' },
+]
+
 export const LINKEDIN = 'https://www.linkedin.com/in/jon-tasdemir-469906121/'
 
 export const pictureUrl = (folder: string, file: string, large = false) =>

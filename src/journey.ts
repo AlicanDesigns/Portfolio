@@ -13,10 +13,11 @@ export const SPE = 4
 export const CHAT = 5
 export const APOLLO = 6
 export const VOICES = 7
-export const CONTACT = 8
+export const CLIENTS = 8
+export const CONTACT = 9
 
 export const CHAPTERS = [
-  { id: 'intro', label: 'Intro', height: 640, rest: 0 },
+  { id: 'intro', label: 'Intro', height: 240, rest: 0 },
   { id: 'flight', label: '', height: 0, rest: 0 },
   { id: 'pge', label: 'PGE', height: 480, rest: 0.62 },
   { id: 'shop-map', label: 'Shop Map', height: 580, rest: 0.74 },
@@ -24,6 +25,7 @@ export const CHAPTERS = [
   { id: 'chat', label: 'AI booking', height: 460, rest: 0.62 },
   { id: 'apollo', label: 'Apollo', height: 440, rest: 0.55 },
   { id: 'voices', label: 'Voices', height: 240, rest: 0.4 },
+  { id: 'clients', label: 'Clients', height: 200, rest: 0.55 },
   { id: 'contact', label: 'Contact', height: 260, rest: 0.95 },
 ]
 
@@ -44,7 +46,7 @@ export const onMap = (px: number, py: number, lift = 0): Point => [
 const LOGO_CORNERS = [
   [184, 775], [511, 775], [467, 695], [323, 695], [511, 373], [606, 537], [514, 537], [558, 614], [744, 614], [511, 213], [184, 775],
 ]
-export const LOGO: Point[] = LOGO_CORNERS.map(([x, y]) => [5.4 + (x - 464) * 0.0155, 17.6 - (y - 494) * 0.0155, -640])
+export const LOGO: Point[] = LOGO_CORNERS.map(([x, y]) => [5.4 + (x - 464) * 0.0155, 17.6 - (y - 494) * 0.0155, -720])
 
 /** Wooden power poles in the PGE scene, by the top of the pole. */
 export const POLES: Point[] = [-26, -12, 2, 16, 30].map((x, i) => [x, -12.2, -119 - i * 3])
@@ -56,7 +58,10 @@ export const TRACK = { y: -27.3, z: -360 }
 export const QUOTE_LINE: Point = [0.6, -19.5, -590]
 /** How far the view glides along the line from one quote to the next. */
 export const QUOTE_GAP = 9
-const QUOTE_ENDS: Point[] = [0, 1, 2, 3, 4, 5].map((i) => [QUOTE_LINE[0] + 8.8 + i * QUOTE_GAP, QUOTE_LINE[1], QUOTE_LINE[2]])
+const QUOTE_ENDS: Point[] = [0, 1, 2, 3, 4, 5].map((i) => [QUOTE_LINE[0] + 12.6 + i * QUOTE_GAP, QUOTE_LINE[1], QUOTE_LINE[2]])
+
+/** The clients chapter. The line runs from left to right through the middle of the picture, between the logos. */
+export const CLIENT_LINE: Point = [0, -2, -660]
 
 /** Six guitar strings run into the distance. The line is the third one. */
 export const STRINGS = [0, 1, 2, 3, 4, 5].map((i) => (i - 2.5) * 1.3)
@@ -124,8 +129,12 @@ QUOTE_ENDS.forEach((end, i) => {
   mark('quote' + i)
 })
 // Straight on for a moment, so the last quote is underlined as well.
-add([QUOTE_LINE[0] + 8.8 + 5.45 * QUOTE_GAP, QUOTE_LINE[1], QUOTE_LINE[2]])
-add([66, -12, -602], [44, 3, -618], [14, 9, -632], [-6, 12.4, -637])
+add([QUOTE_LINE[0] + 12.6 + 5.45 * QUOTE_GAP, QUOTE_LINE[1], QUOTE_LINE[2]])
+add([68, -17, -601], [50, -11, -622], [8, -7, -640], [-26, -5, -647], [-35, -2.6, -655], [-24, CLIENT_LINE[1], CLIENT_LINE[2]])
+mark('clientsIn')
+add([-12, CLIENT_LINE[1], CLIENT_LINE[2]], CLIENT_LINE, [12, CLIENT_LINE[1], CLIENT_LINE[2]], [24, CLIENT_LINE[1], CLIENT_LINE[2]])
+mark('clientsOut')
+add([36, -0.5, -666], [36, 5, -684], [14, 10, -706], [-6, 12.4, -717])
 addStraight(LOGO, 0.12)
 mark('logoOut')
 marks.logoIn = points.findIndex((p) => p.x === LOGO[0][0] && p.y === LOGO[0][1])
@@ -261,10 +270,14 @@ const cameraKeys = smoothKeys([
   // Voices
   [7.14, 0.6, -19.8, -571.4, 0.6, -19.8, -590],
   [7.76, 0.6, -19.8, -571.2, 0.6, -19.8, -590],
+  // Clients: straight at the line, so it crosses the exact middle of the screen
+  [7.97, -4, -6, -628, -4, -3, -660],
+  [8.14, 0, -2, -641, 0, -2, -660],
+  [8.76, 0, -2, -641.4, 0, -2, -660],
   // Contact
-  [7.97, -5, 12.5, -600, 0, 15, -640],
-  [8.2, 0, 15.4, -616, 1.2, 15.4, -640],
-  [9, 0.4, 16, -619, 1.4, 15.6, -640],
+  [8.97, -5, 12.5, -680, 0, 15, -720],
+  [9.2, 0, 15.4, -696, 1.2, 15.4, -720],
+  [10, 0.4, 16, -699, 1.4, 15.6, -720],
 ])
 
 // On upright phones the main object sits above the text, so the camera shifts
@@ -273,7 +286,7 @@ const phoneKeys = smoothKeys([
   [0, 0, 0], [2, 0, 0],
   [2.2, 3.2, 1.6], [2.8, 3.2, 1.6], [3, 0, 0], [3.15, 2.4, 2], [3.3, 0.5, 1.5], [3.45, 0, 1], [3.6, 1, 1.5], [3.72, 4.6, 2.4], [3.86, 4.6, 2.4],
   [4, 0, 0], [4.2, 2.8, 2.6], [4.8, 2.8, 2.6], [5, 0, 0], [5.2, 4, 2.6], [5.8, 4, 2.6], [6, 0, 0], [6.3, 3.6, 1.8], [6.8, 3.6, 1.8], [7, 0, 0],
-  [7.14, 0, 3.4], [7.76, 0, 3.4], [8, 0, 0], [8.2, 4.1, 3.4], [9, 4.1, 3.4],
+  [7.14, 0, 3.4], [7.76, 0, 3.4], [8, 0, 0], [8.14, 0, 6.2], [8.76, 0, 6.2], [9, 0, 0], [9.2, 4.1, 3.4], [10, 4.1, 3.4],
 ])
 
 const cam: number[] = []
@@ -299,7 +312,8 @@ const tipKeys = (first: number) =>
     [3.0, along('mapStart') - 8], [3.2, along('mapStart') + 4], [3.42, along('mapStart') + 36], [3.72, along('mapEnd') - 22],
     [3.9, along('mapEnd')], [4.2, along('locoIn') + 1], [4.62, along('locoOut') - 3], [4.76, along('locoOut')], [5.02, along('waveIn')], [5.6, along('waveOut')],
     [5.98, along('stringIn')], [6.6, along('stringOut')], [7.12, along('quote0')], [7.76, along('quote0')],
-    [8.02, along('logoIn')], [8.75, along('logoOut')],
+    [8.1, along('clientsIn') + 6], [8.42, along('clientsOut') - 6], [8.76, along('clientsOut')],
+    [9.02, along('logoIn')], [9.75, along('logoOut')],
   ])
 const tipWide = tipKeys(4)
 // On phones the line waits above the headline, which fills the width there.
@@ -315,6 +329,11 @@ export function tipDistance(u: number, narrow: boolean, quote: number) {
 
 /** 1 while the quotes are on screen, so the camera and the line follow the carousel. */
 export const quoteWeight = (u: number) => MathUtils.smoothstep(u, VOICES - 0.02, VOICES + 0.12) * (1 - MathUtils.smoothstep(u, VOICES + 0.76, VOICES + 0.98))
+
+/** 1 while the clients are on screen. */
+export const clientWeight = (u: number) => MathUtils.smoothstep(u, CLIENTS + 0.02, CLIENTS + 0.14) * (1 - MathUtils.smoothstep(u, CLIENTS + 0.8, CLIENTS + 0.95))
+/** How far the line has switched the logos on, from left to right. */
+export const clientSweep = (u: number) => MathUtils.clamp((u - CLIENTS - 0.12) / 0.32, 0, 1)
 
 // --- Mood and transitions -------------------------------------------------
 
@@ -382,14 +401,15 @@ export const pageAt = (u: number) => (u < PGE ? INTRO : Math.min(Math.floor(u), 
 
 /** From how far the intro page is scrolled (0 to 1) to time: calm in the dive, faster in the flight, and into PGE without a jolt. */
 export function introTime(k: number) {
-  const dive = 0.55
-  if (k < dive) return k * 1.1
+  const dive = 0.58
+  const from = 0.6
+  const pace = from / dive
+  if (k < dive) return k * pace
   const h = 1 - dive
   const x = (k - dive) / h
-  const from = dive * 1.1
   const x2 = x * x
   const x3 = x2 * x
-  return (2 * x3 - 3 * x2 + 1) * from + (x3 - 2 * x2 + x) * h * 1.1 + (3 * x2 - 2 * x3) * PGE + (x3 - x2) * h * (CHAPTERS[INTRO].height / CHAPTERS[PGE].height)
+  return (2 * x3 - 3 * x2 + 1) * from + (x3 - 2 * x2 + x) * h * pace + (3 * x2 - 2 * x3) * PGE + (x3 - x2) * h * (CHAPTERS[INTRO].height / CHAPTERS[PGE].height)
 }
 
 /** Reduced motion: one calm view per chapter instead of a ride. */

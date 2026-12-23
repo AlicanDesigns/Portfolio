@@ -44,7 +44,8 @@ function lettersTexture(count: number, width: number, height: number) {
     canvas.width = Math.ceil((width + 1) * pixels)
     canvas.height = Math.ceil((lines.length * 0.95 + 0.4) * size * pixels)
     g.font = `600 ${size * pixels}px ${FONT}`
-    lines.forEach((line, i) => g.fillText(line, 0, (i + 0.86) * size * 0.95 * pixels))
+    g.textAlign = 'center'
+    lines.forEach((line, i) => g.fillText(line, (width / 2) * pixels, (i + 0.86) * size * 0.95 * pixels))
     const image = g.getImageData(0, 0, canvas.width, canvas.height).data
     const inside: number[] = []
     for (let i = 0; i < canvas.width * canvas.height; i++) if (image[i * 4 + 3] > 140) inside.push(i)

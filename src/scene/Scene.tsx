@@ -4,12 +4,12 @@ import { Environment, Lightformer, PerformanceMonitor } from '@react-three/drei'
 import { Bloom, EffectComposer, Noise, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { DepthOfFieldEffect, EffectPass, ToneMappingMode } from 'postprocessing'
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
-import { APOLLO, cameraAt, CHAT, darkAt, foldAt, leadAt, liquidAt, PGE, QUOTE_GAP, quoteWeight, restAt, rushAt, scroll, SHOP, SPE } from '../journey'
+import { APOLLO, cameraAt, CHAT, darkAt, foldAt, leadAt, clientWeight, liquidAt, PGE, QUOTE_GAP, quoteWeight, restAt, rushAt, scroll, SHOP, SPE } from '../journey'
 import { Apollo } from './Apollo'
 import { Atmosphere } from './Atmosphere'
 import { Chat } from './Chat'
 import { DesignCanvas } from './DesignCanvas'
-import { Contact, Voices } from './Ending'
+import { Clients, Contact, Voices } from './Ending'
 import { GuideLine } from './GuideLine'
 import { LensEffect } from './lens'
 import { Locomotive } from './Locomotive'
@@ -49,7 +49,7 @@ function CameraRig({ still }: { still: boolean }) {
     camera.position.x += along
     ride.look.x += along
     ride.focus.copy(ride.look)
-    ride.calm = quoteWeight(ride.u)
+    ride.calm = Math.max(quoteWeight(ride.u), clientWeight(ride.u))
     for (const [chapter, from, place] of FOCUS) {
       const t = ride.u - chapter
       const near = MathUtils.smoothstep(t, from, from + 0.1) * (1 - MathUtils.smoothstep(t, 0.85, 0.95))
@@ -171,6 +171,7 @@ export default function Scene({ still, light, paused }: { still: boolean; light:
       <Chat still={still} />
       <Apollo still={still} />
       <Voices still={still} specks={light ? 9000 : 22000} />
+      <Clients />
       <Contact />
       <Preload samples={light ? 2 : 4} />
       <Effects key={simple ? 'simple' : 'full'} still={still} depthBlur={!simple} />
