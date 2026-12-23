@@ -49,6 +49,8 @@ const lookPath = new CatmullRomCurve3(
 
 // Which line point the bright tip has reached at each fifth of the scroll.
 const tipKeys = [4, 5.1, 6.7, 8.6, 10.6, 14]
+// On phones the line waits above the headline, which fills the width there.
+const narrowTipKeys = [3.3, ...tipKeys.slice(1)]
 
 const DIVISIONS = 1400
 const lengths = line.getLengths(DIVISIONS)
@@ -59,10 +61,11 @@ export function lineDistance(pointIndex: number) {
   return lengths[Math.round(t * DIVISIONS)] / lengths[DIVISIONS]
 }
 
-export function tipDistance(p: number) {
-  const x = MathUtils.clamp(p, 0, 1) * (tipKeys.length - 1)
-  const i = Math.min(Math.floor(x), tipKeys.length - 2)
-  return lineDistance(MathUtils.lerp(tipKeys[i], tipKeys[i + 1], x - i))
+export function tipDistance(p: number, narrow: boolean) {
+  const keys = narrow ? narrowTipKeys : tipKeys
+  const x = MathUtils.clamp(p, 0, 1) * (keys.length - 1)
+  const i = Math.min(Math.floor(x), keys.length - 2)
+  return lineDistance(MathUtils.lerp(keys[i], keys[i + 1], x - i))
 }
 
 /** Slows the camera slightly as it leaves the first section and reaches the second. */
@@ -70,10 +73,16 @@ function ease(p: number) {
   return MathUtils.lerp(p, MathUtils.smootherstep(p, 0, 1), 0.45)
 }
 
-export function cameraAt(p: number, position: Vector3, look: Vector3) {
+export function cameraAt(p: number, position: Vector3, look: Vector3, narrow: boolean) {
   const t = ease(p)
   cameraPath.getPoint(t, position)
   lookPath.getPoint(t, look)
+  if (narrow) {
+    // Phones have no room beside the interface, so the camera ends centred on it.
+    const shift = 3.3 * MathUtils.smoothstep(p, 0.6, 1)
+    position.x += shift
+    look.x += shift
+  }
 }
 
 /** 0 in the first section's colours, 1 in the second's. */

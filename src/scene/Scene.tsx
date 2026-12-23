@@ -19,7 +19,8 @@ function CameraRig({ still }: { still: boolean }) {
     ride.progress = still
       ? Math.round(scroll.progress)
       : MathUtils.damp(ride.progress, scroll.progress, 7, dt)
-    cameraAt(ride.progress, camera.position, look)
+    ride.narrow = size.width < size.height
+    cameraAt(ride.progress, camera.position, look, ride.narrow)
     if (!still) {
       sway.x = MathUtils.damp(sway.x, pointer.x * 0.5, 3, dt)
       sway.y = MathUtils.damp(sway.y, pointer.y * 0.3, 3, dt)
@@ -30,7 +31,7 @@ function CameraRig({ still }: { still: boolean }) {
 
     // Narrow screens see a wider angle, so the objects still fit.
     const lens = camera as PerspectiveCamera
-    const fov = size.width < size.height ? 68 : 45
+    const fov = ride.narrow ? 68 : 45
     if (lens.fov !== fov) {
       lens.fov = fov
       lens.updateProjectionMatrix()

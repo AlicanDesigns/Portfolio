@@ -83,7 +83,7 @@ export function GuideLine({ still }: { still: boolean }) {
     // On load the line draws itself down the screen; after that, scroll drives it.
     intro.current = Math.min(1, intro.current + Math.min(delta, 0.2) / INTRO_SECONDS)
     const drawn = 1 - (1 - intro.current) ** 3 * 0.75
-    const distance = drawn * tipDistance(ride.progress)
+    const distance = drawn * tipDistance(ride.progress, ride.narrow)
     material.current.uniforms.uTip.value = distance
     if (!still) material.current.uniforms.uTime.value += delta
     line.getPointAt(distance, spot)
