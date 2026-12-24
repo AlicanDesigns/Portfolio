@@ -295,9 +295,14 @@ const cameraKeys = smoothKeys([
   [6.8, -0.6, -17.4, -512, 0, -23.4, -546],
   [6.91, 0, -15.6, -542, 0, -25, -556],
   [6.97, 0, -20, -552, 0, -34, -557],
-  [6.992, 0, -27, -554.6, 0, -40, -557.4],
+  // In the dark inside, it turns with the line and follows it out to the quotes. No cut.
+  [7.0, 1.6, -27.5, -554.5, -1.6, -36, -558.6],
+  [7.02, 2.6, -31.2, -555.8, -5.5, -36, -563],
+  [7.04, 1.6, -32, -558.5, -11, -34, -569],
+  [7.06, -1.5, -30.5, -562, -13.5, -30.5, -577],
   // Voices
-  [7.008, 0.6, -20.4, -556, 0.6, -20.2, -590],
+  [7.08, -2, -27, -565, -10.5, -26.5, -585],
+  [7.1, -1, -23.5, -567.5, -5, -23.3, -590],
   [7.18, 0.6, -19.8, -571.4, 0.6, -19.8, -590],
   [7.76, 0.6, -19.8, -571.2, 0.6, -19.8, -590],
   // Clients: the posters cover everything, so the camera moves on unseen
@@ -418,7 +423,7 @@ export function waterAt(u: number) {
 }
 /** The darkness inside the guitar. */
 export function darkAt(u: number) {
-  return MathUtils.smoothstep(u, 6.945, 6.99) * (1 - MathUtils.smoothstep(u, 7.01, 7.12))
+  return MathUtils.smoothstep(u, 6.945, 6.99) * (1 - MathUtils.smoothstep(u, 7.03, 7.13))
 }
 
 /** How far a chapter's text has come in and how much of it is left, from 0 to 1. */

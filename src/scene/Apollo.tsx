@@ -212,7 +212,7 @@ export function Apollo({ still }: { still: boolean }) {
     [],
   )
   return (
-    <Chapter index={APOLLO} before={0} after={0}>
+    <Chapter index={APOLLO} before={0} after={0.03}>
       <Body />
       <Glow at={[2, -16, -548]} size={[110, 60]} color="#ff2418" strength={0.75} show={[5.99, 6.05]} hide={[6.7, 6.88]} />
       <mesh position={[0, STRING_Y - 0.55, NEAR - LENGTH / 2 + 4]}>

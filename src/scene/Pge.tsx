@@ -35,6 +35,54 @@ const HOUSES = (() => {
   }).filter((h) => !POLES.some((pole) => Math.abs(pole[0] - h.x) < 3.2 && Math.abs(pole[2] - h.z) < 3.4))
 })()
 
+/**
+ * Light from the black hole spills into the valley: a wave runs over the ground, up the
+ * towers and across the mountains, in the colours of the tunnel, and dies away.
+ */
+const wave = { value: 0 }
+const spill = /* glsl */ `
+  uniform float uWave;
+  vec3 spill(vec3 w) {
+    float behind = uWave * 130.0 - length(w.xz - vec2(0.0, -66.0));
+    float after = smoothstep(-2.0, 4.0, behind) * exp(-max(behind, 0.0) * 0.035) * (1.0 - smoothstep(0.5, 1.0, uWave));
+    float front = exp(-behind * behind * 0.03) * (1.0 - uWave * uWave);
+    vec3 hue = mix(vec3(0.05, 0.75, 1.1), vec3(0.75, 0.22, 1.3), smoothstep(-38.0, 34.0, w.x));
+    return hue * (after * 0.42 + front * 1.1) * step(0.001, uWave) * step(uWave, 0.999);
+  }
+`
+
+/** The wave on the ground: it catches on the grass. */
+function Spill() {
+  const mesh = useRef<Mesh>(null)
+  const material = useMemo(
+    () =>
+      new ShaderMaterial({
+        uniforms: { uWave: wave },
+        vertexShader: 'varying vec3 vWorld; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+        fragmentShader: `varying vec3 vWorld; ${spill}
+          float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+          void main() {
+            float land = 0.35 + 0.8 * noise(vWorld.xz * vec2(0.25, 0.5)) * (0.5 + noise(vWorld.xz * vec2(2.2, 5.0)));
+            gl_FragColor = vec4(spill(vWorld) * land * 0.8, 1.0);
+          }`,
+        transparent: true,
+        depthWrite: false,
+        blending: AdditiveBlending,
+      }),
+    [],
+  )
+  useFrame(() => {
+    wave.value = MathUtils.clamp((ride.u - 1.17) / 0.85, 0, 1)
+    if (mesh.current) mesh.current.visible = wave.value > 0 && wave.value < 1
+  })
+  return (
+    <mesh ref={mesh} position={[0, GROUND + 0.03, -115]} rotation-x={-Math.PI / 2} material={material}>
+      <planeGeometry args={[240, 120]} />
+    </mesh>
+  )
+}
+
 const lightVertex = /* glsl */ `
   attribute float aSeed;
   uniform float uTipX;
@@ -157,10 +205,10 @@ function Ridges() {
         <mesh key={z} position={[0, GROUND, z]}>
           <shapeGeometry args={[shape]} />
           <shaderMaterial
-            uniforms={{ uColor: { value: new Float32Array(hex(color)) }, ...fogUniforms }}
-            vertexShader={`varying float vY; void main() { vY = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`}
-            fragmentShader={`uniform vec3 uColor; uniform vec3 uFogColor; varying float vY;
-              void main() { vec3 c = mix(uFogColor * 0.7, uColor, smoothstep(0.0, 14.0, vY)); c += vec3(0.1, 0.17, 0.24) * smoothstep(20.0, 27.0, vY); gl_FragColor = vec4(c, 1.0); }`}
+            uniforms={{ uColor: { value: new Float32Array(hex(color)) }, uWave: wave, ...fogUniforms }}
+            vertexShader={`varying float vY; varying vec3 vWorld; void main() { vY = position.y; vWorld = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`}
+            fragmentShader={`uniform vec3 uColor; uniform vec3 uFogColor; varying float vY; varying vec3 vWorld; ${spill}
+              void main() { vec3 c = mix(uFogColor * 0.7, uColor, smoothstep(0.0, 14.0, vY)); c += vec3(0.1, 0.17, 0.24) * smoothstep(20.0, 27.0, vY); c += spill(vWorld) * (0.12 + 0.5 * smoothstep(2.0, 24.0, vY)); gl_FragColor = vec4(c, 1.0); }`}
           />
         </mesh>
       ))}
@@ -230,10 +278,12 @@ const towerVertex = /* glsl */ `
   varying float vUp;
   varying vec3 vNormal;
   varying vec3 vAt;
+  varying vec3 vWorld;
   varying float vDist;
   void main() {
     vUp = aUp;
     vAt = position;
+    vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
     vNormal = mat3(modelMatrix) * normal;
     vec4 view = modelViewMatrix * vec4(position, 1.0);
     vDist = -view.z;
@@ -249,10 +299,13 @@ const towerFragment = /* glsl */ `
   varying float vUp;
   varying vec3 vNormal;
   varying vec3 vAt;
+  varying vec3 vWorld;
   varying float vDist;
+  ${spill}
   void main() {
     vec3 n = normalize(vNormal);
     vec3 color = vec3(0.05, 0.07, 0.09) * (0.35 + 0.65 * max(dot(n, normalize(vec3(-0.4, 0.7, 0.6))), 0.0));
+    color += spill(vWorld) * (0.25 + 0.75 * max(n.z, 0.0));
     // The current strikes the top and races down the steel, ring after ring.
     float on = smoothstep(0.0, 0.5, uSince);
     float down = 1.0 - uSince * 0.28;
@@ -326,7 +379,7 @@ function Pole({ at, index }: { at: [number, number, number]; index: number }) {
     spray.setAttribute('aSpark', new BufferAttribute(Float32Array.from({ length: 360 }, (_, i) => (i % 4 === 3 ? next() : next() * 2 - 1)), 4))
     const add = { transparent: true, depthWrite: false, blending: AdditiveBlending }
     return {
-      steel: new ShaderMaterial({ uniforms: { uSince: since, uTime: time, ...fogUniforms }, vertexShader: towerVertex, fragmentShader: towerFragment }),
+      steel: new ShaderMaterial({ uniforms: { uSince: since, uTime: time, uWave: wave, ...fogUniforms }, vertexShader: towerVertex, fragmentShader: towerFragment }),
       disc: new ShaderMaterial({ uniforms: { uSince: since, uTime: time, uSeed: { value: index } }, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: discFragment, ...add }),
       sparks: new ShaderMaterial({
         uniforms: { uSince: since, uScale: { value: 900 } },
@@ -370,9 +423,9 @@ function Pole({ at, index }: { at: [number, number, number]; index: number }) {
 }
 
 const PHONES = [
-  { names: ['pge-home-light', 'pge-home-dark'], x: 1.35, y: -17.7, z: -104.5, turn: 0.2, show: 1.8 },
-  { names: ['pge-outage-light', 'pge-outage-dark'], x: 5.15, y: -17.2, z: -106, turn: 0.02, show: 1.86 },
-  { names: ['pge-bill-light', 'pge-bill-dark'], x: 8.9, y: -17.7, z: -104.8, turn: -0.18, show: 1.92 },
+  { names: ['pge-home-light', 'pge-home-dark'], x: 1.35, y: -17.7, z: -104.5, turn: 0.2, show: 1.64 },
+  { names: ['pge-outage-light', 'pge-outage-dark'], x: 5.15, y: -17.2, z: -106, turn: 0.02, show: 1.72 },
+  { names: ['pge-bill-light', 'pge-bill-dark'], x: 8.9, y: -17.7, z: -104.8, turn: -0.18, show: 1.8 },
 ]
 
 export function Pge({ still }: { still: boolean }) {
@@ -383,13 +436,14 @@ export function Pge({ still }: { still: boolean }) {
         <planeGeometry args={[240, 90]} />
         <meshStandardMaterial color="#060c14" roughness={0.95} />
       </mesh>
+      <Spill />
       <Ridges />
       <Town />
       {POLES.map((pole, i) => (
         <Pole key={pole[0]} at={pole} index={i} />
       ))}
     </Chapter>
-    <Chapter index={PGE} before={0.35} after={0}>
+    <Chapter index={PGE} before={0.45} after={0}>
       {PHONES.map(({ names, x, y, z, turn, show }, i) => (
         <Float key={x} at={[x, y, z]} turn={[0, turn, 0]} seed={i} still={still}>
           <Screen
