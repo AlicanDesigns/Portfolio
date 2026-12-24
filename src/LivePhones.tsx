@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as Point, type ReactNode, type UIEvent } from 'react'
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as Point, type ReactNode, type UIEvent } from 'react'
 import gsap from 'gsap'
 import { PHONES, phones } from './phones'
 import { play } from './sound'
@@ -103,21 +103,88 @@ function Screen({ name, height, top, children, menu, night }: { name: string; he
 /** How tall each slice of a long page is. Small slices reach the screen without a pause. */
 const SLICE = 500
 
-const Page = ({ src, height, night, alt = '', on = true }: { src: string; height: number; night: boolean; alt?: string; on?: boolean }) => (
-  <div className={on ? 'ph-body' : 'ph-body off'} role="img" aria-label={alt} aria-hidden={!on}>
-    {Array.from({ length: Math.ceil(height / SLICE) }, (_, i) => (
-      <img key={i} src={file(`${src}${night ? '-n' : ''}.${i}`)} width="440" height={Math.min(SLICE, height - i * SLICE)} alt="" draggable={false} />
-    ))}
+/** A section that opens: where it starts, where its page is cut, and the strip that comes in there. */
+type Fold = { name: string; top: number; at: number; h: number; image: string; says: string }
+type Folds = { list: Fold[]; open: boolean[]; toggle: (i: number) => void }
+
+/** How far everything below the open sections has moved down. */
+const moved = ({ list, open }: Folds, upTo = list.length) => list.slice(0, upTo).reduce((sum, fold, i) => sum + (open[i] ? fold.h : 0), 0)
+
+/** A long page, in slices. Sections that open cut it into parts, and push what is below them down. */
+function Page({ src, height, night, alt = '', on = true, folds }: { src: string; height: number; night: boolean; alt?: string; on?: boolean; folds?: Folds }) {
+  const list = folds?.list ?? []
+  const onFold = (i: number, button: HTMLElement) => {
+    folds!.toggle(i)
+    const page = button.closest('.ph-scroll')
+    if (folds!.open[i] || !page) return
+    // What opens under the menu comes into view.
+    const end = list[i].at + moved(folds!, i) + list[i].h + 120 - 956
+    if (end > page.scrollTop) requestAnimationFrame(() => gsap.to(page, { scrollTop: end, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 0.45, ease: 'power2.out' }))
+  }
+  return (
+    <div className={on ? 'ph-body' : 'ph-body off'} aria-hidden={!on}>
+      {[...list, null].map((fold, i) => {
+        const from = list[i - 1]?.at ?? 0
+        const to = fold?.at ?? height
+        const first = Math.floor(from / SLICE)
+        const open = !!folds?.open[i]
+        return (
+          <Fragment key={i}>
+            <div className="ph-part" style={{ height: to - from }}>
+              <div role="img" aria-label={i ? undefined : alt} aria-hidden={i > 0} style={{ marginTop: first * SLICE - from }}>
+                {Array.from({ length: Math.ceil(to / SLICE) - first }, (_, n) => (
+                  <img key={n} src={file(`${src}${night ? '-n' : ''}.${first + n}`)} width="440" height={Math.min(SLICE, height - (first + n) * SLICE)} alt="" draggable={false} />
+                ))}
+              </div>
+              {fold && (
+                <button type="button" className="ph-spot ph-fold" style={{ top: fold.top - from, height: fold.at - fold.top }} aria-label={fold.name} aria-expanded={open} onClick={(event) => onFold(i, event.currentTarget)}>
+                  <svg viewBox="-10 -10 20 20" width="20" height="20" fill="none" stroke={night ? 'white' : '#00050A'} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M8 -4L0 4L-8 -4" />
+                  </svg>
+                </button>
+              )}
+            </div>
+            {fold && (
+              <div className="ph-more" style={{ height: open ? fold.h : 0 }} aria-hidden={!open}>
+                <img src={file(fold.image, night)} width="440" height={fold.h} alt={fold.says} draggable={false} />
+              </div>
+            )}
+          </Fragment>
+        )
+      })}
+    </div>
+  )
+}
+
+/** What lies over a page below its sections moves with it. */
+const Below = ({ by, children }: { by: number; children: ReactNode }) => (
+  <div className="ph-below" style={{ transform: `translateY(${by}px)` }}>
+    {children}
   </div>
 )
 
 // --- Outages: bring the power back to the house ----------------------------
 
+const details = (customers: number) => `Customers affected: ${customers}. Outage identified: Thursday 13, 12:56 p.m. Cause of outage: downed power line. Our crews are actively working to restore your power.`
+const HOUSE = { name: 'Outage at 0163530000 (Primary)', h: 179, image: 'open-0', says: details(10) }
+/** The sections that open, at each stage. */
+const OUTAGES: Fold[][] = [
+  [
+    { ...HOUSE, top: 552, at: 756 },
+    { name: 'Transformer', top: 785, at: 930, h: 179, image: 'open-1', says: details(55) },
+    { name: 'Distribution line', top: 959, at: 1104, h: 179, image: 'open-2', says: details(55) },
+  ],
+  [{ ...HOUSE, top: 379, at: 584 }],
+  [{ ...HOUSE, top: 379, at: 584 }],
+  [],
+]
+const CHARGES: Fold[] = [{ name: 'Current charges, $168.29', top: 680, at: 760, h: 156, image: 'open-plan', says: 'How is this calculated? Current charges are based on your last bill and will change based on how much energy you use.' }]
+
 const STAGES = ['Transformer and distribution line out', 'Crew onsite', 'Has your power been restored?', 'Power restored']
 /** Up to where the line is green, at each stage. */
 const GREEN = [165, 270, 375, 440]
 
-function Outage({ parts, stage, held, night, onPull, onLet, onStep, report, restore, go }: { parts: Parts; stage: number; held: boolean; night: boolean; onPull: (v: number) => void; onLet: () => void; onStep: (by: number) => void; report: () => void; restore: () => void; go: Go }) {
+function Outage({ parts, stage, held, night, open, toggle, onPull, onLet, onStep, report, restore, go }: { parts: Parts; stage: number; held: boolean; night: boolean; open: boolean[]; toggle: (i: number) => void; onPull: (v: number) => void; onLet: () => void; onStep: (by: number) => void; report: () => void; restore: () => void; go: Go }) {
   const { red, green, wires, h } = parts.outage
   const pages = ['outage-0', 'outage-1', 'outage-2', 'outage-3']
   const page = pages[stage]
@@ -125,10 +192,11 @@ function Outage({ parts, stage, held, night, onPull, onLet, onStep, report, rest
   const cards = [1521, 1001, 1153, 989][stage]
   const first = stage >= 2
   const y = 317
+  const shift = moved({ list: OUTAGES[stage], open, toggle })
   return (
-    <Screen name="Outages" height={h[page as keyof typeof h]} top={['outage-top', 120]} night={night} menu={<Menu image={stage === 3 ? 'outage-bar' : 'outage-bar-out'} here="Outages" night={night} go={go} />}>
-      {pages.map((src) => (
-        <Page key={src} src={src} night={night} height={h[src as keyof typeof h]} on={src === page} alt="The outage screen of the PGE app" />
+    <Screen name="Outages" height={h[page as keyof typeof h] + shift} top={['outage-top', 120]} night={night} menu={<Menu image={stage === 3 ? 'outage-bar' : 'outage-bar-out'} here="Outages" night={night} go={go} />}>
+      {pages.map((src, i) => (
+        <Page key={src} src={src} night={night} height={h[src as keyof typeof h]} on={src === page} alt="The outage screen of the PGE app" folds={{ list: OUTAGES[i], open, toggle }} />
       ))}
       <svg className="ph-over" viewBox="0 0 440 400" width="440" height="400" aria-hidden="true">
         <g className="ph-current">
@@ -168,8 +236,10 @@ function Outage({ parts, stage, held, night, onPull, onLet, onStep, report, rest
           onStep(by)
         }}
       />
-      {!first && <Spot box={[19, cards, 167, 225]} label="My power is on" onClick={restore} />}
-      <Spot box={[first ? 19 : 194, cards, 167, 225]} label="Report an outage" onClick={report} />
+      <Below by={shift}>
+        {!first && <Spot box={[19, cards, 167, 225]} label="My power is on" onClick={restore} />}
+        <Spot box={[first ? 19 : 194, cards, 167, 225]} label="Report an outage" onClick={report} />
+      </Below>
     </Screen>
   )
 }
@@ -227,13 +297,16 @@ const [FEWEST, MOST] = [3, 12]
 const thumbAt = (months: number) => 316 + (months - 10) * 36
 const short = (value: number) => (Number.isInteger(value) ? `$${value}` : `$${value.toFixed(2)}`)
 
-function Plan({ parts, night, months, setMonths, go }: { parts: Parts; night: boolean; months: number; setMonths: (n: number) => void; go: Go }) {
+function Plan({ parts, night, months, open, toggle, setMonths, go }: { parts: Parts; night: boolean; open: boolean[]; toggle: (i: number) => void; months: number; setMonths: (n: number) => void; go: Go }) {
   const { h, each, total } = parts.plan
   const x = thumbAt(months)
+  const folds = { list: CHARGES, open, toggle }
+  const shift = moved(folds)
   const shade = night ? dim : (html: string) => html
   return (
-    <Screen name="Payment plan" height={h} top={['plan-top', 121]} night={night} menu={<Spot box={[20, 60, 90, 42]} label="Back to the current bill" onClick={() => go(2, 1)} />}>
-      <Page src="plan" night={night} height={h} alt="Create a payment plan, a screen of the PGE app" />
+    <Screen name="Payment plan" height={h + shift} top={['plan-top', 121]} night={night} menu={<Spot box={[20, 60, 90, 42]} label="Back to the current bill" onClick={() => go(2, 1)} />}>
+      <Page src="plan" night={night} height={h} alt="Create a payment plan, a screen of the PGE app" folds={folds} />
+      <Below by={shift}>
       <svg className="ph-over" viewBox={`0 0 440 ${h}`} width="440" height={h} aria-hidden="true">
         <path d={`M45 1097H${x}V1107H45A5 5 0 0 1 45 1097`} fill="#217C96" />
         <circle cx={x} cy="1102" r="12" fill="#217C96" />
@@ -253,6 +326,7 @@ function Plan({ parts, night, months, setMonths, go }: { parts: Parts; night: bo
         onChange={(event) => setMonths(+event.currentTarget.value)}
       />
       <Spot box={[150, 1575, 140, 50]} label="Cancel" onClick={() => go(2, 1)} />
+      </Below>
     </Screen>
   )
 }
@@ -295,6 +369,12 @@ export const LivePhones = memo(function LivePhones({ still }: { still: boolean }
   const [period, setPeriod] = useState<Period>('day')
   const [picks, setPicks] = useState({ day: 0, month: 5 })
   const [months, setMonths] = useState(10)
+  /** The open sections: the three outages, and the current charges. */
+  const [open, setOpen] = useState([false, false, false, false])
+  const toggle = (i: number) => {
+    play('tick')
+    setOpen((now) => now.map((is, n) => (n === i ? !is : is)))
+  }
   const [parts, setParts] = useState<Parts | null>(null)
   useEffect(() => void import('./pge-parts.json').then((all) => setParts((all.default ?? all) as Parts)), [])
 
@@ -333,6 +413,7 @@ export const LivePhones = memo(function LivePhones({ still }: { still: boolean }
     phones.chosen = null
     setHeld(-1)
     setBehind(false)
+    setOpen([false, false, false, false])
     delete document.documentElement.dataset.phone
     if (focused) requestAnimationFrame(() => slot?.querySelector<HTMLElement>('.ph-pick')?.focus({ preventScroll: true }))
   }, [])
@@ -427,17 +508,30 @@ export const LivePhones = memo(function LivePhones({ still }: { still: boolean }
     setPicks((now) => ({ ...now, [period]: i }))
   }
 
+  /** Up to the line, so the visitor sees what happens there. */
+  const lineInView = () => {
+    const page = phones.slots[1]?.querySelector(dark ? '.night .ph-scroll' : '.day .ph-scroll')
+    if (page) gsap.to(page, { scrollTop: 0, duration: still ? 0 : 0.6, ease: 'power2.inOut' })
+  }
   const outage = (night: boolean) => (
     <Outage
       parts={parts!}
       stage={stage}
       held={held === 1}
       night={night}
+      open={open}
+      toggle={toggle}
       onPull={pull}
       onLet={() => power.current.v < 2.97 && flow(Math.floor(power.current.v + 0.03), 0.5)}
       onStep={(by) => flow(gsap.utils.clamp(0, 3, power.current.stage + by), 0.7)}
-      report={() => stage > 0 && flow(0, 0.7)}
-      restore={() => stage < 3 && flow(3, 2)}
+      report={() => {
+        lineInView()
+        if (stage > 0) flow(0, 0.7)
+      }}
+      restore={() => {
+        lineInView()
+        if (stage < 3) flow(3, 2)
+      }}
       go={take}
     />
   )
@@ -450,7 +544,7 @@ export const LivePhones = memo(function LivePhones({ still }: { still: boolean }
     const back = behind && held === i
     if (i === 0) return back ? <Home parts={parts} night={night} go={take} /> : <Energy parts={parts} night={night} period={period} picked={picks[period]} setPeriod={setPeriod} pick={pick} go={take} />
     if (i === 1) return outage(night)
-    return back ? <Bill parts={parts} night={night} go={take} /> : <Plan parts={parts} night={night} months={months} setMonths={slide} go={take} />
+    return back ? <Bill parts={parts} night={night} go={take} /> : <Plan parts={parts} night={night} months={months} open={open.slice(3)} toggle={() => toggle(3)} setMonths={slide} go={take} />
   }
 
   /** What floats next to the phone in the hand: cards from the same screens. */
@@ -458,7 +552,7 @@ export const LivePhones = memo(function LivePhones({ still }: { still: boolean }
   const around = [
     ['Clothes Dryer', 'Cooling', 'Water Heater'].map((name, i) => card(`chip-energy-${i}`, i, name)),
     <>
-      {['99.93% of customers with power', '24 customers affected', '14 active outages', '2 planned outages'].map((name, i) => card(`chip-outage-${i}`, i, name))}
+      {['99.93% of customers with power', '640 customers affected', '14 active outages', '2 planned outages'].map((name, i) => card(`chip-outage-${i}`, i, name))}
       {stage === 3 && (
         <div className="ph-burst" aria-hidden="true">
           {Array.from({ length: 26 }, (_, i) => (

@@ -139,6 +139,7 @@
 
 .ph-page {
   position: relative;
+  overflow: hidden;
 }
 
 .ph-app img {
@@ -158,6 +159,7 @@
 /* The shapes on top bring their own colours. */
 .ph-over {
   fill: none;
+  pointer-events: none;
 }
 
 .ph-over mask * {
@@ -201,6 +203,42 @@
   border-radius: 14px;
   background: none;
   cursor: pointer;
+}
+
+/* --- Sections that open --- */
+.ph-part,
+.ph-more {
+  position: relative;
+  overflow: hidden;
+}
+
+.ph-more {
+  transition: height 0.42s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+
+.ph-below {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 440px;
+  height: 0;
+  transition: transform 0.42s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+
+.ph-fold {
+  left: 20px;
+  width: 400px;
+}
+
+.ph-fold svg {
+  position: absolute;
+  top: 44px;
+  right: 22px;
+  transition: transform 0.42s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+
+.ph-fold[aria-expanded='true'] svg {
+  transform: rotate(180deg);
 }
 
 /* The real control lies unseen over the drawn one: it brings dragging, touch and keys. */
