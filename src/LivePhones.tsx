@@ -163,6 +163,78 @@ const Below = ({ by, children }: { by: number; children: ReactNode }) => (
   </div>
 )
 
+type Card = { image: string; label: string; onClick?: () => void }
+
+/** Cards that slide sideways: with a finger, by dragging, or with the arrow keys. */
+function Cards({ cards, top, night }: { cards: Card[]; top: number; night: boolean }) {
+  const row = useRef<HTMLDivElement>(null)
+  const grip = useRef<{ x: number; y: number; from: number; far: boolean } | null>(null)
+  useEffect(() => void (row.current!.scrollLeft = 0), [cards.length])
+  const onMove = (event: Point<HTMLDivElement>) => {
+    const g = grip.current
+    const el = event.currentTarget
+    if (!g || !event.buttons) return
+    const by = event.clientX - g.x
+    if (!g.far) {
+      if (Math.abs(by) < 6 || Math.abs(by) < Math.abs(event.clientY - g.y)) return
+      g.far = true
+      el.setPointerCapture(event.pointerId)
+      el.classList.add('dragging')
+    }
+    // Sideways is for the cards, so the page stays where it is.
+    event.stopPropagation()
+    el.scrollLeft = g.from - (by * 440) / el.getBoundingClientRect().width
+  }
+  const onUp = (event: Point<HTMLDivElement>) => {
+    const el = event.currentTarget
+    if (grip.current?.far) {
+      const to = Math.min(Math.round(el.scrollLeft / 175) * 175, el.scrollWidth - el.clientWidth)
+      gsap.to(el, { scrollLeft: to, duration: 0.35, ease: 'power2.out', onComplete: () => el.classList.remove('dragging') })
+    }
+    grip.current = null
+  }
+  // The same cards in the other mode keep the same place.
+  const onScroll = (event: UIEvent<HTMLDivElement>) => {
+    const { scrollLeft } = event.currentTarget
+    event.currentTarget.closest('.ph-slot')?.querySelectorAll<HTMLElement>('.ph-cards').forEach((other) => {
+      if (other !== event.currentTarget && other.closest('[inert]')) other.scrollLeft = scrollLeft
+    })
+  }
+  return (
+    <div
+      ref={row}
+      className="ph-cards"
+      style={{ top: top - 1 }}
+      role="group"
+      aria-label="More about outages"
+      tabIndex={0}
+      onPointerDown={(event) => event.pointerType === 'mouse' && !event.button && (grip.current = { x: event.clientX, y: event.clientY, from: event.currentTarget.scrollLeft, far: false })}
+      onPointerMove={onMove}
+      onPointerUp={onUp}
+      onPointerCancel={onUp}
+      onKeyDown={(event) => {
+        const by = { ArrowRight: 1, ArrowLeft: -1 }[event.key]
+        if (!by) return
+        event.preventDefault()
+        event.stopPropagation()
+        event.currentTarget.scrollBy({ left: by * 175, behavior: 'smooth' })
+      }}
+      onScroll={onScroll}
+    >
+      {cards.map(({ image, label, onClick }) => {
+        const picture = <img src={file(image, night)} width="169" height="227" alt={onClick ? '' : label} draggable={false} />
+        return onClick ? (
+          <button key={image} type="button" aria-label={label} onClick={onClick}>
+            {picture}
+          </button>
+        ) : (
+          <div key={image}>{picture}</div>
+        )
+      })}
+    </div>
+  )
+}
+
 // --- Outages: bring the power back to the house ----------------------------
 
 const details = (customers: number) => `Customers affected: ${customers}. Outage identified: Thursday 13, 12:56 p.m. Cause of outage: downed power line. Our crews are actively working to restore your power.`
@@ -188,9 +260,14 @@ function Outage({ parts, stage, held, night, open, toggle, onPull, onLet, onStep
   const { red, green, wires, h } = parts.outage
   const pages = ['outage-0', 'outage-1', 'outage-2', 'outage-3']
   const page = pages[stage]
-  // "My power is on" and "Report an outage", where this screen has them.
+  // Where the cards are on each screen. The last two start with "Report an outage".
   const cards = [1521, 1001, 1153, 989][stage]
-  const first = stage >= 2
+  const list: Card[] = [
+    { image: 'card-power', label: 'My power is on', onClick: restore },
+    { image: 'card-outage', label: 'Report an outage', onClick: report },
+    { image: 'card-issue', label: 'Report an issue. Is something wrong with our power lines?' },
+    { image: 'card-notify', label: 'Notifications. Set your billing alerts and reminders.' },
+  ].slice(stage >= 2 ? 1 : 0)
   const y = 317
   const shift = moved({ list: OUTAGES[stage], open, toggle })
   return (
@@ -237,8 +314,7 @@ function Outage({ parts, stage, held, night, open, toggle, onPull, onLet, onStep
         }}
       />
       <Below by={shift}>
-        {!first && <Spot box={[19, cards, 167, 225]} label="My power is on" onClick={restore} />}
-        <Spot box={[first ? 19 : 194, cards, 167, 225]} label="Report an outage" onClick={report} />
+        <Cards cards={list} top={cards} night={night} />
       </Below>
     </Screen>
   )
