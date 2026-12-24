@@ -21,6 +21,7 @@ const vertexShader = /* glsl */ `
   uniform float uSharp;
   uniform float uFocus;
   uniform float uCalm;
+  uniform float uShow;
   uniform float uDark;
   uniform float uShutter;
   uniform vec2 uScreen;
@@ -48,6 +49,7 @@ const vertexShader = /* glsl */ `
 
   void main() {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    if (uShow < 0.01) return;
     vec3 p = aSeed.xyz * BOX;
     float t = uTime * (0.5 + aLook.x);
     p += vec3(sin(t * 0.31 + aSeed.y * 40.0), cos(t * 0.27 + aSeed.x * 40.0) + sin(t * 0.13 + aSeed.z * 30.0), cos(t * 0.23 + aSeed.x * 30.0)) * 0.7;
@@ -92,7 +94,7 @@ const vertexShader = /* glsl */ `
     alpha *= smoothstep(0.7, 2.6, dist) * (1.0 - smoothstep(20.0, 31.0, dist));
     // Keeps the view clear between the camera and the screens.
     alpha *= 1.0 - uCalm * 0.85 * (1.0 - smoothstep(uFocus * 0.8, uFocus * 1.05, dist));
-    vColor = vec4(color, alpha);
+    vColor = vec4(color, alpha * uShow);
   }
 `
 
@@ -133,6 +135,7 @@ export function Dust({ count, still, keyColor, glowColor }: { count: number; sti
       uTime: { value: 0 },
       uFocus: { value: 11 },
       uCalm: { value: 0 },
+      uShow: { value: 0 },
       uDark: { value: 0 },
       uShutter: { value: 0 },
       uScreen: { value: new Vector2(1, 1) },
@@ -175,8 +178,9 @@ export function Dust({ count, still, keyColor, glowColor }: { count: number; sti
     shared.uEye.value.copy(camera.position)
     shared.uFocus.value = Math.min(Math.max(camera.position.distanceTo(ride.focus), 7), 20)
     shared.uDark.value = still ? 0 : darkAt(ride.u)
-    // Nothing drifts in front of the hero either, until the dive begins.
-    shared.uCalm.value = Math.max(ride.calm, 1 - MathUtils.smoothstep(ride.u, 0.02, 0.15))
+    shared.uCalm.value = ride.calm
+    // The hero has stars instead.
+    shared.uShow.value = MathUtils.smoothstep(ride.u, 0.9, 1.4)
     shared.uLine.value.forEach((point, i) => pointAlong(ride.drawn - i * GAP, point))
     if (!still) shared.uTime.value += Math.min(delta, 0.1)
   })

@@ -16,7 +16,7 @@ const ANCHORS = [
 
 // The line in pieces: [from, to, first and last chapter time it can be seen, thickness, detail].
 const STRETCHES: [string | number, string | number, number, number, number, number][] = [
-  [0, 'about', -1, 2.1, 0.024, 900],
+  [0, 'about', 0.9, 2.1, 0.024, 900],
   ['about', 'pole4', 0.2, 3.25, 0.032, 700],
   ['pole4', 'mapEnd', 2.5, 4.25, 0.05, 1300],
   ['mapEnd', 'waveIn', 3.6, 5.35, 0.036, 800],
@@ -235,13 +235,13 @@ export function GuideLine({ still }: { still: boolean }) {
     pointAlong(ride.drawn, ride.tip)
     bendTip()
     tip.current.position.copy(ride.tip)
-    // In the hero the line is still a tangle, without an end.
-    const free = MathUtils.smoothstep(ride.u, 0.08, 0.3)
+    // It only comes to light behind the black hole.
+    const free = MathUtils.smoothstep(ride.u, 1, 1.3)
     tip.current.scale.setScalar(Math.max(free, 0.001))
     tipLight.current.intensity = 60 * free
     tipLight.current.position.copy(ride.tip).z += 1.2
     for (const { first, last, core, halo } of pieces) core.visible = halo.visible = ride.u > first && ride.u < last
-    anchors.current.visible = ride.u > 0.25 && ride.u < 2
+    anchors.current.visible = ride.u > 1 && ride.u < 2
 
     // Lamps dim, move and come back while the picture is rippling between chapters.
     const chapter = MathUtils.clamp(Math.floor(ride.u + 0.02), 0, LAMPS.length - 1)

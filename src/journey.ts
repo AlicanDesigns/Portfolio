@@ -92,7 +92,7 @@ function addStraight(list: Point[], corner: number) {
   })
 }
 
-// It starts inside the tangle of the hero.
+// It starts out of sight, inside the black hole of the hero.
 add(
   [3.1, 0.7, -0.5], [2.4, 0, -1.6], [1, -1.3, -2.8], [0, -3.2, -4], [-0.1, -5.8, -6], [0.4, -8.4, -10], [2.2, -9.4, -20], [1, -13, -38], [-7, -17.5, -58], [-17, -15.5, -82],
 )
@@ -212,14 +212,19 @@ function smoothKeys(keys: number[][]) {
   }
 }
 
+/** The black hole in the hero. The dive to the first project leads through it. */
+export const HOLE = new Vector3(3.9, 0.9, -9)
+
 // --- The camera -----------------------------------------------------------
 
 // [time, camera x y z, looking at x y z]
 const cameraKeys = smoothKeys([
-  // One dive: at the canvas, through it, and down into the valley behind it.
+  // One dive: over the edge of the disk, into the black hole, and out into the valley.
   [0, 0, 0, 11, 0, 0, 0],
-  [0.35, 0.1, -0.5, 4, 0.1, -1.4, -14],
-  [0.75, 0.2, -2.8, -13, 0, -5.5, -40],
+  [0.3, 1.9, 2.1, 0, 3.7, 0.9, -9],
+  [0.46, 3.3, 1.5, -5.6, 3.9, 0.7, -12],
+  [0.6, 3.9, 0.8, -9, 3.6, -1, -24],
+  [0.8, 2.6, -3, -20, 1.6, -7, -50],
   [1.15, -0.8, -9, -42, 0.4, -13, -80],
   [1.6, -4.2, -15.6, -72, 1.6, -17, -108],
   [2.0, -6.3, -17.3, -85.6, 2, -17.3, -112],
@@ -321,10 +326,8 @@ export const clientSweep = (u: number) => MathUtils.clamp((u - CLIENTS - 0.12) /
 
 // --- Mood and transitions -------------------------------------------------
 
-/** 0 in the hero's colours, 1 in those behind the canvas. */
+/** 0 in the hero's colours, 1 in those behind the black hole. */
 export const moodAt = (u: number) => MathUtils.smoothstep(u, 0.5, 0.85)
-/** The ring that runs through the dotted canvas as the camera breaks through it, from 0 to 1. */
-export const pierceAt = (u: number) => MathUtils.clamp((u - 0.3) / 0.6, 0, 1)
 
 /** Chapter number for colours, blending from one to the next around each border. */
 export function colourAt(u: number) {
@@ -335,11 +338,11 @@ export function colourAt(u: number) {
 
 // Between projects, in three beats: the picture melts, everything but the line
 // goes dark, and the next place rushes in. The way from the intro to the first
-// project is one dive, with a ripple where the camera breaks through the canvas.
+// project is one dive, with a ripple where the camera falls into the black hole.
 
 /** Strength of that ripple. */
 export function liquidAt(u: number) {
-  if (u < 1.4) return MathUtils.smoothstep(u, 0.45, 0.72) * (1 - MathUtils.smoothstep(u, 0.76, 1.05))
+  if (u < 1.4) return 0.6 * MathUtils.smoothstep(u, 0.42, 0.56) * (1 - MathUtils.smoothstep(u, 0.55, 0.8))
   return 0
 }
 /** Time from the nearest border between chapters, or null when there is none. */

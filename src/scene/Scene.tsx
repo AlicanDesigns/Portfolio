@@ -8,7 +8,6 @@ import { APOLLO, cameraAt, CHAT, darkAt, foldAt, leadAt, clientWeight, liquidAt,
 import { Apollo } from './Apollo'
 import { Atmosphere } from './Atmosphere'
 import { Chat } from './Chat'
-import { DesignCanvas } from './DesignCanvas'
 import { Clients, Contact, Voices } from './Ending'
 import { GuideLine } from './GuideLine'
 import { Hero } from './Hero'
@@ -33,7 +32,6 @@ function CameraRig({ still }: { still: boolean }) {
   const sway = useMemo(() => ({ x: 0, y: 0 }), [])
   const last = useMemo(() => new Vector3(0, 0, 11), [])
   const heading = useMemo(() => new Vector3(), [])
-  const ahead = useMemo(() => new Vector3(), [])
   const started = useRef(false)
 
   useFrame(({ camera, pointer, size }, delta) => {
@@ -50,11 +48,6 @@ function CameraRig({ still }: { still: boolean }) {
     camera.position.x += along
     ride.look.x += along
     ride.focus.copy(ride.look)
-    // In the dive, the wireframes flying ahead are what is sharp.
-    if (ride.u < 2) {
-      ahead.copy(ride.look).sub(camera.position).normalize().multiplyScalar(ride.narrow ? 20 : 15.5).add(camera.position)
-      ride.focus.lerp(ahead, MathUtils.smoothstep(ride.u, 0.2, 0.7))
-    }
     ride.calm = Math.max(quoteWeight(ride.u), clientWeight(ride.u))
     for (const [chapter, from, place] of FOCUS) {
       const t = ride.u - chapter
@@ -82,8 +75,10 @@ function CameraRig({ still }: { still: boolean }) {
     if (!still) {
       sway.x = MathUtils.damp(sway.x, pointer.x * 0.6, 2.5, dt)
       sway.y = MathUtils.damp(sway.y, pointer.y * 0.35, 2.5, dt)
-      camera.position.x += sway.x
-      camera.position.y += sway.y
+      // In the hero the mouse moves the camera much further, so the depth of space shows.
+      const wide = 1 + 3.5 * (1 - MathUtils.smoothstep(ride.u, 0, 0.3))
+      camera.position.x += sway.x * wide
+      camera.position.y += sway.y * wide
     }
     camera.lookAt(ride.look)
     // Lean into the ride a little, like a camera on a rail.
@@ -91,8 +86,10 @@ function CameraRig({ still }: { still: boolean }) {
 
     // Narrow screens see a wider angle, so the objects still fit.
     const lens = camera as PerspectiveCamera
-    const fov = ride.narrow ? 68 : 45
-    if (lens.fov !== fov) {
+    // The fall through the black hole stretches the view.
+    const pull = still ? 0 : MathUtils.smoothstep(ride.u, 0.15, 0.6) * (1 - MathUtils.smoothstep(ride.u, 1.05, 1.8))
+    const fov = (ride.narrow ? 68 : 45) + 30 * pull
+    if (Math.abs(lens.fov - fov) > 0.01) {
       lens.fov = fov
       lens.updateProjectionMatrix()
     }
@@ -117,6 +114,8 @@ function Effects({ still, depthBlur }: { still: boolean; depthBlur: boolean }) {
   useEffect(() => () => blur?.dispose(), [blur])
 
   useFrame(({ clock }) => {
+    // In space everything is far away and sharp.
+    if (blur) blur.bokehScale = 3.2 * MathUtils.smoothstep(ride.u, 1.6, 2)
     // The way to the first project keeps its own, stronger streak. Later there are designs to read.
     const most = ride.u < 2 ? 0.2 * (1 - ride.calm) : 0.15 * (1 - ride.calm * 0.7)
     const streak = still ? 0 : MathUtils.clamp((ride.speed - 0.03) * 1.7, 0, most)
@@ -166,9 +165,8 @@ export default function Scene({ still, light, paused }: { still: boolean; light:
         <Lightformer form="rect" intensity={0.8} color="#7f9bff" position={[0, -6, 2]} scale={[10, 0.5, 1]} target={[0, 0, 0]} />
       </Environment>
       <Atmosphere dust={light ? 6000 : 26000} still={still} />
-      <DesignCanvas />
       <GuideLine still={still} />
-      <Hero still={still} />
+      <Hero still={still} light={simple} />
       <Pge still={still} />
       <ShopMap still={still} />
       <Locomotive still={still} />
