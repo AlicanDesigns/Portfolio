@@ -355,7 +355,7 @@ export function tipDistance(u: number, quote: number) {
 export const quoteWeight = (u: number) => MathUtils.smoothstep(u, VOICES - 0.02, VOICES + 0.12) * (1 - MathUtils.smoothstep(u, VOICES + 0.76, VOICES + 0.98))
 
 /**
- * The posters of the clients cover the whole screen: 0 none of it, 1 all of it.
+ * The page of the clients covers the whole screen: 0 none of it, 1 all of it.
  * The second number is the same for the way out.
  */
 export const posters = (u: number): [number, number] => [

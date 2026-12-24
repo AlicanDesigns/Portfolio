@@ -2,24 +2,29 @@ import { useEffect, useRef, type CSSProperties } from 'react'
 import { CLIENT_LOGOS, pictureUrl } from './content'
 import { posters, scroll } from './journey'
 
-// The clients: six posters slam shut over the whole screen. Each is a moving
-// artwork about what the company does, drawn live, and each is a link. The one
-// under the mouse opens up and pushes the others aside.
+// The clients: a dark, quiet page with six thin lines of light, one for each company.
+// - Every line moves in the rhythm of what that company does: stitches, a current,
+//   a passing train, a heartbeat.
+// - One line at a time opens like an eye and shows a moving picture of that field.
+//   They take turns, until the mouse chooses one.
+// - On the way in, the screen closes to a single line, and that line splits into six.
+//   On the way out it goes the other way round.
 
-/** How far the cuts between the posters lean, as a share of the height. */
-const SLANT = 0.16
+/** How long a picture stays open by itself, in seconds. */
+const TURN = 3.6
 
 const vertex = `attribute vec2 a; void main() { gl_Position = vec4(a, 0.0, 1.0); }`
 const fragment = /* glsl */ `
 precision highp float;
 uniform vec2 uSize;
 uniform float uTime;
-uniform float uEdge[7];
-uniform float uHover[6];
-uniform float uCome[6];
-uniform float uGo[6];
-uniform vec2 uMouse;
-uniform float uTall;
+uniform float uRow[6];
+uniform float uHalf[6];
+uniform float uOpen[6];
+uniform vec2 uSpan;
+uniform float uLid;
+uniform float uSplit;
+uniform float uUnit;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -62,7 +67,7 @@ vec3 denim(vec2 p, float h) {
   float fold = bend + 0.02;
   c *= 1.0 - 0.55 * smoothstep(0.05, 0.0, abs(fold)) + 0.3 * smoothstep(0.04, 0.0, abs(fold - 0.035));
   // A copper rivet.
-  vec2 r = p - vec2(0.13, 0.3);
+  vec2 r = p - vec2(-0.09, 0.5);
   float d = length(r);
   vec3 copper = vec3(0.95, 0.48, 0.22) * (0.55 + 0.6 * smoothstep(0.05, -0.04, r.x - r.y)) * (0.8 + 0.4 * smoothstep(0.012, 0.016, abs(d - 0.022)));
   c *= 1.0 - 0.6 * smoothstep(0.075, 0.045, d);
@@ -94,7 +99,7 @@ vec3 rails(vec2 p, float h) {
   if (below < 0.0) {
     vec3 sky = mix(vec3(0.2, 0.2, 0.21), vec3(0.015), smoothstep(0.0, 0.36, -below));
     // A signal beside the line.
-    vec2 s = p - vec2(0.115, 0.3);
+    vec2 s = p - vec2(0.36, 0.215);
     sky = mix(sky, vec3(0.004), smoothstep(0.033, 0.031, max(abs(s.x), abs(s.y + 0.008) * 0.55)) + smoothstep(0.004, 0.003, abs(s.x)) * step(s.y, -0.05));
     float red = length(s - vec2(0.0, 0.018));
     return sky + vec3(1.0, 0.06, 0.03) * (smoothstep(0.017, 0.013, red) * 1.2 + exp(-red * 22.0) * 0.55);
@@ -157,57 +162,102 @@ vec3 blocks(vec2 p, float h) {
   return mix(vec3(0.02, 0.05, 0.17), c, smoothstep(size, size - 0.03, inner));
 }
 
-void main() {
-  vec2 px = gl_FragCoord.xy / uSize;
-  // On upright screens the posters are bands from top to bottom.
-  float aspect = uTall > 0.5 ? uSize.y / uSize.x : uSize.x / uSize.y;
-  vec2 uv = uTall > 0.5 ? vec2(1.0 - px.y, px.x) : px;
-  float lean = ${SLANT.toFixed(3)} * (0.5 - uv.y) / aspect;
-  float x = uv.x + lean;
-  int k = 5;
-  float left = uEdge[5], right = uEdge[6], hover = 0.0, come = 0.0, go = 0.0;
-  for (int i = 5; i >= 0; i--) {
-    if (x < uEdge[i + 1] || i == 5) { k = i; left = uEdge[i]; right = uEdge[i + 1]; hover = uHover[i]; come = uCome[i]; go = uGo[i]; }
+// The lines at rest: x runs along the line, in heights of the screen.
+vec3 thread(int k, float x) {
+  float t = uTime;
+  if (k == 0) {
+    // Bits.
+    float bit = floor(x * 42.0 - t * 5.0);
+    return mix(vec3(0.42, 0.25, 1.0), vec3(0.35, 0.8, 1.0), hash(vec2(bit, 3.0))) * (0.16 + step(0.5, hash(vec2(bit, 1.0))));
   }
-  // Every other one falls from above, the rest shoot up from below.
-  float side = mod(float(k), 2.0) < 0.5 ? 1.0 : -1.0;
-  float shift = (1.0 - come) * side - go * side;
-  float y = uv.y - shift;
-  if (y < 0.0 || y > 1.0) { gl_FragColor = vec4(0.0); return; }
+  if (k == 1) {
+    // A running stitch.
+    float s = fract(x * 30.0 - t * 0.9);
+    return vec3(1.0, 0.5, 0.16) * (0.1 + smoothstep(0.0, 0.08, s) * smoothstep(0.66, 0.58, s));
+  }
+  if (k == 2) {
+    // Alternating current.
+    float a = 0.5 + 0.5 * sin(x * 24.0 - t * 5.0);
+    return mix(vec3(0.05, 0.6, 0.62), vec3(1.0, 0.84, 0.22), a * a) * (0.35 + 0.75 * a * a);
+  }
+  if (k == 3) {
+    // A train goes by, wagon after wagon.
+    float d = mod(t * 0.55, 3.4) - 0.5 - x;
+    float train = step(0.0, d) * step(d, 0.6) * smoothstep(0.0, 0.08, fract(d * 10.0)) * smoothstep(1.0, 0.92, fract(d * 10.0));
+    return vec3(0.34) + vec3(0.85, 0.82, 0.76) * train + vec3(1.0, 0.85, 0.55) * exp(-abs(d) * 26.0) * 1.3;
+  }
+  if (k == 4) {
+    // A heartbeat, travelling.
+    float d = fract(x * 1.1 - t * 0.55);
+    float beat = exp(-pow((d - 0.5) * 34.0, 2.0)) + 0.55 * exp(-pow((d - 0.41) * 34.0, 2.0));
+    return mix(vec3(0.04, 0.5, 0.48), vec3(0.5, 1.0, 0.92), beat) * (0.55 + beat);
+  }
+  // Blocks that fill up, one by one.
+  float block = floor(x * 17.0), f = fract(x * 17.0);
+  float full = smoothstep(0.35, 0.65, 0.5 + 0.5 * sin(t * 0.9 - block * 0.75));
+  vec3 c = hash(vec2(block, 7.0)) > 0.5 ? vec3(1.0, 0.45, 0.12) : hash(vec2(block, 2.0)) > 0.6 ? vec3(1.0, 0.93, 0.84) : vec3(0.22, 0.42, 1.0);
+  return c * (0.14 + full) * smoothstep(0.0, 0.05, f) * smoothstep(0.86, 0.8, f);
+}
 
-  vec2 p = vec2((x - (left + right) * 0.5) * aspect, y - 0.5);
-  if (uTall > 0.5) p = vec2((px.x - 0.5) / aspect * 1.6, (0.5 - (x - left) / (right - left)) * (right - left) * 1.6);
-  // The artwork leans in with the poster, and grows a little when it opens.
-  p *= 1.0 - 0.13 * hover;
-  vec2 m = px - uMouse;
-  m.x *= uSize.x / uSize.y;
-  p += m * exp(-dot(m, m) * 26.0) * 0.16 * hover;
+vec3 glow(int k) {
+  if (k == 0) return vec3(0.35, 0.4, 1.0);
+  if (k == 1) return vec3(0.8, 0.4, 0.15);
+  if (k == 2) return vec3(0.4, 0.7, 0.45);
+  if (k == 3) return vec3(0.5);
+  if (k == 4) return vec3(0.1, 0.75, 0.7);
+  return vec3(0.6, 0.45, 0.55);
+}
 
-  vec3 c;
-  if (k == 0) c = folds(p, hover);
-  else if (k == 1) c = denim(p, hover);
-  else if (k == 2) c = current(p, hover);
-  else if (k == 3) c = rails(p, hover);
-  else if (k == 4) c = capsules(p, hover);
-  else c = blocks(p, hover);
+vec3 picture(int k, vec2 p, float h) {
+  if (k == 0) return folds(p * 0.9, 0.2);
+  // The seams run along the line.
+  if (k == 1) return denim(vec2(p.y * 0.9 - 0.125, p.x * 0.9), 0.1);
+  if (k == 2) return current(p * vec2(0.8, 1.5), 0.0);
+  if (k == 3) return rails(p * vec2(0.95, 1.35) + vec2(0.0, 0.095), 0.15);
+  if (k == 4) return capsules(p, 0.1);
+  return blocks(p, 0.2);
+}
 
-  // A calm, darker middle for the logo. The poster that is open shows more of its art.
-  float mid = uTall > 0.5 ? exp(-pow((px.x - 0.5) * 2.7, 2.0)) : exp(-pow(p.y * 4.6, 2.0));
-  c *= mix(0.92, 1.08, hover) * (1.0 - mid * mix(0.74, 0.62, hover));
-
-  // Shadow from the neighbour, and the line of light in the cuts.
-  float unit = uTall > 0.5 ? uSize.y : uSize.x;
-  float d0 = (x - left) * unit, d1 = (right - x) * unit;
-  if (k > 0) c *= 0.35 + 0.65 * smoothstep(0.0, 46.0, d0);
-  float slam = smoothstep(0.75, 1.0, come) * (1.0 - smoothstep(0.0, 0.2, go));
-  float cut = (k > 0 ? smoothstep(2.6, 1.2, d0) : 0.0) + (k < 5 ? smoothstep(2.6, 1.2, d1) : 0.0);
-  float run = pow(0.5 + 0.5 * sin(uv.y * 5.0 - uTime * 1.3 + float(k) * 1.1), 8.0);
-  c = mix(c, vec3(0.3, 0.8, 1.0) * (0.35 + 1.1 * run), clamp(cut, 0.0, 1.0) * slam);
-  c += (hash(gl_FragCoord.xy + fract(uTime)) - 0.5) * 0.035;
+void main() {
+  vec2 px = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);
+  // Two dark lids close over the page. Between them it is still visible.
+  float middle = abs(px.y - uSize.y * 0.5);
+  float slit = (1.0 - uLid) * uSize.y * 0.5;
+  if (middle < slit) {
+    float rim = exp(-(slit - middle) / (5.0 * uUnit)) * smoothstep(0.0, 0.4, uLid);
+    gl_FragColor = vec4(vec3(0.7, 0.85, 1.0) * rim, rim);
+    return;
+  }
+  vec3 c = vec3(0.010, 0.012, 0.026);
+  float wide = (uSpan.y - uSpan.x) * 0.5, mid = (uSpan.x + uSpan.y) * 0.5;
+  for (int k = 0; k < 6; k++) {
+    float hf = uHalf[k];
+    vec2 d = vec2(px.x - mid, px.y - uRow[k]);
+    float r = min(hf, 16.0 * uUnit);
+    vec2 q = abs(d) - vec2(wide, hf) + r;
+    float edge = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+    float x = (px.x - uSpan.x) / uSize.y;
+    float open = uOpen[k];
+    // The line lights the dark around it.
+    if (edge > 0.0 && edge < 90.0 * uUnit) c += glow(k) * exp(-edge / ((5.0 + 20.0 * open) * uUnit)) * mix(0.10, 0.05, open) * uSplit;
+    if (edge < 1.0) {
+      vec3 line = mix(vec3(0.85, 0.93, 1.0), thread(k, x), uSplit);
+      vec3 art = line;
+      if (open > 0.02) {
+        // The picture stands still while the window opens over it.
+        art = picture(k, vec2(d.x, -d.y) / uSize.y, open);
+        float dark = smoothstep(0.0, 26.0 * uUnit, -edge);
+        art *= 0.62 + 0.38 * dark;
+        art = mix(line, art, smoothstep(0.02, 0.3, open));
+      }
+      art += (hash(gl_FragCoord.xy + fract(uTime)) - 0.5) * 0.03 * open;
+      c = mix(c, art, clamp(0.5 - edge, 0.0, 1.0));
+    }
+  }
   gl_FragColor = vec4(c, 1.0);
 }`
 
-const ease = (t: number) => 1 - (1 - t) ** 3
+const ease = (t: number) => t * t * (3 - 2 * t)
 const clamp = (n: number, low = 0, high = 1) => Math.min(Math.max(n, low), high)
 
 export function ClientWall({ still, onCovered }: { still: boolean; onCovered: (covered: boolean) => void }) {
@@ -234,27 +284,26 @@ export function ClientWall({ still, onCovered }: { still: boolean; onCovered: (c
     gl.enableVertexAttribArray(spot)
     gl.vertexAttribPointer(spot, 2, gl.FLOAT, false, 0, 0)
     const at = (name: string) => gl.getUniformLocation(program, name)
-    const places = { size: at('uSize'), time: at('uTime'), edge: at('uEdge'), hover: at('uHover'), come: at('uCome'), go: at('uGo'), mouse: at('uMouse'), tall: at('uTall') }
+    const places = { size: at('uSize'), time: at('uTime'), row: at('uRow'), half: at('uHalf'), open: at('uOpen'), span: at('uSpan'), lid: at('uLid'), split: at('uSplit'), unit: at('uUnit') }
 
     const items = [...list.current!.children] as HTMLElement[]
-    const widths = items.map(() => 1)
-    const hover = items.map(() => 0)
-    const mouse = [0.5, 0.5]
+    const open = items.map(() => 0)
     let chosen = -1
+    let turn = 0
+    let since = 0
     let covered = false
     let last = performance.now()
     let time = 8
     let frame = 0
 
     const pick = (event: Event) => {
-      chosen = event.type === 'pointerleave' || event.type === 'focusout' ? -1 : items.findIndex((item) => item.contains(event.target as Node))
+      const left = event.type === 'pointerleave' || event.type === 'focusout'
+      // When the mouse leaves, the last one stays open for a full turn.
+      if (left && chosen >= 0) [turn, since] = [chosen, 0]
+      chosen = left ? -1 : items.findIndex((item) => item.contains(event.target as Node))
     }
     const wall = list.current!
-    const onMove = (event: PointerEvent) => {
-      mouse[0] = event.clientX / innerWidth
-      mouse[1] = 1 - event.clientY / innerHeight
-      if (event.pointerType === 'mouse') pick(event)
-    }
+    const onMove = (event: PointerEvent) => event.pointerType === 'mouse' && pick(event)
     wall.addEventListener('pointermove', onMove)
     wall.addEventListener('pointerleave', pick)
     wall.addEventListener('focusin', pick)
@@ -271,8 +320,20 @@ export function ClientWall({ still, onCovered }: { still: boolean; onCovered: (c
       wall.style.visibility = seen ? 'visible' : 'hidden'
       const full = come >= 1 && go <= 0
       if (full !== covered) onCovered((covered = full))
-      if (!seen) return
+      if (!seen) {
+        turn = since = 0
+        open.fill(0)
+        return
+      }
       if (!still) time += dt
+
+      // First the lids, then the split. On the way out the other way round.
+      const lid = ease(clamp(come / 0.5)) * (1 - ease(clamp((go - 0.5) / 0.5)))
+      const split = ease(clamp((come - 0.5) / 0.5)) * (1 - ease(clamp(go / 0.5)))
+      if (split > 0.98 && !still && (since += dt) > TURN) [turn, since] = [(turn + 1) % items.length, 0]
+      const active = chosen >= 0 ? chosen : still ? 0 : turn
+      const quick = still ? 1 : 1 - Math.exp(-5.5 * dt)
+      open.forEach((n, i) => (open[i] = n + ((active === i && split > 0.9 ? 1 : 0) - n) * quick))
 
       const scale = Math.min(devicePixelRatio, innerWidth > 1800 ? 1 : 1.5)
       const [w, h] = [Math.round(innerWidth * scale), Math.round(innerHeight * scale)]
@@ -281,44 +342,37 @@ export function ClientWall({ still, onCovered }: { still: boolean; onCovered: (c
         surface.height = h
         gl.viewport(0, 0, w, h)
       }
-      const tall = innerWidth < innerHeight
-      const comes = items.map((_, i) => ease(clamp(come * 1.9 - i * 0.18)))
-      const goes = items.map((_, i) => clamp(go * 1.9 - (5 - i) * 0.18) ** 2)
-      const quick = still ? 1 : 1 - Math.exp(-7 * dt)
-      items.forEach((_, i) => {
-        widths[i] += ((chosen < 0 ? 1 : chosen === i ? 2.3 : 0.74) - widths[i]) * quick
-        hover[i] += ((chosen === i ? 1 : 0) - hover[i]) * quick
-      })
-      const total = widths.reduce((sum, n) => sum + n, 0)
-      const edges = [0]
-      widths.forEach((n) => edges.push(edges.at(-1)! + n / total))
-      // The outer cuts lie outside the screen.
-      const reach = tall ? innerHeight : innerWidth
-      const across = tall ? innerWidth : innerHeight
-      const lean = (SLANT * across) / 2 / reach
+      const narrow = innerWidth < 769
+      const top = innerHeight * (narrow ? 0.12 : 0.135)
+      const room = innerHeight * (narrow ? 0.82 : 0.8)
+      const weights = open.map((n) => 1 + n * (narrow ? 0.9 : 1.9))
+      const total = weights.reduce((sum, n) => sum + n, 0)
+      const line = list.current!.querySelector('.mark')!.getBoundingClientRect()
+      const from = line.right + innerWidth * (narrow ? 0.05 : 0.035)
+      const to = innerWidth * (narrow ? 0.9 : 0.885)
+      let y = top
+      const rows: number[] = []
+      const halves: number[] = []
       items.forEach((item, i) => {
-        const [a, b] = [edges[i], edges[i + 1]]
-        // The clickable shape is the poster itself, slanted sides included.
-        const l0 = (i ? a - lean : 0) * 100
-        const l1 = (i ? a + lean : 0) * 100
-        const r0 = (i < 5 ? b - lean : 1) * 100
-        const r1 = (i < 5 ? b + lean : 1) * 100
-        item.style.clipPath = tall ? `polygon(0 ${l0}%, 100% ${l1}%, 100% ${r1}%, 0 ${r0}%)` : `polygon(${l1}% 0, ${r1}% 0, ${r0}% 100%, ${l0}% 100%)`
-        const side = i % 2 ? -1 : 1
-        const shift = ((1 - comes[i]) * -side + goes[i] * side) * 100
-        item.style.transform = `translate${tall ? 'X' : 'Y'}(${tall ? -shift : shift}%)`
-        item.style.setProperty('--mid', `${((a + b) / 2) * 100}%`)
-        item.style.setProperty('--wide', `${(b - a) * reach}px`)
-        item.style.setProperty('--open', String(hover[i]))
+        const high = (weights[i] / total) * room
+        item.style.top = `${y}px`
+        item.style.height = `${high}px`
+        item.style.setProperty('--open', String(open[i]))
+        item.style.setProperty('--shown', String(ease(clamp((split - 0.35 - i * 0.05) / 0.4))))
+        const middle = y + high / 2
+        rows.push((innerHeight / 2 + (middle - innerHeight / 2) * split) * scale)
+        halves.push((1.25 + (high / 2 - (narrow ? 9 : 14) - 1.25) * open[i]) * scale)
+        y += high
       })
       gl.uniform2f(places.size, w, h)
       gl.uniform1f(places.time, time)
-      gl.uniform1fv(places.edge, edges)
-      gl.uniform1fv(places.hover, hover)
-      gl.uniform1fv(places.come, comes)
-      gl.uniform1fv(places.go, goes)
-      gl.uniform2f(places.mouse, mouse[0], mouse[1])
-      gl.uniform1f(places.tall, tall ? 1 : 0)
+      gl.uniform1fv(places.row, rows)
+      gl.uniform1fv(places.half, halves)
+      gl.uniform1fv(places.open, open)
+      gl.uniform2f(places.span, from * split * scale, (innerWidth + (to - innerWidth) * split) * scale)
+      gl.uniform1f(places.lid, lid)
+      gl.uniform1f(places.split, split)
+      gl.uniform1f(places.unit, scale)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
     }
     frame = requestAnimationFrame(draw)

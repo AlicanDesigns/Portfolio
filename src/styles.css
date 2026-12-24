@@ -96,7 +96,7 @@ img {
 
 .views {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 1.75rem;
   font-size: 0.875rem;
   /* The bright hand of the hero can pass right behind these. */
@@ -272,19 +272,21 @@ main {
   max-width: min(38rem, 100vw - 2 * var(--edge));
 }
 
-/* The opening. Three voices: the name, quiet and firm; the title, across the whole
-   screen; and what Alican does, small, where the eye lands last. */
+/* The opening reads from top to bottom like one sentence: who, what, and what for.
+   The name and the first words of the title share a line, the title fills the screen,
+   and the pitch follows below it at a size of its own. */
 .page:not(.flat) #intro .copy {
   right: var(--edge);
   bottom: calc(var(--edge) * 0.8);
   max-width: none;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-areas:
-    'name gesture about'
-    'role gesture about'
-    'display display display';
-  column-gap: 3rem;
+    'name role gesture'
+    'display display display'
+    'about about about';
+  align-items: baseline;
+  column-gap: clamp(0.4rem, 0.62vw, 0.75rem);
 }
 
 #intro h1 {
@@ -304,14 +306,13 @@ main {
 
 .name,
 .role {
-  font-size: clamp(1.375rem, 2.1vw, 2.5rem);
+  font-size: clamp(1.375rem, 2.3vw, 2.75rem);
   line-height: 1.16;
   letter-spacing: -0.025em;
 }
 
 .name {
   grid-area: name;
-  align-self: end;
   font-weight: 650;
 }
 
@@ -323,8 +324,8 @@ main {
 
 .display {
   grid-area: display;
-  margin: 0.08em 0 0 -0.05em;
-  font-size: min(9.9vw, 27vh);
+  margin: 0.02em 0 0 -0.05em;
+  font-size: min(9.9vw, 24vh);
   line-height: 0.98;
   letter-spacing: -0.055em;
   white-space: nowrap;
@@ -367,25 +368,34 @@ main {
 
 .about {
   grid-area: about;
-  align-self: end;
-  padding-bottom: 0.3rem;
-  font-size: 1.0625rem;
-  line-height: 1.45;
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 2rem 4rem;
+  margin-top: clamp(1rem, 2.6vh, 1.9rem);
 }
 
-.page:not(.flat) .about {
-  justify-self: end;
-  max-width: 25rem;
+.copy .about .pitch {
+  max-width: 31em;
+  font-size: clamp(1.25rem, 1.62vw, 2rem);
+  font-weight: 300;
+  line-height: 1.32;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+  color: rgb(243 240 233 / 0.86);
+}
+
+.pitch b {
+  font-weight: 600;
+  color: #fffdf8;
 }
 
 .copy .gesture {
   grid-area: gesture;
-  align-self: end;
   margin: 0;
-  padding-bottom: 0.3rem;
   font-size: 0.9375rem;
   line-height: 1.45;
-  text-align: center;
+  text-align: right;
   color: rgb(243 240 233 / 0.82);
 }
 
@@ -394,13 +404,29 @@ main {
 }
 
 .copy .about .now {
-  margin-top: 0.75rem;
-  color: rgb(243 240 233 / 0.78);
+  flex: none;
+  font-size: 1rem;
+  line-height: 1.6;
 }
 
-@media (max-height: 720px) and (min-width: 769px) {
-  .about {
-    font-size: 0.9375rem;
+/* A small light that breathes: here and now. */
+.now i {
+  display: inline-block;
+  width: 0.55em;
+  height: 0.55em;
+  margin-right: 0.45em;
+  border-radius: 50%;
+  background: #ff7a4d;
+  animation: here 2.4s ease-out infinite;
+}
+
+@keyframes here {
+  from {
+    box-shadow: 0 0 0 0 rgb(255 122 77 / 0.7);
+  }
+  70%,
+  to {
+    box-shadow: 0 0 0 0.6em rgb(255 122 77 / 0);
   }
 }
 
@@ -409,7 +435,7 @@ main {
 }
 
 .plus {
-  color: var(--line);
+  color: #ff7a4d;
 }
 
 h1,
@@ -707,7 +733,7 @@ h2 {
 
 /* --- Clients --- */
 
-/* Six posters over the whole screen. ClientWall draws the art and moves the links along with it. */
+/* Six lines of light on a dark page. ClientWall draws them and moves the links along with them. */
 .page:not(.flat) #clients .copy {
   inset: 0;
   max-width: none;
@@ -735,75 +761,77 @@ h2 {
   list-style: none;
 }
 
-.wall li,
+.wall li {
+  position: absolute;
+  inset-inline: 0;
+  opacity: var(--shown, 0);
+}
+
 .wall a {
   position: absolute;
   inset: 0;
+  text-decoration: none;
 }
 
 .wall a:focus-visible {
-  outline: none;
+  outline-offset: -4px;
 }
 
 .mark {
   position: absolute;
   top: 50%;
-  left: var(--mid, 50%);
-  width: calc(var(--wide, 16vw) * 0.8);
-  transform: translate(-50%, -50%);
+  left: calc(var(--edge) * 1.6);
+  width: 15.5rem;
+  opacity: calc(0.66 + 0.34 * var(--open, 0));
+  transform: translateY(-50%);
 }
 
 /* Logos have about the same area, whatever their shape. */
 .mark img {
   display: block;
-  width: min(100%, calc(sqrt(var(--ratio)) * (6.4rem + 2.2rem * var(--open, 0))));
-  margin: 0 auto;
-  filter: drop-shadow(0 0 1.2rem rgb(0 0 0 / 0.5));
+  width: min(100%, calc(sqrt(var(--ratio)) * 5.1rem), calc(var(--ratio) * 6.4vh));
+  transform-origin: 0 50%;
+  transform: scale(calc(1 + 0.16 * var(--open, 0))) translateY(calc(-0.9rem * var(--open, 0)));
 }
 
 .visit {
   position: absolute;
-  top: calc(100% + 1.4rem);
-  left: 50%;
+  top: 100%;
+  left: 0;
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.35rem;
   font-size: 1rem;
-  font-weight: 500;
   white-space: nowrap;
-  text-shadow: 0 0 0.8rem #000;
-  opacity: var(--open, 0);
-  transform: translate(-50%, calc((1 - var(--open, 0)) * 1rem));
+  opacity: calc(var(--open, 0) * 2 - 1);
+  transform: translateY(calc((1 - var(--open, 0)) * -0.6rem));
 }
 
 .visit svg {
-  width: 1.2rem;
+  width: 1.1rem;
   fill: none;
-  stroke: var(--line);
-  stroke-width: 2;
+  stroke: currentcolor;
+  stroke-width: 1.8;
 }
 
-.wall a:focus-visible .visit {
+.wall a:hover .visit {
   text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
-/* Bands on upright screens. There is no hover there, so the address is always shown. */
-@media (orientation: portrait) {
+@media (max-width: 768px) {
   .mark {
-    top: var(--mid, 50%);
-    left: 50%;
-    width: 62vw;
+    left: var(--edge);
+    width: 27vw;
   }
 
   .mark img {
-    width: calc(sqrt(var(--ratio)) * 3.9rem);
+    width: min(100%, calc(sqrt(var(--ratio)) * 3.2rem));
+    transform: none;
   }
 
   .visit {
-    top: calc(100% + 0.25rem);
-    font-size: 0.8125rem;
-    opacity: 0.85;
-    transform: translateX(-50%);
+    display: none;
   }
 }
 
@@ -1017,29 +1045,11 @@ html:has(.case[open]) {
   display: none;
 }
 
-/* Magic or Classic. The light knob sits behind the name of the version you are in. */
+/* Magic or Classic: a top hat jumps from one side to the other. See VersionToggle. */
 .toggle {
-  position: relative;
-  display: inline-grid;
-  grid-template-columns: 1fr 1fr;
-  padding: 0.2rem;
-  border: 1px solid rgb(243 240 233 / 0.35);
-  border-radius: 99rem;
-  background: rgb(1 2 7 / 0.6);
-  text-shadow: none;
-}
-
-.toggle::before {
-  content: '';
-  position: absolute;
-  inset: 0.2rem 50% 0.2rem 0.2rem;
-  border-radius: 99rem;
-  background: #f3f0e9;
-  transition: translate 0.26s cubic-bezier(0.3, 0.9, 0.3, 1);
-}
-
-.toggle[data-on='1']::before {
-  translate: 100% 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
 }
 
 .option {
@@ -1048,17 +1058,224 @@ html:has(.case[open]) {
 
 .option a {
   display: block;
-  padding: 0.3rem 0.85rem;
-  border-radius: 99rem;
-  text-align: center;
+  padding: 0.4rem 0;
   text-decoration: none;
-  transition: color 0.2s;
+  opacity: 0.72;
+  transition: opacity 0.2s;
+}
+
+.option a:hover,
+.toggle[data-on='0'] .option:first-child a,
+.toggle[data-on='1'] .option:last-child a {
+  opacity: 1;
 }
 
 .toggle[data-on='0'] .option:first-child a,
 .toggle[data-on='1'] .option:last-child a {
-  color: #0a0d1c;
-  font-weight: 600;
+  font-weight: 700;
+}
+
+.track {
+  position: relative;
+  width: 4.1rem;
+  height: 1.9rem;
+  border-radius: 99rem;
+  background: #f3f0e9;
+  cursor: pointer;
+}
+
+/* Magic is a little night of its own, fading in over the plain Classic one. */
+.track::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 99rem;
+  background: linear-gradient(100deg, #ff7a4d, #ff4f8b 38%, #7c3cff 72%, #2b3bff);
+  background-size: 200% 100%;
+  opacity: 0;
+  transition: opacity 0.45s;
+  animation: shimmer 7s ease-in-out infinite alternate;
+}
+
+.toggle[data-on='0'] .track::before {
+  opacity: 1;
+}
+
+@keyframes shimmer {
+  to {
+    background-position: 100% 0;
+  }
+}
+
+.track > i,
+.spark {
+  position: absolute;
+  width: 0.62rem;
+  height: 0.62rem;
+  background: #fff;
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+}
+
+.track > i {
+  top: 22%;
+  right: 12%;
+  opacity: 0;
+  transition: opacity 0.3s;
+  animation: twinkle 2.4s ease-in-out infinite;
+}
+
+.track > i:nth-child(2) {
+  top: 54%;
+  right: 25%;
+  scale: 0.7;
+  animation-delay: -0.8s;
+}
+
+.track > i:nth-child(3) {
+  top: 14%;
+  right: 34%;
+  scale: 0.5;
+  animation-delay: -1.6s;
+}
+
+.toggle[data-on='0'] .track > i {
+  opacity: 1;
+}
+
+@keyframes twinkle {
+  50% {
+    transform: scale(0.3) rotate(45deg);
+  }
+}
+
+.hat {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3.1rem;
+  height: 3.1rem;
+  margin: -1.6rem 0 0 -1.55rem;
+  translate: 1rem 0;
+}
+
+.toggle[data-on='0'] .hat {
+  translate: -1rem 0;
+}
+
+.hop {
+  display: block;
+  transform-origin: 50% 80%;
+}
+
+.hat svg {
+  display: block;
+  overflow: visible;
+  transition: rotate 0.35s cubic-bezier(0.3, 1.8, 0.5, 1), translate 0.35s cubic-bezier(0.3, 1.8, 0.5, 1);
+  transform-origin: 50% 80%;
+}
+
+/* A classic hat greets politely. */
+.toggle[data-on='1']:hover .hat svg {
+  rotate: -16deg;
+  translate: -0.1rem -0.3rem;
+}
+
+.flip {
+  transform-origin: 32px 32px;
+}
+
+.toggle[data-on='0'] .flip {
+  rotate: 180deg;
+}
+
+.opening {
+  opacity: 0;
+}
+
+.toggle[data-on='0'] .opening {
+  opacity: 1;
+}
+
+.rabbit {
+  translate: 0 48px;
+  transition: translate 0.13s ease-in;
+}
+
+.toggle[data-on='0'] .rabbit {
+  translate: 0 5px;
+  transition: translate 0.4s cubic-bezier(0.3, 1.9, 0.5, 1);
+}
+
+.toggle[data-on='0']:hover .rabbit {
+  translate: 0 -4px;
+}
+
+.toggle[data-jump] .rabbit {
+  translate: 0 48px !important;
+  transition: translate 0.12s ease-in !important;
+}
+
+.toggle[data-jump] .opening {
+  opacity: 0 !important;
+}
+
+.ear {
+  transform-origin: 32px 8px;
+  animation: ear 5s ease-in-out infinite;
+}
+
+.ear.left {
+  rotate: -9deg;
+}
+
+.ear.right {
+  rotate: 13deg;
+  animation-delay: 0.12s;
+}
+
+@keyframes ear {
+  0%, 82%, 90%, 100% {
+    transform: none;
+  }
+  86%, 94% {
+    transform: rotate(9deg);
+  }
+}
+
+.eyes {
+  transform-origin: 32px 12px;
+  animation: blink 4.2s infinite;
+}
+
+@keyframes blink {
+  0%, 94%, 100% {
+    transform: none;
+  }
+  97% {
+    transform: scaleY(0.1);
+  }
+}
+
+.spark {
+  position: fixed;
+  z-index: 12;
+  width: 0.95rem;
+  height: 0.95rem;
+  pointer-events: none;
+}
+
+.curtain {
+  position: fixed;
+  z-index: 11;
+  inset: 0;
+}
+
+.curtain.to-classic {
+  background: linear-gradient(#0b1030, #05070f 30rem);
+}
+
+.curtain.to-magic {
+  background: radial-gradient(circle at 60% 30%, #1a2cff, #0512a0 45%, #010207);
 }
 
 /* What a version is like, when the mouse or the keyboard is on its name. */
@@ -1098,9 +1315,18 @@ html:has(.case[open]) {
 
 @media (prefers-reduced-motion: reduce) {
   .tip,
-  .toggle::before,
-  .option a {
-    transition: none;
+  .option a,
+  .rabbit,
+  .hat svg,
+  .track::before {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  .track > i,
+  .ear,
+  .eyes {
+    animation: none;
   }
 }
 
@@ -1140,6 +1366,9 @@ html:has(.case[open]) {
 }
 
 .flat .about {
+  flex-direction: column;
+  align-items: start;
+  gap: 1rem;
   max-width: 34rem;
   margin-top: 1.5rem;
 }
@@ -1233,6 +1462,7 @@ html:has(.case[open]) {
   .page:not(.flat) #intro .copy {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'gesture' 'name' 'role' 'display' 'about';
+    align-items: start;
   }
 
   .name,
@@ -1244,15 +1474,22 @@ html:has(.case[open]) {
     white-space: normal;
     font-size: min(17.4vw, 12vh);
     line-height: 0.92;
-    margin-bottom: 1.1rem;
   }
 
   .about {
-    font-size: 1rem;
+    flex-direction: column;
+    align-items: start;
+    gap: 0.9rem;
+    margin-top: 1.1rem;
   }
 
-  .page:not(.flat) .about {
-    justify-self: start;
+  .copy .about .pitch {
+    font-size: 1.1875rem;
+  }
+
+  .copy .gesture {
+    margin-bottom: 0.6rem;
+    text-align: left;
   }
 
   .views {
@@ -1290,6 +1527,10 @@ html:has(.case[open]) {
 
 @media (prefers-reduced-motion: reduce) {
   .case[open] article {
+    animation: none;
+  }
+
+  .now i {
     animation: none;
   }
 

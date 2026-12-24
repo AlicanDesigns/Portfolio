@@ -5,6 +5,7 @@ import { useGSAP } from '@gsap/react'
 import Lenis from 'lenis'
 import logo from './assets/logo.svg'
 import { CaseStudy, Shot } from './CaseStudy'
+import { VersionToggle } from './VersionToggle'
 import { ClientWall } from './ClientWall'
 import { LivePhones } from './LivePhones'
 import { LivingQuote } from './LivingQuote'
@@ -25,50 +26,6 @@ function canRun3D() {
   } catch {
     return false
   }
-}
-
-const VERSIONS = [
-  { name: 'Magic', tip: 'The full 3D experience.' },
-  { name: 'Classic', tip: 'The same work, lighter on your device.' },
-]
-
-/** Switches between the 3D site and the flat one. The knob slides over first, then the other page opens. */
-function VersionToggle({ magic }: { magic: boolean }) {
-  const current = magic ? 0 : 1
-  const [knob, setKnob] = useState(current)
-  useEffect(() => {
-    setKnob(current)
-    // Coming back with the browser's back button shows this page as it was left.
-    const back = (event: PageTransitionEvent) => event.persisted && setKnob(current)
-    window.addEventListener('pageshow', back)
-    return () => window.removeEventListener('pageshow', back)
-  }, [current])
-  return (
-    <span className="toggle" role="group" aria-label="Version of this site" data-on={knob}>
-      {VERSIONS.map(({ name, tip }, i) => (
-        <span key={name} className="option">
-          <a
-            href={i ? '?simple' : location.pathname}
-            aria-current={i === current ? 'true' : undefined}
-            aria-describedby={`tip-${name}`}
-            onClick={(event) => {
-              if (event.metaKey || event.ctrlKey || event.shiftKey) return
-              event.preventDefault()
-              if (i === current) return
-              const { href } = event.currentTarget
-              setKnob(i)
-              setTimeout(() => location.assign(href), 260)
-            }}
-          >
-            {name}
-          </a>
-          <span className="tip" id={`tip-${name}`} role="tooltip">
-            {tip}
-          </span>
-        </span>
-      ))}
-    </span>
-  )
 }
 
 /** If the 3D fails, the Classic version takes over. */
@@ -505,9 +462,11 @@ export default function App() {
               <p className="gesture">{setup.light ? 'Swipe sideways, tap or hold' : 'Move, click or hold'}</p>
             )}
             <div className="about">
-              <p>I help transform business and user needs into intuitive digital experiences through creative &amp; empathetic UX design.</p>
+              <p className="pitch">
+                I help transform <b>business and user needs</b> into <b>intuitive digital experiences</b> through creative &amp; empathetic UX design.
+              </p>
               <p className="now">
-                Currently at{' '}
+                <i aria-hidden="true" /> Currently at{' '}
                 <a href="https://www.hcltech.com/" target="_blank" rel="noreferrer">
                   HCLTech
                 </a>
