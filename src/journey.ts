@@ -230,6 +230,8 @@ function smoothKeys(keys: number[][]) {
 
 /** The black hole in the hero. The dive to the first project leads through it. */
 export const HOLE = new Vector3(3.9, 0.9, -9)
+/** On low screens the text takes more of the height, so the black hole moves up. */
+export const holeLift = (height: number) => Math.min(Math.max((820 - height) / 220, 0), 1) * 1.5
 
 // --- The camera -----------------------------------------------------------
 
@@ -386,17 +388,29 @@ export function liquidAt(u: number) {
   if (u < 1.4) return 0.6 * MathUtils.smoothstep(u, 0.42, 0.56) * (1 - MathUtils.smoothstep(u, 0.55, 0.8))
   return 0
 }
-/** A light so bright that it fills the picture, at the lightning (first) and at the headlight. */
-export function flashAt(u: number): { power: number; before: boolean; kind: 'lightning' | 'headlight' } | null {
+/** The lightning: a light so bright that it fills the picture. */
+export function flashAt(u: number): { power: number; before: boolean } | null {
   if (Math.abs(u - SHOP) < 0.16) {
     const t = u - SHOP
-    return { power: MathUtils.smoothstep(t, -0.11, -0.012) * (1 - MathUtils.smoothstep(t, 0.012, 0.1)), before: t < 0, kind: 'lightning' }
-  }
-  if (Math.abs(u - CHAT) < 0.2) {
-    const t = u - CHAT
-    return { power: MathUtils.smoothstep(t, -0.12, -0.004) * (1 - MathUtils.smoothstep(t, 0.002, 0.085)), before: t < 0, kind: 'headlight' }
+    return { power: MathUtils.smoothstep(t, -0.11, -0.012) * (1 - MathUtils.smoothstep(t, 0.012, 0.1)), before: t < 0 }
   }
   return null
+}
+/**
+ * A cut from one round light to another: all falls dark around the headlight of
+ * the locomotive, until only its disc is left, and that disc is the moon.
+ */
+export function lampAt(u: number) {
+  const t = u - CHAT
+  if (Math.abs(t) > 0.16) return null
+  return {
+    before: t < 0,
+    /** How much of the disc is drawn over the picture. */
+    on: MathUtils.smoothstep(t, -0.13, -0.07) * (1 - MathUtils.smoothstep(t, 0.05, 0.1)),
+    dark: MathUtils.smoothstep(t, -0.115, -0.02) * (1 - MathUtils.smoothstep(t, 0.012, 0.1)),
+    /** 1 when the disc is in the middle of the picture, as large as it gets. */
+    middle: t < 0 ? MathUtils.smootherstep(t, -0.1, -0.008) : 1 - MathUtils.smootherstep(t, 0.004, 0.055),
+  }
 }
 /** How high the water stands in the picture, from 0 to 1, on the way to the guitar. */
 export function waterAt(u: number) {

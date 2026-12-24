@@ -3,11 +3,11 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Environment, Lightformer, PerformanceMonitor } from '@react-three/drei'
 import { Bloom, EffectComposer, Noise, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { DepthOfFieldEffect, EffectPass, ToneMappingMode, VignetteEffect } from 'postprocessing'
-import { Color, MathUtils, PerspectiveCamera, Vector2, Vector3 } from 'three'
-import { APOLLO, cameraAt, CHAT, darkAt, flashAt, liquidAt, PGE, POLES, QUOTE_GAP, quoteWeight, restAt, scroll, SHOP, SPE, waterAt } from '../journey'
+import { Color, MathUtils, PerspectiveCamera, Vector2, Vector3, Vector4 } from 'three'
+import { APOLLO, cameraAt, CHAT, darkAt, flashAt, lampAt, liquidAt, PGE, POLES, QUOTE_GAP, quoteWeight, restAt, scroll, SHOP, SPE, waterAt } from '../journey'
 import { Apollo } from './Apollo'
 import { Atmosphere } from './Atmosphere'
-import { Chat, MOON, MOONLIGHT } from './Chat'
+import { Chat, MOON, MOON_RADIUS, MOONLIGHT } from './Chat'
 import { Contact, Voices } from './Ending'
 import { GuideLine } from './GuideLine'
 import { Hero } from './Hero'
@@ -113,8 +113,8 @@ function Effects({ still, depthBlur }: { still: boolean; depthBlur: boolean }) {
   useEffect(() => () => blur?.dispose(), [blur])
 
   const vignette = useRef<VignetteEffect>(null)
-  const light = useMemo(() => ({ place: new Vector3(), at: new Vector2(0.5, 0.5), color: new Color() }), [])
-  useFrame(({ clock }) => {
+  const light = useMemo(() => ({ place: new Vector3(), at: new Vector2(0.5, 0.5), color: new Color(), lamp: new Vector4(), lampOn: new Vector2() }), [])
+  useFrame(({ clock, camera }) => {
     // In space everything is far away and sharp.
     if (blur) {
       // In the yard both the screen at the back and the locomotives in front should be sharp.
@@ -124,20 +124,29 @@ function Effects({ still, depthBlur }: { still: boolean; depthBlur: boolean }) {
     // The way to the first project keeps its own, stronger streak. Later there are designs to read.
     const most = ride.u < 2 ? 0.2 * (1 - ride.calm) : 0.15 * (1 - ride.calm * 0.7)
     const streak = still ? 0 : MathUtils.clamp((ride.speed - 0.03) * 1.7, 0, most)
-    // The light sits on the last tower, on the headlight, and then on the moon.
+    // The lightning sits on the last tower.
     const flash = still ? null : flashAt(ride.u)
     if (flash && flash.power > 0) {
       const { place, at, color } = light
-      if (flash.kind === 'lightning') {
-        if (flash.before) place.set(...POLES[4]).project(camera)
-        else place.set(0, 0, 0)
-        color.set('#9fd4ff')
-      } else {
-        place.copy(flash.before ? ride.headlight : MOON).project(camera)
-        color.set('#ffe9c4').lerp(MOONLIGHT, MathUtils.smoothstep(ride.u, CHAT - 0.02, CHAT + 0.05))
-      }
+      if (flash.before) place.set(...POLES[4]).project(camera)
+      else place.set(0, 0, 0)
+      color.set('#9fd4ff')
       at.set(MathUtils.clamp(place.x, -2, 2) * 0.5 + 0.5, MathUtils.clamp(place.y, -2, 2) * 0.5 + 0.5)
     }
+    const lamp = still ? null : lampAt(ride.u)
+    if (lamp) {
+      const { place, color } = light
+      place.copy(lamp.before ? ride.headlight : MOON).project(camera)
+      const x = MathUtils.lerp(MathUtils.clamp(place.x, -2, 2) * 0.5 + 0.5, 0.5, lamp.middle)
+      const y = MathUtils.lerp(MathUtils.clamp(place.y, -2, 2) * 0.5 + 0.5, 0.5, lamp.middle)
+      // As large as the real moon when it hands over to it.
+      const unit = 2 * Math.tan(MathUtils.degToRad((camera as PerspectiveCamera).fov / 2))
+      place.copy(MOON).applyMatrix4(camera.matrixWorldInverse)
+      const size = lamp.before ? 0.006 : MOON_RADIUS / (-place.z * unit)
+      light.lamp.set(x, y, MathUtils.lerp(size, 0.1, lamp.middle), lamp.before ? 1 - lamp.middle * 0.8 : 0.2 * lamp.middle)
+      color.set('#ffe9c4').lerp(MOONLIGHT, MathUtils.smoothstep(ride.u, CHAT - 0.015, CHAT + 0.03))
+      light.lampOn.set(lamp.on, lamp.dark)
+    } else light.lampOn.set(0, 0)
     // A light this bright has no dark corners.
     if (vignette.current) vignette.current.darkness = 0.78 * (1 - MathUtils.smoothstep(flash?.power ?? 0, 0.4, 0.95))
     lens.set({
@@ -145,7 +154,9 @@ function Effects({ still, depthBlur }: { still: boolean; depthBlur: boolean }) {
       water: still ? 0 : waterAt(ride.u),
       ember: MathUtils.smoothstep(ride.u, 5.97, 6.05),
       flash: flash?.power ?? 0,
-      lightning: flash?.kind === 'lightning',
+      lightning: !!flash,
+      lamp: light.lamp,
+      lampOn: light.lampOn,
       flashAt: light.at,
       flashColor: light.color,
       dark: still ? 0 : darkAt(ride.u),

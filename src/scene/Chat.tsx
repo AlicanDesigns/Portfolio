@@ -13,6 +13,8 @@ import { Chapter, Float, Screen, type Triple } from './screens'
 
 /** The moon: the headlight of the locomotive turns into it. */
 export const MOON = new Vector3(-54, 6, -520)
+/** Its visible disc: 0.132 of half its plane. */
+export const MOON_RADIUS = 5.28
 export const MOONLIGHT = new Color('#d8ffee')
 
 const aurora = /* glsl */ `

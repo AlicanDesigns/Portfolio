@@ -5,7 +5,8 @@ import { Color, Uniform, Vector2, Vector4 } from 'three'
 // - streaks outwards when the ride is fast
 // - splits colours slightly towards the edges
 // - bends the image like liquid as the camera falls into the black hole
-// - fills it with light: the lightning, and the headlight that becomes the moon
+// - fills it with light at the lightning
+// - darkens all but the headlight, which becomes the moon
 // - lets water rise and fall over it
 // - darkens all but the line inside the guitar
 const shader = /* glsl */ `
@@ -14,6 +15,8 @@ const shader = /* glsl */ `
   uniform float uStreak;
   uniform vec4 uFlash;
   uniform vec3 uFlashColor;
+  uniform vec4 uLamp;
+  uniform vec2 uLampOn;
   uniform vec2 uWater;
   uniform float uDark;
   uniform vec2 uHeading;
@@ -138,6 +141,21 @@ const shader = /* glsl */ `
       float spread = exp(-dot(at, at) * 1.5);
       sum = mix(sum, uFlashColor * mix(0.55, 4.0, spread), smoothstep(0.72, 1.0, p));
     }
+    if (uLampOn.x + uLampOn.y > 0.001) {
+      vec2 at = (uv - uLamp.xy) * vec2(aspect, 1.0);
+      float far = length(at), r = uLamp.z;
+      // The dark closes in on the light, and later opens from it. No hard edge: it is light that fades.
+      float open = mix(1.9, r * 1.4, uLampOn.y);
+      sum *= 1.0 - smoothstep(open * 0.35, open, far) * smoothstep(0.0, 0.2, uLampOn.y);
+      sum *= 1.0 - 0.96 * smoothstep(0.75, 1.0, uLampOn.y);
+      float disc = 1.0 - smoothstep(r - 0.0025, r + 0.0025, far);
+      float outside = max(far - r, 0.0);
+      float halo = exp(-outside / (r * 0.7)) * 0.42 + exp(-outside / (r * 3.0)) * 0.1;
+      // The flat streak belongs to the headlight only.
+      float flare = exp(-abs(at.y) / 0.0035) * exp(-abs(at.x) * 3.2) * uLamp.w;
+      sum = mix(sum, uFlashColor * (1.5 - 0.35 * far / r), disc * uLampOn.x);
+      sum += uFlashColor * (halo * (1.0 - disc) + flare * 0.9) * uLampOn.x;
+    }
     // Fully opaque, or the untouched picture would show through.
     outputColor = vec4(sum, 1.0);
   }
@@ -157,6 +175,9 @@ type LensState = {
   lightning: boolean
   flashAt: Vector2
   flashColor: Color
+  /** The headlight that becomes the moon: its place, size and streak, how clear it is, and how dark the rest. */
+  lamp: Vector4
+  lampOn: Vector2
 }
 
 export class LensEffect extends Effect {
@@ -166,6 +187,8 @@ export class LensEffect extends Effect {
       uniforms: new Map<string, Uniform>([
         ['uFlash', new Uniform(new Vector4())],
         ['uFlashColor', new Uniform(new Color())],
+        ['uLamp', new Uniform(new Vector4())],
+        ['uLampOn', new Uniform(new Vector2())],
         ['uWater', new Uniform(new Vector2())],
         ['uLiquid', new Uniform(0)],
         ['uClock', new Uniform(0)],
@@ -176,7 +199,9 @@ export class LensEffect extends Effect {
     })
   }
 
-  set({ liquid, dark, streak, clock, heading, water, ember, flash, lightning, flashAt, flashColor }: LensState) {
+  set({ liquid, dark, streak, clock, heading, water, ember, flash, lightning, flashAt, flashColor, lamp, lampOn }: LensState) {
+    this.uniforms.get('uLamp')!.value.copy(lamp)
+    this.uniforms.get('uLampOn')!.value.copy(lampOn)
     this.uniforms.get('uWater')!.value.set(water, ember)
     this.uniforms.get('uFlash')!.value.set(flashAt.x, flashAt.y, flash, lightning ? 1 : 0)
     this.uniforms.get('uFlashColor')!.value.copy(flashColor)

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { AdditiveBlending, CanvasTexture, DoubleSide, Euler, Group, MathUtils, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, RingGeometry, ShaderMaterial, SphereGeometry, SRGBColorSpace, Vector3 } from 'three'
-import { HOLE } from '../journey'
+import { HOLE, holeLift } from '../journey'
 import { play } from '../sound'
 import { ride } from './ride'
 import { picture } from './screens'
@@ -302,6 +302,7 @@ export function Orbit({ still, light }: { still: boolean; light: boolean }) {
 
     root.position.copy(ride.narrow ? PHONE_HOLE : HOLE)
     if (!ride.narrow) root.position.x *= MathUtils.clamp(wide / 1.75, 0.65, 1.12)
+    if (!ride.narrow) root.position.y += holeLift(size.height)
     root.position.lerp(HOLE, MathUtils.smoothstep(ride.u, 0.02, 0.3))
     root.scale.setScalar(ride.narrow ? 0.72 : 1)
 

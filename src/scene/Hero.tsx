@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, Euler, Group, MathUtils, Matrix3, Matrix4, Mesh, Plane, Points, Raycaster, ShaderMaterial, SphereGeometry, Vector3 } from 'three'
-import { HOLE } from '../journey'
+import { HOLE, holeLift } from '../journey'
 import { play } from '../sound'
 import { ride } from './ride'
 import { galaxyFragment, galaxyVertex, planetFragment, planetVertex, skyFragment, skyVertex, tunnelFragment } from './space'
@@ -166,6 +166,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     const fall = MathUtils.smoothstep(u, 0.02, 0.3)
     shared.uHole.value.copy(ride.narrow ? PHONE_HOLE : HOLE)
     if (!ride.narrow) shared.uHole.value.x *= MathUtils.clamp(size.width / size.height / 1.75, 0.65, 1.12)
+    if (!ride.narrow) shared.uHole.value.y += holeLift(size.height)
     shared.uHole.value.lerp(HOLE, fall)
     shared.uSize.value = SIZE * (ride.narrow ? MathUtils.lerp(0.8, 1, fall) : 1)
     tools.turn.makeRotationFromEuler(TILT)

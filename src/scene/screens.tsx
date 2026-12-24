@@ -207,12 +207,14 @@ type ScreenProps = {
   chapter: number
   /** When the screen switches on, in chapter time. */
   show: number
+  /** When it switches off again, if it does so before the chapter ends. */
+  hide?: number
   /** Which picture to show now: 0 is the first, 1.5 halfway from the second to the third. */
   step?: () => number
 }
 
 /** A floating phone or monitor showing one of Alican's real designs. */
-export function Screen({ names, width, height, radius = 0.12, phone = false, bright = 0.74, ink = [0.4], project, chapter, show, step }: ScreenProps) {
+export function Screen({ names, width, height, radius = 0.12, phone = false, bright = 0.74, ink = [0.4], project, chapter, show, hide, step }: ScreenProps) {
   const material = useMemo(() => {
     const first = picture(names[0])
     names.forEach(picture)
@@ -253,7 +255,7 @@ export function Screen({ names, width, height, radius = 0.12, phone = false, bri
     u.uInkB.value = ink[index + 1] ?? ink[0]
     const ready = a.userData.ready && b.userData.ready ? 1 : 0
     u.uReady.value = MathUtils.damp(u.uReady.value, ready, 4, Math.min(delta, 0.05))
-    const shown = MathUtils.smoothstep(ride.u, show, show + 0.09)
+    const shown = MathUtils.smoothstep(ride.u, show, show + 0.09) * (hide ? 1 - MathUtils.smoothstep(ride.u, hide, hide + 0.07) : 1)
     u.uShow.value = shown
     // Before it switches on there is nothing: it opens from a thin line of light.
     if (frame.current) {
