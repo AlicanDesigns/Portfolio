@@ -103,6 +103,19 @@ img {
   text-shadow: 0 0 0.3rem rgb(1 2 7 / 0.9), 0 0 0.9rem rgb(1 2 7 / 0.8);
 }
 
+.page:not(.flat) .views {
+  position: relative;
+}
+
+.page:not(.flat) .views::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -3.5rem -4rem -2.2rem -5rem;
+  background: radial-gradient(closest-side, rgb(1 2 7 / 0.8), rgb(1 2 7 / 0.55) 55%, transparent);
+  pointer-events: none;
+}
+
 .views button {
   padding: 0;
   border: 0;
