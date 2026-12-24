@@ -4,7 +4,6 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { useGSAP } from '@gsap/react'
 import Lenis from 'lenis'
 import logo from './assets/logo.svg'
-import { carousel, ITEMS } from './carousel'
 import { CaseStudy, Shot } from './CaseStudy'
 import { ClientWall } from './ClientWall'
 import { LivePhones } from './LivePhones'
@@ -13,6 +12,7 @@ import { CLIENT_LOGOS, LINKEDIN, pictureUrl, PROJECTS, QUOTES } from './content'
 import { APOLLO, CHAPTERS, CLIENTS, CONTACT, copyAt, copyParts, FLIGHT, introTime, INTRO, pageAt, PGE, scroll, STATIONS, VOICES } from './journey'
 import { phones } from './phones'
 import { isMuted, play, setMuted, setStrings, wakeSound } from './sound'
+import { touch } from './touch'
 
 gsap.registerPlugin(ScrollTrigger, useGSAP)
 
@@ -84,8 +84,6 @@ export default function App() {
   const stopShot = useRef(() => {})
   const [active, setActive] = useState(0)
   const [quote, setQuote] = useState(0)
-  const [front, setFront] = useState(0)
-  const [spun, setSpun] = useState(false)
   const [quiet, setQuiet] = useState(isMuted)
   const [has3D, setHas3D] = useState(canRun3D)
   const [playing, setPlaying] = useState(false)
@@ -152,21 +150,6 @@ export default function App() {
       document.removeEventListener('click', onClick, true)
     }
   }, [])
-
-  // The carousel of the hero also turns with the arrow keys.
-  useEffect(() => {
-    carousel.onFront = (index) => {
-      setFront(index)
-      if (carousel.touched) setSpun(true)
-    }
-    const onKey = (event: KeyboardEvent) => {
-      if (!has3D || scroll.u > 0.05 || openProject() || event.altKey || event.ctrlKey || event.metaKey) return
-      if (event.key === 'ArrowRight') carousel.step(1)
-      if (event.key === 'ArrowLeft') carousel.step(-1)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [has3D])
 
   const showQuote = useCallback((index: number) => {
     const next = gsap.utils.clamp(0, QUOTES.length - 1, index)
@@ -317,16 +300,11 @@ export default function App() {
       let paged = 0
       const smooth: Lenis = new Lenis({
         lerp: 0.08,
-        virtualScroll: ({ deltaX, deltaY, event }) => {
+        virtualScroll: ({ deltaY, event }) => {
           if (openProject() || event.ctrlKey) return true
-          // Sideways, the carousel of the hero turns. A finger first has to show where it is going.
-          if (carousel.held || carousel.undecided) {
-            if (carousel.held && event.cancelable) event.preventDefault()
-            return false
-          }
-          if (scroll.u < 0.05 && !event.type.startsWith('touch') && Math.abs(deltaX) > Math.abs(deltaY)) {
-            if (event.cancelable) event.preventDefault()
-            carousel.push(deltaX)
+          // A finger that leads the hand in the hero doesn't scroll. It first has to show where it is going.
+          if (touch.held || touch.undecided) {
+            if (touch.held && event.cancelable) event.preventDefault()
             return false
           }
           // A finger on a slider moves the slider.
@@ -479,16 +457,8 @@ export default function App() {
                 ))}
               </span>
             </h1>
-            {has3D && (
-              <div className="spin" role="group" aria-roledescription="carousel" aria-label="Projects">
-                <a href={`#work/${ITEMS[front].project}`} aria-live={spun ? 'polite' : 'off'}>
-                  <span key={front}>
-                    <strong>{ITEMS[front].name}</strong>
-                    {ITEMS[front].client}
-                  </span>
-                </a>
-                <p className={spun ? 'grab done' : 'grab'}>{setup.light ? 'Swipe to spin, tap to open' : 'Drag to spin, click to open'}</p>
-              </div>
+            {has3D && !setup.still && (
+              <p className="gesture">{setup.light ? 'Swipe sideways, tap or hold' : 'Move, click or hold'}</p>
             )}
             <div className="about">
               <p>I help transform business and user needs into intuitive digital experiences through creative &amp; empathetic UX design.</p>
@@ -499,7 +469,7 @@ export default function App() {
                 </a>
               </p>
             </div>
-            {has3D && <p className="hint">{setup.still ? 'Scroll to see my work' : 'Scroll to fall in'}</p>}
+            {has3D && <p className="hint">{setup.still ? 'Scroll to see my work' : 'Scroll to dive in'}</p>}
           </div>
         </section>
 

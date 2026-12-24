@@ -266,8 +266,8 @@ main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   grid-template-areas:
-    'name spin about'
-    'role spin about'
+    'name gesture about'
+    'role gesture about'
     'display display display';
   column-gap: 3rem;
 }
@@ -363,60 +363,15 @@ main {
   max-width: 25rem;
 }
 
-/* The project in front of the carousel, and the arrows that turn it. */
-.spin {
-  grid-area: spin;
+.copy .gesture {
+  grid-area: gesture;
   align-self: end;
-  min-width: 13rem;
+  margin: 0;
   padding-bottom: 0.3rem;
-  text-align: center;
-}
-
-.spin a {
-  display: inline-block;
-  padding: 0.35rem 0.5rem;
-  color: rgb(243 240 233 / 0.82);
   font-size: 0.9375rem;
-  line-height: 1.4;
-  text-decoration: none;
-}
-
-.spin a span {
-  display: block;
-  animation: front 0.45s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.spin a strong {
-  display: block;
-  font-size: 1.25rem;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  color: var(--ink, #f3f0e9);
-}
-
-.spin a:hover strong {
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.25em;
-}
-
-.copy .spin .grab {
-  margin: 0.2rem 0 0;
-  max-width: none;
-  font-size: 0.875rem;
-  color: rgb(243 240 233 / 0.72);
-  transition: opacity 0.6s;
-}
-
-.spin .grab.done {
-  opacity: 0;
-}
-
-@keyframes front {
-  from {
-    opacity: 0;
-    transform: translateY(0.5rem);
-  }
+  line-height: 1.45;
+  text-align: center;
+  color: rgb(243 240 233 / 0.82);
 }
 
 .copy .about p {
@@ -1175,7 +1130,7 @@ html:has(.case[open]) {
   /* The title breaks at the plus, and fills the width twice. */
   .page:not(.flat) #intro .copy {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'spin' 'name' 'role' 'display' 'about';
+    grid-template-areas: 'gesture' 'name' 'role' 'display' 'about';
   }
 
   .name,
@@ -1196,10 +1151,6 @@ html:has(.case[open]) {
 
   .page:not(.flat) .about {
     justify-self: start;
-  }
-
-  .spin {
-    margin-bottom: 1.1rem;
   }
 
   .views {
@@ -1241,10 +1192,6 @@ html:has(.case[open]) {
   }
 
   .display > span,
-  .spin a span {
-    animation: none;
-  }
-
   .quotes figure {
     transition: none !important;
   }

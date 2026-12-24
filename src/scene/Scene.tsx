@@ -11,7 +11,6 @@ import { Chat, MOON, MOON_RADIUS, MOONLIGHT } from './Chat'
 import { Contact, Voices } from './Ending'
 import { GuideLine } from './GuideLine'
 import { Hero } from './Hero'
-import { Orbit } from './Orbit'
 import { LensEffect } from './lens'
 import { Locomotive } from './Locomotive'
 import { Pge } from './Pge'
@@ -85,7 +84,7 @@ function CameraRig({ still }: { still: boolean }) {
 
     // Narrow screens see a wider angle, so the objects still fit.
     const lens = camera as PerspectiveCamera
-    // The fall through the black hole stretches the view.
+    // The dive through the surface stretches the view.
     const pull = still ? 0 : MathUtils.smoothstep(ride.u, 0.15, 0.6) * (1 - MathUtils.smoothstep(ride.u, 1.05, 1.8))
     const fov = (ride.narrow ? 68 : 45) + 30 * pull
     if (Math.abs(lens.fov - fov) > 0.01) {
@@ -119,7 +118,7 @@ function Effects({ still, small, simple }: { still: boolean; small: boolean; sim
   const vignette = useRef<VignetteEffect>(null)
   const light = useMemo(() => ({ place: new Vector3(), at: new Vector2(0.5, 0.5), color: new Color(), lamp: new Vector4(), lampOn: new Vector2() }), [])
   useFrame(({ clock, camera }) => {
-    // In space everything is far away and sharp.
+    // In the hero everything is sharp.
     if (blurring) {
       // In the yard both the screen at the back and the locomotives in front should be sharp.
       const yard = MathUtils.smoothstep(ride.u, 3.2, 3.36) * (1 - MathUtils.smoothstep(ride.u, 3.72, 3.84))
@@ -195,7 +194,6 @@ const World = memo(function World({ still, light, simple }: { still: boolean; li
       <Atmosphere dust={light ? 6000 : 26000} still={still} />
       <GuideLine still={still} />
       <Hero still={still} light={simple} />
-      <Orbit still={still} />
       <Pge still={still} />
       <ShopMap still={still} light={simple} />
       <Tunnel />

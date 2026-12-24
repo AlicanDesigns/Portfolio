@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
 import { Color, Group, HalfFloatType, MathUtils, Mesh, Object3D, ShaderMaterial, SRGBColorSpace, Texture, TextureLoader, WebGLRenderTarget } from 'three'
-import { ITEMS } from '../carousel'
 import { play } from '../sound'
 import { fogUniforms } from './Atmosphere'
 import { ride } from './ride'
@@ -74,7 +73,7 @@ export function Preload({ samples }: { samples: number }) {
         for (const child of culled) child.frustumCulled = true
         for (const child of hidden) child.visible = false
       }
-      // The pictures of the first screen come before everything else.
+      // How one picture gets onto the graphics card.
       const loader = new TextureLoader()
       const load = async ({ name, texture }: { name: string; texture: Texture }) => {
         try {
@@ -87,12 +86,6 @@ export function Preload({ samples }: { samples: number }) {
         } catch {
           console.warn(`Picture ${name} could not be loaded`)
         }
-      }
-      const first = ITEMS.flatMap((item) => item.pictures)
-      for (const name of first) {
-        const at = waiting.findIndex((item) => item.name === name)
-        if (at >= 0) await load(waiting.splice(at, 1)[0])
-        if (stopped) return
       }
       draw()
       // The browser stutters once at the very first scroll of a page. A small scroll there and

@@ -107,7 +107,7 @@ function addStraight(list: Point[], corner: number) {
   })
 }
 
-// It starts out of sight, inside the black hole of the hero.
+// It starts out of sight, below the surface of the hero.
 add(
   [3.1, 0.7, -0.5], [2.4, 0, -1.6], [1, -1.3, -2.8], [0, -3.2, -4], [-0.1, -5.8, -6], [0.4, -8.4, -10], [2.2, -9.4, -20], [1, -13, -38], [-7, -17.5, -58], [-17, -15.5, -82],
 )
@@ -228,16 +228,11 @@ function smoothKeys(keys: number[][]) {
   }
 }
 
-/** The black hole in the hero. The dive to the first project leads through it. */
-export const HOLE = new Vector3(3.9, 0.9, -9)
-/** On low screens the text takes more of the height, so the black hole moves up. */
-export const holeLift = (height: number) => Math.min(Math.max((820 - height) / 220, 0), 1) * 1.5
-
 // --- The camera -----------------------------------------------------------
 
 // [time, camera x y z, looking at x y z]
 const cameraKeys = smoothKeys([
-  // One dive: over the edge of the disk, into the black hole, and out into the valley.
+  // One dive: through the surface of the hero, and out into the valley.
   [0, 0, 0, 11, 0, 0, 0],
   [0.3, 1.9, 2.1, 0, 3.7, 0.9, -9],
   [0.46, 3.3, 1.5, -5.6, 3.9, 0.7, -12],
