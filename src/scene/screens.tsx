@@ -74,6 +74,21 @@ export function Preload({ samples }: { samples: number }) {
         for (const child of hidden) child.visible = false
       }
       draw()
+      // The browser stutters once at the very first scroll of a page. A small scroll there and
+      // back takes care of that now, while the picture is still dark.
+      if (scrollY === 0 && !location.hash) {
+        window.scrollTo(0, 12)
+        await pause(120)
+        if (stopped) return
+        if (Math.abs(scrollY - 12) < 2) window.scrollTo(0, 0)
+      }
+      // The first outlined button costs the browser a moment too, so it draws one now, unseen.
+      const outline = document.createElement('i')
+      outline.className = 'button quiet'
+      outline.ariaHidden = 'true'
+      outline.style.cssText = 'position:fixed;top:40%;left:40%;width:9rem;height:2.6rem;opacity:0.01;pointer-events:none'
+      document.body.append(outline)
+      setTimeout(() => outline.remove(), 1000)
       const parts: Object3D[] = []
       scene.traverse((object) => {
         if (object.userData.warmUp) parts.push(object)
@@ -97,6 +112,12 @@ export function Preload({ samples }: { samples: number }) {
           console.warn(`Picture ${name} could not be loaded`)
         }
         await pause(60)
+      }
+      // Once more with the pictures in place: some are only made ready when first drawn.
+      for (const part of parts) {
+        await pause(120)
+        if (stopped) return
+        draw(part)
       }
     }
     run()
