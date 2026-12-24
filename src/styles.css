@@ -204,6 +204,27 @@ main {
   filter: none;
 }
 
+/* A soft shadow under the words, for the moments when something bright passes behind them. */
+.page:not(.flat) main section:not(#intro, #voices, #clients) .copy::before,
+.page:not(.flat) .about::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -3rem -5rem -3rem -4rem;
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.72), rgb(0 0 0 / 0.6) 55%, transparent);
+  pointer-events: none;
+  opacity: var(--shown, 0);
+}
+
+.page:not(.flat) .about {
+  position: relative;
+}
+
+.page:not(.flat) .about::before {
+  inset: -2.5rem -3rem -2rem;
+  opacity: 0.8;
+}
+
 .word {
   display: inline-block;
   white-space: nowrap;
