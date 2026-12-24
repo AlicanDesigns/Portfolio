@@ -1,0 +1,1315 @@
+/* The working phones of the PGE chapter. The 3D scene moves each .ph-slot, so that its
+   440 by 956 pixels lie on the glass of a phone. Colours come from the PGE app designs. */
+.phones {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ph-slot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 440px;
+  height: 956px;
+  transform-origin: 0 0;
+  transform-style: preserve-3d;
+  will-change: transform;
+  visibility: hidden;
+  font-size: 16px;
+  line-height: 1.3;
+  --a: 0;
+  --b: 0;
+  --c: 0;
+  --v: 0;
+}
+
+/* Away from this chapter nothing is shown, but it stays ready. */
+.phones.asleep .ph-slot {
+  visibility: hidden !important;
+}
+
+/* Once at the start, unseen: see LivePhones. */
+.phones.warm {
+  opacity: 0.01;
+}
+
+.phones.warm .ph-slot,
+.phones.warm .ph-screen {
+  visibility: visible;
+}
+
+.phones.warm .ph-slot {
+  transform: matrix3d(0.7, 0.04, 0, 0.00002, 0, 0.7, 0, 0, 0, 0, 1, 0, 60, 60, 0, 1);
+}
+
+.phones.warm .ph-slot {
+  --top: 60%;
+  --foot: 50%;
+}
+
+.phones.warm .night {
+  clip-path: polygon(0 0, var(--top) 0, var(--foot) 100%, 0 100%);
+}
+
+.phones.warm .ph-edge {
+  visibility: visible;
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #6fd0ff00, #9fe3ff 45%, #fff 50%, #9fe3ff 55%, #6fd0ff00);
+  clip-path: polygon(59% 0, 61% 0, 51% 100%, 49% 100%);
+}
+
+.ph-glass {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 58px;
+  background: #000;
+  clip-path: inset(calc((1 - var(--open, 1)) * 50%) 0 round 58px);
+}
+
+.ph-screen {
+  position: absolute;
+  inset: 0;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+.ph-screen.day {
+  --ink: #101418;
+  --soft: #55606a;
+  --paper: #fff;
+  --tint: #e6f3f7;
+  --card: #fff;
+  --edge-of-card: #cde4ec;
+  --note: #f7f3f1;
+  --link: #0b7fad;
+  --teal: #207d95;
+  --violet: #7f4c9c;
+  --lilac: #f0ecff;
+  --ok: #17795a;
+  --bad: #c8150c;
+  --band: #ececec;
+  --p2: #00559c;
+  --p1: #67a5da;
+  --p0: #c9dff4;
+}
+
+.ph-screen.night {
+  --ink: #f4f6f8;
+  --soft: #a9b4be;
+  --paper: #050608;
+  --tint: #0f2c45;
+  --card: #07090c;
+  --edge-of-card: #25455f;
+  --note: #2f2825;
+  --link: #35b3ea;
+  --teal: #207d95;
+  --violet: #b57ad6;
+  --lilac: #2c2440;
+  --ok: #3f9a70;
+  --bad: #e0392c;
+  --band: #15181d;
+  --p2: #1673c9;
+  --p1: #6db2ea;
+  --p0: #cfe4f8;
+}
+
+/* Only one of the two is there, except while night falls. */
+[data-night='day'] .night,
+[data-night='night'] .day,
+.ph-edge {
+  visibility: hidden;
+}
+
+[data-night='both'] .night {
+  clip-path: polygon(0 0, var(--top) 0, var(--foot) 100%, 0 100%);
+}
+
+[data-night='both'] .ph-edge {
+  visibility: visible;
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #6fd0ff00, #9fe3ff 45%, #fff 50%, #9fe3ff 55%, #6fd0ff00);
+  clip-path: polygon(calc(var(--top) - 1.2%) 0, calc(var(--top) + 1.2%) 0, calc(var(--foot) + 1.2%) 100%, calc(var(--foot) - 1.2%) 100%);
+}
+
+.ph-slot :is(h4, p, dl, dd) {
+  margin: 0;
+}
+
+.ph-slot button {
+  color: inherit;
+  text-align: inherit;
+}
+
+.ph-slot :is(button, input):focus-visible {
+  outline: 3px solid #35b3ea;
+  outline-offset: 3px;
+}
+
+.ph-icon {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.ph-app {
+  position: absolute;
+  inset: 0;
+}
+
+/* --- What all screens share --- */
+.ph-head {
+  position: relative;
+  height: 116px;
+  background: var(--tint);
+}
+
+.night .ph-head {
+  background: var(--paper);
+}
+
+.ph-status {
+  display: flex;
+  justify-content: space-between;
+  padding: 21px 45px 0 66px;
+  font-weight: 650;
+}
+
+.ph-status svg {
+  width: 78px;
+  fill: currentColor;
+}
+
+.ph-account {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 14px 26px 0 30px;
+  color: var(--ink);
+}
+
+.ph-account > span:not(.ph-back) {
+  margin-right: auto;
+  color: var(--link);
+  font-weight: 650;
+}
+
+.ph-back {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ph-nav {
+  position: absolute;
+  inset: auto 0 0;
+  height: 87px;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  background: var(--paper);
+  border-top: 1px solid var(--edge-of-card);
+}
+
+.ph-nav > * {
+  display: grid;
+  place-items: center;
+  padding: 0 0 14px;
+  border: 0;
+  background: none;
+}
+
+.ph-nav > span {
+  opacity: 0.45;
+}
+
+.ph-nav .ph-icon {
+  width: 32px;
+  height: 32px;
+}
+
+.ph-nav [aria-current] {
+  box-shadow: inset 0 4px #f26a1f;
+}
+
+.ph-outage + .ph-nav [aria-current] {
+  color: var(--bad);
+}
+
+.ph-card {
+  padding: 18px 20px;
+  border: 1px solid var(--edge-of-card);
+  border-radius: 20px;
+  background: var(--card);
+}
+
+.ph-card h4 {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.ph-card h4 .ph-icon {
+  width: 38px;
+  height: 38px;
+  color: var(--link);
+}
+
+.ph-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 100%;
+  height: 52px;
+  border: 0;
+  border-radius: 26px;
+  background: var(--teal);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.ph-slot .ph-button {
+  color: #fff;
+}
+
+.ph-button .ph-icon {
+  position: absolute;
+  right: 16px;
+}
+
+/* The real control lies unseen over the drawn one: it brings dragging, touch and keys. */
+.ph-slot input {
+  position: absolute;
+  margin: 0;
+  opacity: 0;
+  cursor: grab;
+  touch-action: none;
+  appearance: none;
+  background: none;
+}
+
+.ph-slot input:active {
+  cursor: grabbing;
+}
+
+.ph-slot input::-webkit-slider-runnable-track {
+  height: 100%;
+}
+
+.ph-slot input::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--thumb);
+  height: 100%;
+}
+
+.ph-slot input::-moz-range-thumb {
+  width: var(--thumb);
+  height: 100%;
+  border: 0;
+}
+
+/* --- Outages --- */
+.ph-outage .ph-head {
+  background: none;
+}
+
+.ph-valley {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 440px;
+  height: 334px;
+}
+
+.day .ph-outage {
+  background: linear-gradient(200deg, #fff 30%, #fdeecb 50%, #e4ecff 72%, #f4f7ff) 0 0 / 440px 302px no-repeat;
+}
+
+.night .ph-outage {
+  background: linear-gradient(200deg, #125a8c 30%, #1468a1 50%, #1571ae 72%, #114f7e) 0 0 / 440px 302px no-repeat;
+}
+
+.ph-ground {
+  fill: var(--paper);
+}
+
+.day .ph-stars {
+  display: none;
+}
+
+.ph-stars circle {
+  fill: #fff;
+  animation: ph-twinkle 3.6s infinite alternate;
+}
+
+@keyframes ph-twinkle {
+  from { opacity: 0.2; }
+}
+
+.day .ph-peak-far { fill: #bbdaec; }
+.day .ph-peak-near { fill: #daeaf2; }
+.day .ph-hill-far { fill: #b1d9e0; }
+.day .ph-hill { fill: #9dd2b8; }
+.day .ph-steel { stroke: #1f3c54; }
+.night .ph-peak-far { fill: #02222f; }
+.night .ph-peak-near { fill: #08264d; }
+.night .ph-hill-far { fill: #042435; }
+.night .ph-hill { fill: #021f31; }
+.night .ph-steel { stroke: #5b7490; }
+
+.ph-steel {
+  fill: none;
+  stroke-width: 0.9;
+}
+
+.ph-beam { stroke-width: 2.4; }
+.ph-pole { stroke-width: 3.6; }
+.ph-post { stroke-width: 2.2; }
+.ph-metal { fill: #9da8ac; }
+
+.ph-wire {
+  fill: none;
+  stroke: #3d5b76;
+  stroke-width: 1;
+}
+
+.ph-current {
+  fill: none;
+  stroke: #ffb52e;
+  stroke-width: 2.2;
+}
+
+.night .ph-current {
+  stroke: #7fdcff;
+}
+
+.ph-current path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: calc(1 - var(--part));
+  opacity: min(1, var(--part) * 30);
+}
+
+.ph-window {
+  fill: #55595c;
+  transition: fill 0.3s;
+}
+
+.ph-halo {
+  fill: #ffd23c;
+  opacity: 0;
+  filter: blur(16px);
+  transition: opacity 0.8s;
+}
+
+[data-stage='3'] .ph-window {
+  fill: #ffd23c;
+}
+
+[data-stage='3'] .ph-halo {
+  opacity: 0.5;
+}
+
+.ph-track {
+  position: absolute;
+  top: 300px;
+  left: 0;
+  width: 440px;
+  height: 4px;
+  background: var(--bad);
+}
+
+.ph-track i {
+  position: absolute;
+  inset: 0;
+  background: var(--ok);
+  transform: scaleX(calc((62 + var(--v) * 105 + max(0, var(--v) - 2.95) * 1260) / 440));
+  transform-origin: 0 0;
+}
+
+.ph-track b {
+  position: absolute;
+  top: -11px;
+  width: 26px;
+  height: 26px;
+  margin-left: -13px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--bad);
+  color: #fff;
+  font-size: 17px;
+  line-height: 1;
+}
+
+.ph-track b.ok {
+  background: var(--ok);
+}
+
+.ph-track b .ph-icon {
+  width: 17px;
+  stroke-width: 3;
+}
+
+.ph-pull {
+  position: absolute;
+  top: -22px;
+  left: -24px;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #f26a1f;
+  color: #fff;
+  transform: translateX(calc(62px + var(--v) * 105px));
+  box-shadow: 0 0 0 5px #f26a1f44, 0 0 26px 6px #ff9a4a;
+}
+
+.held .ph-pull::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 3px solid #f26a1f;
+  border-radius: 50%;
+  animation: ph-ping 1.4s infinite;
+}
+
+@keyframes ph-ping {
+  to { transform: scale(2.1); opacity: 0; }
+}
+
+.ph-track input {
+  --thumb: 60px;
+  top: -28px;
+  left: 32px;
+  width: 375px;
+  height: 60px;
+}
+
+.ph-title {
+  position: absolute;
+  top: 340px;
+  left: 30px;
+  right: 30px;
+  font-size: 25px;
+  font-weight: 650;
+}
+
+.ph-title small {
+  display: block;
+  margin-top: 3px;
+  font-size: 16px;
+  font-weight: 450;
+  color: var(--soft);
+}
+
+.ph-sheet {
+  position: absolute;
+  inset: 205px 0 87px;
+  padding: 18px;
+  background: var(--tint);
+  border-top: 1px solid var(--edge-of-card);
+}
+
+.ph-outage .ph-sheet {
+  top: 418px;
+  border-radius: 24px 24px 0 0;
+}
+
+.ph-outage .ph-card h4 .ph-icon {
+  color: var(--bad);
+}
+
+.ph-outage[data-stage='3'] .ph-card h4 .ph-icon {
+  color: var(--link);
+}
+
+.ph-card dl {
+  display: grid;
+  grid-template-columns: 172px 1fr;
+  gap: 5px 0;
+  margin: 12px 0;
+}
+
+.ph-card dt {
+  color: var(--soft);
+}
+
+.ph-card dd {
+  font-weight: 600;
+}
+
+.ph-card dd.ph-link {
+  color: var(--link);
+}
+
+.ph-note {
+  min-height: 74px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--note);
+  font-size: 14px;
+  line-height: 1.32;
+}
+
+.ph-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.ph-tiles button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 84px;
+  padding: 0 16px;
+  border: 1px solid var(--edge-of-card);
+  border-radius: 20px;
+  background: var(--card);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.ph-tiles .ph-icon {
+  width: 34px;
+  height: 34px;
+  color: #f26a1f;
+}
+
+.ph-tiles button:last-child .ph-icon {
+  color: var(--link);
+}
+
+.ph-tiles [aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* --- Energy use --- */
+.ph-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 60px;
+  padding: 0 20px;
+  text-align: center;
+  line-height: 60px;
+}
+
+.ph-tabs .on {
+  font-weight: 650;
+  box-shadow: inset 0 -3px var(--violet);
+}
+
+.ph-tabs span:not(.on) {
+  color: var(--soft);
+  box-shadow: inset 0 -1px var(--edge-of-card);
+}
+
+.ph-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 30px 0;
+}
+
+.ph-toggle {
+  display: flex;
+  padding: 2px;
+  border-radius: 20px;
+  background: #7f4c9c;
+}
+
+.ph-toggle button {
+  width: 94px;
+  height: 36px;
+  border: 0;
+  border-radius: 18px;
+  background: none;
+  text-align: center;
+  color: #fff;
+}
+
+.ph-toggle [aria-pressed='true'] {
+  background: #fff;
+  color: #101418;
+}
+
+.ph-key {
+  font-size: 13px;
+}
+
+.ph-key::before {
+  content: '';
+  display: inline-block;
+  width: 16px;
+  margin-right: 6px;
+  border-top: 2px solid #f26a1f;
+  vertical-align: 4px;
+}
+
+.ph-picked {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 18px 30px 0;
+  font-size: 20px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.ph-picked strong {
+  color: var(--violet);
+  font-weight: 650;
+}
+
+.ph-parts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 12px 26px 0 30px;
+  font-size: 15px;
+}
+
+.ph-part strong {
+  display: block;
+  margin-top: 5px;
+  padding: 4px 0 4px 11px;
+  border-left: 8px solid;
+  font-size: 21px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.ph-part strong span {
+  color: var(--ink);
+}
+
+.ph-part.p2 strong { border-color: var(--p2); }
+.ph-part.p1 strong { border-color: var(--p1); }
+.ph-part.p0 strong { border-color: var(--p0); }
+
+.ph-shift {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 400px;
+  margin: 18px 20px 0;
+  padding: 12px 16px;
+  border: 1px solid var(--edge-of-card);
+  border-radius: 20px;
+  background: var(--tint);
+  font-size: 14px;
+}
+
+.ph-shift strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.ph-shift .ph-icon {
+  width: 32px;
+  height: 32px;
+  color: var(--link);
+}
+
+.ph-shift i {
+  position: relative;
+  width: 52px;
+  height: 30px;
+  margin-left: auto;
+  border-radius: 15px;
+  background: #7d848b;
+  transition: background 0.25s;
+}
+
+.ph-shift i::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.25s;
+}
+
+.ph-shift[aria-checked='true'] i {
+  background: #207d95;
+}
+
+.ph-shift[aria-checked='true'] i::after {
+  transform: translateX(22px);
+}
+
+.ph-chart {
+  position: absolute;
+  top: 495px;
+  left: 24px;
+  right: 24px;
+  height: 330px;
+}
+
+.ph-axis {
+  position: absolute;
+  inset: -8px auto 52px 0;
+  width: 50px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: right;
+  font-size: 13px;
+  color: var(--soft);
+}
+
+.ph-plot {
+  position: absolute;
+  inset: 0 0 60px 58px;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+}
+
+.ph-plot > div {
+  position: relative;
+  margin: 0 2px;
+}
+
+.ph-plot > div:nth-child(odd) {
+  background: var(--band);
+}
+
+.ph-plot > div.on {
+  background: var(--lilac);
+  box-shadow: 0 -4px var(--violet), 0 4px var(--violet);
+}
+
+.ph-plot i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  transition: height 0.5s cubic-bezier(0.3, 1.2, 0.5, 1), bottom 0.5s cubic-bezier(0.3, 1.2, 0.5, 1);
+  transition-delay: calc(var(--i) * 28ms);
+}
+
+.ph-plot i.p2 { background: var(--p2); border-radius: 4px 4px 0 0; }
+.ph-plot i.p1 { background: var(--p1); }
+.ph-plot i.p0 { background: var(--p0); border-radius: 0 0 4px 4px; }
+
+.ph-plot span {
+  position: absolute;
+  top: calc(100% + 10px);
+  inset-inline: -4px;
+  text-align: center;
+  font-size: 15px;
+  line-height: 1.15;
+}
+
+.ph-plot small {
+  display: block;
+  font-size: 12px;
+  color: var(--soft);
+}
+
+.ph-plot .on span,
+.ph-plot .on small {
+  color: var(--violet);
+  font-weight: 700;
+}
+
+.ph-plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.ph-plot path {
+  fill: none;
+  stroke: #f26a1f;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  transition: d 0.5s;
+}
+
+.ph-plot input {
+  --thumb: 47px;
+  inset: 0 0 -52px;
+  width: 100%;
+  height: calc(100% + 52px);
+}
+
+/* --- Payment plan --- */
+.ph-step {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  height: 89px;
+  padding: 0 30px;
+  position: relative;
+}
+
+.ph-step svg {
+  width: 60px;
+  fill: none;
+  stroke: #b9bfc4;
+  stroke-width: 4;
+  transform: rotate(-90deg);
+}
+
+.ph-step .on {
+  stroke: var(--ok);
+  stroke-dasharray: 1;
+  transition: stroke-dashoffset 0.9s;
+}
+
+.ph-step > span {
+  position: absolute;
+  left: 30px;
+  width: 60px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.ph-step p,
+.ph-plan .ph-card p {
+  font-size: 15px;
+}
+
+.ph-step p {
+  color: var(--soft);
+}
+
+.ph-step strong {
+  display: block;
+  font-size: 20px;
+  color: var(--ink);
+}
+
+.ph-plan .ph-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 18px;
+}
+
+.ph-plan .ph-card {
+  padding: 15px 20px;
+}
+
+.ph-plan .ph-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  text-align: center;
+}
+
+.ph-two p + p {
+  border-left: 1px solid var(--edge-of-card);
+}
+
+.ph-two strong {
+  display: block;
+  margin-top: 5px;
+  font-size: 20px;
+}
+
+.ph-line {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.ph-line .ph-icon {
+  width: 38px;
+  height: 38px;
+  color: var(--link);
+}
+
+.ph-line strong {
+  margin-left: auto;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ph-sign {
+  text-align: center;
+  font-size: 30px;
+  line-height: 22px;
+}
+
+.ph-plan .ph-card h4 + p {
+  margin-top: 8px;
+}
+
+.ph-plan .ph-card .ph-each {
+  margin: 8px 0 14px;
+  text-align: center;
+  font-size: 24px;
+  font-weight: 750;
+}
+
+.ph-slide {
+  position: relative;
+  height: 30px;
+}
+
+.ph-slide::before,
+.ph-slide i {
+  content: '';
+  position: absolute;
+  top: 10px;
+  left: 0;
+  right: 0;
+  height: 10px;
+  border-radius: 5px;
+  background: #b9bfc4;
+}
+
+.ph-slide i {
+  right: auto;
+  width: calc(15px + var(--k) * (100% - 30px));
+  background: var(--teal);
+}
+
+.ph-slide b {
+  position: absolute;
+  top: 0;
+  left: calc(var(--k) * (100% - 30px));
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--teal);
+  box-shadow: 0 0 0 0 #207d9555;
+  transition: box-shadow 0.2s;
+}
+
+.ph-slide:hover b,
+.ph-slide:focus-within b {
+  box-shadow: 0 0 0 9px #207d9555;
+}
+
+.ph-slide input {
+  --thumb: 30px;
+  inset: -12px 0;
+  width: 100%;
+  height: 54px;
+}
+
+.ph-plan .ph-button {
+  margin-top: auto;
+  flex: none;
+}
+
+.ph-plan .ph-done {
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 30px;
+  text-align: center;
+  font-size: 18px;
+}
+
+.ph-done h4 {
+  font-size: 32px;
+}
+
+.ph-done .ph-button {
+  margin-top: 16px;
+}
+
+.ph-tick {
+  width: 130px;
+  height: 130px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ok);
+  color: #fff;
+  animation: ph-land 0.6s cubic-bezier(0.3, 1.7, 0.5, 1) both;
+}
+
+.ph-tick .ph-icon {
+  width: 80px;
+  height: 80px;
+  stroke-width: 2.4;
+}
+
+@keyframes ph-land {
+  from { transform: scale(0.2); opacity: 0; }
+}
+
+/* --- Picking up --- */
+.ph-pick {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 58px;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: box-shadow 0.3s;
+}
+
+.ph-pick:is(:hover, :focus-visible) {
+  box-shadow: 0 0 0 5px #6fd6ff, 0 0 70px 6px #6fd6ff88;
+}
+
+/* What each phone is for, under it. */
+.ph-pick span {
+  position: absolute;
+  top: calc(100% + 34px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 11px 24px;
+  border-radius: 40px;
+  background: rgb(4 14 28 / 0.86);
+  border: 1.5px solid #6fd6ff88;
+  font-size: 27px;
+  font-weight: 550;
+  white-space: nowrap;
+  color: #f3f0e9;
+  opacity: var(--open, 0);
+  transition: background 0.3s, color 0.3s;
+}
+
+.ph-pick:is(:hover, :focus-visible) span {
+  background: #6fd6ff;
+  color: #02101c;
+}
+
+.held .ph-glass,
+.ph-tools button {
+  pointer-events: auto;
+}
+
+.ph-tools {
+  position: absolute;
+  top: 40px;
+  left: -86px;
+  display: grid;
+  gap: 14px;
+  transform: translateZ(30px);
+}
+
+.ph-tools button {
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1.5px solid #6fd6ff88;
+  border-radius: 50%;
+  background: rgb(4 14 28 / 0.86);
+  color: #f3f0e9;
+}
+
+.ph-tools button:hover {
+  background: #6fd6ff;
+  color: #02101c;
+}
+
+/* --- What floats off the glass --- */
+.ph-around {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  color: #f4f6f8;
+}
+
+.ph-chip,
+.ph-coupon {
+  position: absolute;
+  border: 1px solid #ffffff38;
+  background: linear-gradient(150deg, rgb(28 62 96 / 0.94), rgb(7 20 38 / 0.94));
+  box-shadow: 0 24px 50px rgb(0 0 0 / 0.5);
+  animation: ph-deal 0.7s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+}
+
+.ph-chip {
+  left: calc(478px + var(--n) * 14px);
+  top: calc(180px + var(--n) * 205px);
+  width: 178px;
+  min-height: 150px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-radius: 24px;
+  font-size: 16px;
+  transform: translateZ(calc(60px + var(--n) * 34px));
+  animation-delay: calc(0.45s + var(--n) * 0.09s);
+}
+
+.ph-chip strong {
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.ph-chip .ph-icon {
+  width: 46px;
+  height: 46px;
+  color: #c58ae6;
+}
+
+.ph-coupon {
+  left: calc(476px + var(--col) * 124px);
+  top: calc(120px + var(--row) * 118px + var(--col) * 30px);
+  width: 112px;
+  height: 104px;
+  padding: 15px;
+  border-radius: 18px;
+  font-size: 16px;
+  transform: translateZ(calc(50px + var(--row) * 12px + var(--col) * 40px));
+  animation-duration: 0.45s;
+}
+
+.ph-coupon strong {
+  display: block;
+  margin-top: 8px;
+  font-size: 23px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ph-coupon .ph-icon {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  color: #6fe0ae;
+  stroke-width: 3;
+}
+
+@keyframes ph-deal {
+  from { transform: translate3d(-260px, 40px, -60px) rotateY(-70deg); opacity: 0; }
+}
+
+/* The peak hours jump off the chart, turn over and fall into the night. */
+.ph-leap {
+  position: absolute;
+  top: 495px;
+  left: 82px;
+  width: 334px;
+  height: 270px;
+  transform-style: preserve-3d;
+}
+
+.ph-leap i {
+  position: absolute;
+  left: calc(var(--i) * 47.7px + 2px);
+  width: 43.7px;
+  border-radius: 4px;
+  background: #2f8fe6;
+  animation: ph-jump 1s calc(var(--i) * 0.05s) cubic-bezier(0.4, 0, 0.5, 1) both;
+}
+
+@keyframes ph-jump {
+  0% { transform: none; opacity: 1; }
+  45% { transform: translate3d(0, -90px, 210px) rotateX(200deg); opacity: 1; background: #8fd4ff; }
+  100% { transform: translate3d(0, 160px, 20px) rotateX(360deg) scaleY(0.25); opacity: 0; }
+}
+
+/* The house has power again. */
+.ph-burst {
+  position: absolute;
+  top: 262px;
+  left: 388px;
+  transform-style: preserve-3d;
+}
+
+.ph-burst i {
+  position: absolute;
+  width: 26px;
+  height: 5px;
+  border-radius: 3px;
+  background: #ffd23c;
+  animation: ph-fly 1.1s cubic-bezier(0.1, 0.7, 0.4, 1) both;
+}
+
+.ph-burst i:nth-child(3n) {
+  background: #7fdcff;
+}
+
+@keyframes ph-fly {
+  from { transform: rotate(var(--turn)) translateX(20px) translateZ(20px); opacity: 1; }
+  to { transform: rotate(var(--turn)) translateX(var(--far)) translateZ(160px) scaleX(0.2); opacity: 0; }
+}
+
+.copy .try {
+  color: var(--line);
+}
+
+/* Upright screens: the phone fills the view, and its buttons go under it. */
+@media (max-aspect-ratio: 1/1) {
+  .ph-pick span {
+    display: none;
+  }
+
+  .ph-chip,
+  .ph-coupon {
+    display: none;
+  }
+
+  .ph-tools {
+    top: calc(100% + 26px);
+    left: 50%;
+    display: flex;
+    gap: 26px;
+    transform: translateX(-50%);
+  }
+
+  .ph-tools button {
+    width: 84px;
+    height: 84px;
+  }
+
+  .ph-tools .ph-icon {
+    width: 36px;
+    height: 36px;
+  }
+
+  [data-phone] #pge .copy {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phones *,
+  .phones *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .ph-leap,
+  .ph-burst {
+    display: none;
+  }
+}
+
+/* The chapter menu makes room for what floats next to the phone. */
+[data-phone] .rail {
+  opacity: 0;
+  pointer-events: none;
+}

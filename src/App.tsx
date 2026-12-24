@@ -6,9 +6,11 @@ import Lenis from 'lenis'
 import logo from './assets/logo.svg'
 import { CaseStudy, Shot } from './CaseStudy'
 import { ClientWall } from './ClientWall'
+import { LivePhones } from './LivePhones'
 import { LivingQuote } from './LivingQuote'
 import { CLIENT_LOGOS, LINKEDIN, pictureUrl, PROJECTS, QUOTES } from './content'
 import { APOLLO, CHAPTERS, CLIENTS, CONTACT, copyAt, copyParts, FLIGHT, introTime, INTRO, pageAt, PGE, scroll, STATIONS, VOICES } from './journey'
+import { phones } from './phones'
 import { isMuted, play, setMuted, setStrings, wakeSound } from './sound'
 
 gsap.registerPlugin(ScrollTrigger, useGSAP)
@@ -260,6 +262,7 @@ export default function App() {
         const at = { u: scroll.u }
         const [end, seconds] = STATIONS[to]
         const down = end > at.u
+        phones.drop()
         // Going back takes the time of the shot that is played backwards, but a little quicker.
         const [from, full] = down ? [STATIONS[to - 1][0], seconds] : [STATIONS[to + 1][0], STATIONS[to + 1][1] * 0.72]
         const share = Math.min(1, Math.abs(end - at.u) / Math.abs(end - from))
@@ -296,7 +299,10 @@ export default function App() {
         lerp: 0.08,
         virtualScroll: ({ deltaY, event }) => {
           if (openProject() || event.ctrlKey) return true
-          if (event.cancelable) event.preventDefault()
+          // A finger on a slider moves the slider.
+          if (event.type.startsWith('touch') && event.target instanceof HTMLInputElement) return false
+          // Not when a finger only touches or lets go: that would swallow every tap.
+          if (event.cancelable && event.type !== 'touchstart' && event.type !== 'touchend') event.preventDefault()
           // Trackpads keep sending events after a swipe. Only a new movement counts.
           const now = performance.now()
           const fresh = now - heard > 140
@@ -311,6 +317,7 @@ export default function App() {
         if ((!down && !up) || event.altKey || event.ctrlKey || event.metaKey || openProject()) return
         // Space presses a button when one is selected.
         if (event.key === ' ' && (event.target as Element).closest('a, button')) return
+        if (event.target instanceof HTMLInputElement) return
         event.preventDefault()
         ask(down, !event.repeat)
       }
@@ -442,6 +449,7 @@ export default function App() {
                   <li key={fact}>{fact}</li>
                 ))}
               </ul>
+              {has3D && PGE + i === PGE && <p className="try">These phones work. Pick one up and try it.</p>}
               <p className="actions">
                 <a className="button" href={`#work/${item.id}`} aria-label={`View case study: ${item.name}`}>
                   View case study
@@ -465,6 +473,7 @@ export default function App() {
                 )}
               </p>
             </div>
+            {has3D && PGE + i === PGE && <LivePhones still={setup.still} />}
             {!has3D && <Shot folder={item.folder} picture={item.cover} />}
           </section>
         ))}

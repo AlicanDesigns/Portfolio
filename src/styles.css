@@ -117,6 +117,7 @@ img {
 }
 
 .rail {
+  transition: opacity 0.3s;
   position: fixed;
   z-index: 2;
   top: 50%;

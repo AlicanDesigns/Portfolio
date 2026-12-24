@@ -5,7 +5,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { PGE, POLES } from '../journey'
 import { fogUniforms } from './Atmosphere'
 import { ride } from './ride'
-import { Chapter, Float, Screen } from './screens'
+import { PgePhones } from './PgePhones'
+import { Chapter } from './screens'
 
 // PGE: the line becomes the power line. As the current passes, the town below
 // lights up, night falls, and the app switches to dark mode.
@@ -422,12 +423,6 @@ function Pole({ at, index }: { at: [number, number, number]; index: number }) {
   )
 }
 
-const PHONES = [
-  { names: ['pge-home-light', 'pge-home-dark'], x: 1.35, y: -17.7, z: -104.5, turn: 0.2, show: 1.64 },
-  { names: ['pge-outage-light', 'pge-outage-dark'], x: 5.15, y: -17.2, z: -106, turn: 0.02, show: 1.72 },
-  { names: ['pge-bill-light', 'pge-bill-dark'], x: 8.9, y: -17.7, z: -104.8, turn: -0.18, show: 1.8 },
-]
-
 export function Pge({ still }: { still: boolean }) {
   return (
     <>
@@ -443,24 +438,7 @@ export function Pge({ still }: { still: boolean }) {
         <Pole key={pole[0]} at={pole} index={i} />
       ))}
     </Chapter>
-    <Chapter index={PGE} before={0.45} after={0}>
-      {PHONES.map(({ names, x, y, z, turn, show }, i) => (
-        <Float key={x} at={[x, y, z]} turn={[0, turn, 0]} seed={i} still={still}>
-          <Screen
-            names={names}
-            width={3.3}
-            height={7.15}
-            radius={0.46}
-            ink={[0.4, 0]}
-            phone
-            project="pge"
-            chapter={PGE}
-            show={show}
-            step={() => MathUtils.smoothstep(ride.u, 2.44 + i * 0.06, 2.56 + i * 0.06)}
-          />
-        </Float>
-      ))}
-    </Chapter>
+    <PgePhones still={still} />
     </>
   )
 }
