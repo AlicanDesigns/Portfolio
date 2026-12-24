@@ -2,27 +2,29 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Environment, Lightformer, PerformanceMonitor } from '@react-three/drei'
 import { Bloom, EffectComposer, Noise, ToneMapping, Vignette } from '@react-three/postprocessing'
-import { DepthOfFieldEffect, EffectPass, ToneMappingMode } from 'postprocessing'
-import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
-import { APOLLO, cameraAt, CHAT, darkAt, foldAt, leadAt, clientWeight, liquidAt, PGE, QUOTE_GAP, quoteWeight, restAt, rushAt, scroll, SHOP, SPE } from '../journey'
+import { DepthOfFieldEffect, EffectPass, ToneMappingMode, VignetteEffect } from 'postprocessing'
+import { Color, MathUtils, PerspectiveCamera, Vector2, Vector3 } from 'three'
+import { APOLLO, cameraAt, CHAT, darkAt, flashAt, liquidAt, PGE, POLES, QUOTE_GAP, quoteWeight, restAt, scroll, SHOP, SPE, waterAt } from '../journey'
 import { Apollo } from './Apollo'
 import { Atmosphere } from './Atmosphere'
-import { Chat } from './Chat'
-import { Clients, Contact, Voices } from './Ending'
+import { Chat, MOON, MOONLIGHT } from './Chat'
+import { Contact, Voices } from './Ending'
 import { GuideLine } from './GuideLine'
 import { Hero } from './Hero'
+import { Orbit } from './Orbit'
 import { LensEffect } from './lens'
 import { Locomotive } from './Locomotive'
 import { Pge } from './Pge'
 import { ride } from './ride'
 import { Preload } from './screens'
 import { ShopMap } from './ShopMap'
+import { Tunnel } from './Tunnel'
 
 // The depth blur focuses on the screens, so the designs on them stay sharp:
 // [chapter, from, place].
 const FOCUS: [number, number, Vector3][] = [
   [PGE, -0.35, new Vector3(5.1, -17.6, -105.2)],
-  [SHOP, 0.5, new Vector3(8, -18.7, -280)],
+  [SHOP, 0.28, new Vector3(8, -18, -273)],
   [SPE, 0.1, new Vector3(0, -21, -358)],
   [CHAT, 0.08, new Vector3(4, -25.6, -430.5)],
   [APOLLO, 0.05, new Vector3(5.4, -20, -492)],
@@ -48,10 +50,10 @@ function CameraRig({ still }: { still: boolean }) {
     camera.position.x += along
     ride.look.x += along
     ride.focus.copy(ride.look)
-    ride.calm = Math.max(quoteWeight(ride.u), clientWeight(ride.u))
+    ride.calm = quoteWeight(ride.u)
     for (const [chapter, from, place] of FOCUS) {
       const t = ride.u - chapter
-      const near = MathUtils.smoothstep(t, from, from + 0.1) * (1 - MathUtils.smoothstep(t, 0.85, 0.95))
+      const near = MathUtils.smoothstep(t, from, from + 0.1) * (1 - MathUtils.smoothstep(t, 0.76, 0.86))
       ride.calm = Math.max(ride.calm, near)
       if (near > 0) ride.focus.lerp(chapter === SPE ? place.setX(camera.position.x) : place, near)
     }
@@ -66,9 +68,6 @@ function CameraRig({ still }: { still: boolean }) {
         ride.heading.x = MathUtils.damp(ride.heading.x, inFront ? MathUtils.clamp(heading.x, -0.5, 0.5) : 0, 4, dt)
         ride.heading.y = MathUtils.damp(ride.heading.y, inFront ? MathUtils.clamp(heading.y, -0.5, 0.5) : 0, 4, dt)
       }
-      // Between chapters the line leads the way.
-      const lead = leadAt(ride.u) * 0.72
-      if (lead > 0) ride.look.lerp(ride.tip, lead)
     }
     last.copy(camera.position)
     started.current = true
@@ -113,18 +112,44 @@ function Effects({ still, depthBlur }: { still: boolean; depthBlur: boolean }) {
   }, [camera, depthBlur])
   useEffect(() => () => blur?.dispose(), [blur])
 
+  const vignette = useRef<VignetteEffect>(null)
+  const light = useMemo(() => ({ place: new Vector3(), at: new Vector2(0.5, 0.5), color: new Color() }), [])
   useFrame(({ clock }) => {
     // In space everything is far away and sharp.
-    if (blur) blur.bokehScale = 3.2 * MathUtils.smoothstep(ride.u, 1.6, 2)
+    if (blur) {
+      // In the yard both the screen at the back and the locomotives in front should be sharp.
+      const yard = MathUtils.smoothstep(ride.u, 3.2, 3.36) * (1 - MathUtils.smoothstep(ride.u, 3.72, 3.84))
+      blur.bokehScale = 3.2 * MathUtils.smoothstep(ride.u, 1.6, 2) * (1 - 0.8 * yard)
+    }
     // The way to the first project keeps its own, stronger streak. Later there are designs to read.
     const most = ride.u < 2 ? 0.2 * (1 - ride.calm) : 0.15 * (1 - ride.calm * 0.7)
     const streak = still ? 0 : MathUtils.clamp((ride.speed - 0.03) * 1.7, 0, most)
-    const rush = still ? 0 : rushAt(ride.u) * MathUtils.clamp(ride.speed * 5, 0, 1) * 0.1
+    // The light sits on the last tower, on the headlight, and then on the moon.
+    const flash = still ? null : flashAt(ride.u)
+    if (flash && flash.power > 0) {
+      const { place, at, color } = light
+      if (flash.kind === 'lightning') {
+        if (flash.before) place.set(...POLES[4]).project(camera)
+        else place.set(0, 0, 0)
+        color.set('#9fd4ff')
+      } else {
+        place.copy(flash.before ? ride.headlight : MOON).project(camera)
+        color.set('#ffe9c4').lerp(MOONLIGHT, MathUtils.smoothstep(ride.u, CHAT - 0.02, CHAT + 0.05))
+      }
+      at.set(MathUtils.clamp(place.x, -2, 2) * 0.5 + 0.5, MathUtils.clamp(place.y, -2, 2) * 0.5 + 0.5)
+    }
+    // A light this bright has no dark corners.
+    if (vignette.current) vignette.current.darkness = 0.78 * (1 - MathUtils.smoothstep(flash?.power ?? 0, 0.4, 0.95))
     lens.set({
       liquid: still ? 0 : liquidAt(ride.u),
-      fold: still ? 0 : foldAt(ride.u),
+      water: still ? 0 : waterAt(ride.u),
+      ember: MathUtils.smoothstep(ride.u, 5.97, 6.05),
+      flash: flash?.power ?? 0,
+      lightning: flash?.kind === 'lightning',
+      flashAt: light.at,
+      flashColor: light.color,
       dark: still ? 0 : darkAt(ride.u),
-      streak: streak + rush,
+      streak,
       clock: clock.elapsedTime,
       heading: ride.heading,
     })
@@ -136,7 +161,7 @@ function Effects({ still, depthBlur }: { still: boolean; depthBlur: boolean }) {
       <primitive object={lensPass} />
       <Bloom mipmapBlur intensity={0.95} luminanceThreshold={1} luminanceSmoothing={0.3} radius={0.86} />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-      <Vignette offset={0.22} darkness={0.78} />
+      <Vignette ref={vignette} offset={0.22} darkness={0.78} />
       <Noise premultiply opacity={0.14} />
     </EffectComposer>
   )
@@ -167,13 +192,14 @@ export default function Scene({ still, light, paused }: { still: boolean; light:
       <Atmosphere dust={light ? 6000 : 26000} still={still} />
       <GuideLine still={still} />
       <Hero still={still} light={simple} />
+      <Orbit still={still} light={light} />
       <Pge still={still} />
-      <ShopMap still={still} />
+      <ShopMap still={still} light={simple} />
+      <Tunnel />
       <Locomotive still={still} />
       <Chat still={still} />
       <Apollo still={still} />
       <Voices still={still} light={light} />
-      <Clients />
       <Contact />
       <Preload samples={light ? 2 : 4} />
       <Effects key={simple ? 'simple' : 'full'} still={still} depthBlur={!simple} />

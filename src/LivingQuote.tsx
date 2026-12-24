@@ -188,7 +188,6 @@ export function LivingQuote({ quotes, still }: { quotes: RefObject<HTMLDivElemen
       if (mouse.hold > 0.35) {
         burst(mouse.x, mouse.y, Math.max(wide, high) * 0.7, 2600)
         play('pop')
-        box.closest('section')?.classList.add('held')
       } else burst(event.clientX, event.clientY, 170, 900)
       scroll.energy = 1
     }

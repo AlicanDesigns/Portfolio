@@ -3,6 +3,11 @@
   --line: #6fd6ff;
 }
 
+/* Everything grows with the screen, so a large monitor isn't full of tiny text. */
+html {
+  font-size: clamp(16px, 0.42vw + 10px, 22px);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -63,6 +68,7 @@ img {
   inset: 0;
   background: radial-gradient(ellipse 62% 78% at 0% 100%, rgb(0 0 0 / 0.78), rgb(0 0 0 / 0.5) 45%, transparent 100%);
   pointer-events: none;
+  opacity: var(--shade, 1);
 }
 
 .top {
@@ -229,13 +235,118 @@ main {
   max-width: min(38rem, 100vw - 2 * var(--edge));
 }
 
-#intro .copy {
-  max-width: min(80rem, 100vw - 2 * var(--edge));
+/* The opening. Three voices: the name, quiet and firm; the title, across the whole
+   screen; and what Alican does, small, where the eye lands last. */
+.page:not(.flat) #intro .copy {
+  right: var(--edge);
+  bottom: calc(var(--edge) * 0.8);
+  max-width: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 25rem);
+  grid-template-areas:
+    'name about'
+    'role about'
+    'display display';
+  column-gap: 3rem;
 }
 
 #intro h1 {
-  font-size: clamp(2.25rem, min(3.7vw, 7.4vh), 5.5rem);
-  line-height: 1.02;
+  display: contents;
+}
+
+#intro h1 > *,
+.about {
+  opacity: var(--shown, 1);
+  filter: blur(calc((1 - var(--shown, 1)) * 14px));
+}
+
+#intro .settled h1 > *,
+#intro .settled .about {
+  filter: none;
+}
+
+.name,
+.role {
+  font-size: clamp(1.375rem, 2.1vw, 2.5rem);
+  line-height: 1.16;
+  letter-spacing: -0.025em;
+}
+
+.name {
+  grid-area: name;
+  align-self: end;
+  font-weight: 650;
+}
+
+.role {
+  grid-area: role;
+  font-weight: 300;
+  color: rgb(243 240 233 / 0.82);
+}
+
+.display {
+  grid-area: display;
+  margin: 0.08em 0 0 -0.05em;
+  font-size: min(9.9vw, 27vh);
+  line-height: 0.98;
+  letter-spacing: -0.055em;
+  white-space: nowrap;
+}
+
+.display > span {
+  display: inline-block;
+  animation: letter 1.1s cubic-bezier(0.16, 1, 0.3, 1) calc(0.5s + var(--n) * 45ms) backwards;
+}
+
+.display .thin {
+  font-weight: 200;
+}
+
+.display .bold {
+  font-weight: 700;
+}
+
+.display .plus {
+  margin: 0 0.03em;
+  font-weight: 300;
+  animation-name: plus;
+  animation-duration: 1.6s;
+}
+
+@keyframes letter {
+  from {
+    opacity: 0;
+    filter: blur(0.12em);
+    transform: translateY(0.45em) scaleX(0.7);
+  }
+}
+
+@keyframes plus {
+  from {
+    opacity: 0;
+    transform: rotate(-270deg) scale(0);
+  }
+}
+
+.about {
+  grid-area: about;
+  align-self: end;
+  padding-bottom: 0.3rem;
+  font-size: 1.0625rem;
+  line-height: 1.45;
+}
+
+.copy .about p {
+  margin: 0;
+}
+
+.copy .about .now {
+  margin-top: 0.75rem;
+  color: rgb(243 240 233 / 0.78);
+}
+
+#intro .copy > .hint {
+  display: none;
 }
 
 .plus {
@@ -410,18 +521,13 @@ h2 {
 }
 
 .play {
-  font-size: 0.875rem;
-  color: rgb(255 255 255 / 0.62);
-  transition: visibility 0.4s;
+  font-size: 1rem;
+  color: var(--line);
 }
 
 #voices .copy .play {
   margin: 0;
   max-width: none;
-}
-
-.held .play {
-  visibility: hidden;
 }
 
 #voices .copy {
@@ -542,94 +648,111 @@ h2 {
 
 /* --- Clients --- */
 
-/* Fills the screen, with the logos in the exact middle: the line runs between the two rows. */
+/* Six posters over the whole screen. ClientWall draws the art and moves the links along with it. */
 .page:not(.flat) #clients .copy {
   inset: 0;
   max-width: none;
-  display: grid;
-  grid-template-rows: 1fr auto 1fr;
-  justify-items: center;
 }
 
-.page:not(.flat) .clients-title {
-  align-self: end;
-  margin-bottom: clamp(1.25rem, 5vh, 3.5rem);
-  text-align: center;
+.page:not(.flat) #clients .copy > * {
+  opacity: 1;
+  filter: none;
 }
 
-.page:not(.flat) .clients-title .label {
-  justify-content: center;
+.posters {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  visibility: hidden;
+}
+
+.wall {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+}
+
+.wall li,
+.wall a {
+  position: absolute;
+  inset: 0;
+}
+
+.wall a:focus-visible {
+  outline: none;
+}
+
+.mark {
+  position: absolute;
+  top: 50%;
+  left: var(--mid, 50%);
+  width: calc(var(--wide, 16vw) * 0.8);
+  transform: translate(-50%, -50%);
+}
+
+/* Logos have about the same area, whatever their shape. */
+.mark img {
+  display: block;
+  width: min(100%, calc(sqrt(var(--ratio)) * (6.4rem + 2.2rem * var(--open, 0))));
+  margin: 0 auto;
+  filter: drop-shadow(0 0 1.2rem rgb(0 0 0 / 0.5));
+}
+
+.visit {
+  position: absolute;
+  top: calc(100% + 1.4rem);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 1rem;
+  font-weight: 500;
+  white-space: nowrap;
+  text-shadow: 0 0 0.8rem #000;
+  opacity: var(--open, 0);
+  transform: translate(-50%, calc((1 - var(--open, 0)) * 1rem));
+}
+
+.visit svg {
+  width: 1.2rem;
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 2;
+}
+
+.wall a:focus-visible .visit {
+  text-decoration: underline;
+}
+
+/* Bands on upright screens. There is no hover there, so the address is always shown. */
+@media (orientation: portrait) {
+  .mark {
+    top: var(--mid, 50%);
+    left: 50%;
+    width: 62vw;
+  }
+
+  .mark img {
+    width: calc(sqrt(var(--ratio)) * 3.9rem);
+  }
+
+  .visit {
+    top: calc(100% + 0.25rem);
+    font-size: 0.8125rem;
+    opacity: 0.85;
+    transform: translateX(-50%);
+  }
 }
 
 .clients {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 18rem));
-  gap: clamp(3rem, 10vh, 6rem) clamp(1rem, 4vw, 4rem);
   padding: 0;
   list-style: none;
-}
-
-/* Each logo switches on as the tip of the line passes it. */
-.page:not(.flat) .clients li {
-  --lit: clamp(0, var(--sweep, 0) * 3.4 - var(--col) * 1.2, 1);
-  opacity: calc(0.12 + 0.88 * var(--lit));
-}
-
-.clients a {
-  position: relative;
-  display: grid;
-  place-items: center;
-  height: 7rem;
-  border-radius: 1rem;
-  transition:
-    background 0.3s,
-    box-shadow 0.3s,
-    transform 0.4s cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-
-.clients img {
-  width: 11.5rem;
-  max-width: 78%;
-  height: 3.75rem;
-  object-fit: contain;
-  opacity: 0.88;
-  transition: opacity 0.3s;
-}
-
-.clients svg {
-  position: absolute;
-  top: 0.6rem;
-  right: 0.6rem;
-  width: 1.1rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  opacity: 0.45;
-  transition:
-    opacity 0.3s,
-    color 0.3s,
-    transform 0.3s;
-}
-
-.clients a:hover,
-.clients a:focus-visible {
-  background: radial-gradient(ellipse at 50% 60%, rgb(47 157 255 / 0.3), rgb(47 157 255 / 0.06) 75%);
-  box-shadow:
-    inset 0 0 0 1px rgb(111 214 255 / 0.55),
-    0 0 3rem rgb(47 157 255 / 0.28);
-  transform: translateY(-4px);
-}
-
-.clients a:hover img,
-.clients a:focus-visible img {
-  opacity: 1;
-}
-
-.clients a:hover svg,
-.clients a:focus-visible svg {
-  color: var(--line);
-  opacity: 1;
-  transform: translate(2px, -2px);
 }
 
 .flat #clients .copy {
@@ -642,34 +765,9 @@ h2 {
   margin-top: 2rem;
 }
 
-/* Two columns on phones. The line runs above them, below the title. */
 @media (max-width: 768px) {
   .clients {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: clamp(0.75rem, 4vh, 2.25rem) 0.75rem;
-  }
-
-  .page:not(.flat) #clients .copy {
-    display: block;
-    padding: 0 calc(var(--edge) + 0.5rem) 0 var(--edge);
-  }
-
-  .page:not(.flat) .clients-title {
-    position: absolute;
-    inset: auto 0 calc(76% + 1rem);
-    margin: 0;
-  }
-
-  .page:not(.flat) .clients {
-    margin-top: 33vh;
-  }
-
-  .clients a {
-    height: clamp(5rem, 14vh, 7rem);
-  }
-
-  .clients img {
-    height: 3rem;
   }
 }
 
@@ -877,6 +975,29 @@ html:has(.case[open]) {
   padding-top: 12rem;
 }
 
+.flat #intro h1 {
+  display: block;
+}
+
+.flat #intro .copy {
+  max-width: none;
+}
+
+.flat .name,
+.flat .role,
+.flat .display {
+  display: block;
+}
+
+.flat .display {
+  font-size: min(9vw, 7.4rem);
+}
+
+.flat .about {
+  max-width: 34rem;
+  margin-top: 1.5rem;
+}
+
 .flat main > .project {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
 }
@@ -962,9 +1083,26 @@ html:has(.case[open]) {
     display: none;
   }
 
-  /* Room for the longer title and the sound button. */
-  #intro h1 {
-    font-size: 2rem;
+  /* The title breaks at the plus, and fills the width twice. */
+  .page:not(.flat) #intro .copy {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'name' 'role' 'display' 'about';
+  }
+
+  .name,
+  .role {
+    font-size: 1.375rem;
+  }
+
+  .display {
+    white-space: normal;
+    font-size: min(17.4vw, 12vh);
+    line-height: 0.92;
+    margin-bottom: 1.1rem;
+  }
+
+  .about {
+    font-size: 1rem;
   }
 
   .views {
@@ -1005,8 +1143,54 @@ html:has(.case[open]) {
     animation: none;
   }
 
-  .quotes figure,
-  .page:not(.flat) .arrive {
+  .display > span {
+    animation: none;
+  }
+
+  .quotes figure {
     transition: none !important;
   }
+}
+
+/* The bars for the people share the width between the arrows. */
+@media (max-width: 900px) {
+  .page:not(.flat) .turn {
+    width: 100%;
+  }
+}
+
+/* The clients in the simple version. */
+.flat .clients {
+  justify-content: start;
+  gap: 1.5rem;
+}
+
+.clients a {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 8rem;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  border-radius: 0.75rem;
+}
+
+.clients a:hover {
+  border-color: var(--line);
+}
+
+.clients img {
+  width: 11.5rem;
+  max-width: 78%;
+  height: 3.75rem;
+  object-fit: contain;
+}
+
+.clients svg {
+  position: absolute;
+  top: 0.7rem;
+  right: 0.7rem;
+  width: 1.1rem;
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.5;
 }

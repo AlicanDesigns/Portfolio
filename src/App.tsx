@@ -5,9 +5,10 @@ import { useGSAP } from '@gsap/react'
 import Lenis from 'lenis'
 import logo from './assets/logo.svg'
 import { CaseStudy, Shot } from './CaseStudy'
+import { ClientWall } from './ClientWall'
 import { LivingQuote } from './LivingQuote'
 import { CLIENT_LOGOS, LINKEDIN, pictureUrl, PROJECTS, QUOTES } from './content'
-import { APOLLO, CHAPTERS, CLIENTS, clientSweep, CONTACT, copyAt, copyParts, diveScroll, FLIGHT, introTime, LANDING, pageAt, PGE, scroll, VOICES } from './journey'
+import { APOLLO, CHAPTERS, CLIENTS, CONTACT, copyAt, copyParts, FLIGHT, introTime, INTRO, pageAt, PGE, scroll, STATIONS, VOICES } from './journey'
 import { isMuted, play, setMuted, setStrings, wakeSound } from './sound'
 
 gsap.registerPlugin(ScrollTrigger, useGSAP)
@@ -77,11 +78,13 @@ export default function App() {
   const root = useRef<HTMLDivElement>(null)
   const lenis = useRef<Lenis | null>(null)
   const quotes = useRef<HTMLDivElement>(null)
+  const stopShot = useRef(() => {})
   const [active, setActive] = useState(0)
   const [quote, setQuote] = useState(0)
   const [quiet, setQuiet] = useState(isMuted)
   const [has3D, setHas3D] = useState(canRun3D)
   const [playing, setPlaying] = useState(false)
+  const [covered, setCovered] = useState(false)
   const [project, setProject] = useState(openProject)
   const [setup] = useState(() => ({
     still: matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -95,6 +98,7 @@ export default function App() {
       if (!section) return
       const room = index === CONTACT ? section.offsetHeight - innerHeight : section.offsetHeight
       const top = section.offsetTop + (has3D ? CHAPTERS[index].rest * room : 0)
+      stopShot.current()
       if (lenis.current && !jump) {
         const far = Math.abs(top - scrollY) / innerHeight
         lenis.current.scrollTo(top, { duration: gsap.utils.clamp(1.6, 7, far * 0.75) })
@@ -111,6 +115,7 @@ export default function App() {
 
   const wasOpen = useRef(Boolean(project))
   useEffect(() => {
+    if (project) stopShot.current()
     if (project) lenis.current?.stop()
     else lenis.current?.start()
     document.title = project ? `${project.name}, Alican Tasdemir` : 'Alican Tasdemir, Sr. Designer of Experiences+Interfaces'
@@ -210,6 +215,9 @@ export default function App() {
         scroll.u = u
         setActive(pageAt(u + 0.06))
         if (!has3D) return
+        // The dark corner behind the text comes and goes with the text.
+        const texts = pages.filter(({ i }) => i !== VOICES && i !== CLIENTS)
+        root.current!.style.setProperty('--shade', String(setup.still ? 1 : Math.max(...texts.map(({ i }) => copyAt(i, u)))))
         pages.forEach(({ i, copy }) => {
           const shown = setup.still ? Number(pageAt(u + 0.001) === i) : copyAt(i, u)
           const [come, left] = setup.still ? [shown, 1] : copyParts(i, u)
@@ -217,7 +225,6 @@ export default function App() {
           copy.style.setProperty('--shown', String(shown))
           copy.style.setProperty('--come', String(come))
           copy.style.setProperty('--left', String(left))
-          if (i === CLIENTS) copy.style.setProperty('--sweep', String(setup.still ? 1 : clientSweep(u)))
           copy.classList.toggle('settled', shown > 0.99 || setup.still)
           copy.style.pointerEvents = shown > 0.5 ? 'auto' : 'none'
         })
@@ -238,40 +245,63 @@ export default function App() {
       update()
       if (setup.still || !has3D) return
 
-      // The dive from the intro to PGE is one shot. A single scroll plays all of it, in either direction.
-      const [introPage, pgePage] = ['intro', 'pge'].map((id) => document.getElementById(id)!)
-      const spot = (u: number) => diveScroll(u, introPage.offsetHeight, pgePage.offsetHeight)
-      let dive: gsap.core.Tween | null = null
-      const plunge = (to: number) => {
-        const at = { u: scrollY < introPage.offsetHeight ? introTime(scrollY / introPage.offsetHeight) : PGE + (scrollY - introPage.offsetHeight) / pgePage.offsetHeight }
-        dive = gsap.to(at, {
-          u: to,
-          duration: Math.max(0.5, (to ? 2.7 : 1.9) * (Math.abs(to - at.u) / LANDING)),
-          ease: 'sine.inOut',
-          onUpdate: () => smooth.scrollTo(spot(at.u), { immediate: true, force: true }),
-          onComplete: () => (dive = null),
-        })
+      // The whole ride is made of shots, as in a film. One scroll plays the next shot, or the
+      // one before, and it always ends where there is something to look at.
+      const place = (u: number) => {
+        const page = pages.findLast(({ i }) => i <= u && !(i === INTRO && u >= PGE)) ?? pages[0]
+        const room = page.i === CONTACT ? page.section.offsetHeight - innerHeight : page.section.offsetHeight
+        return page.section.offsetTop + (page.i === INTRO ? u / PGE : u - page.i) * room
       }
-      /** True when the dive takes over from normal scrolling. */
-      const takes = (down: boolean) => {
-        if (dive) return true
-        const end = spot(LANDING)
-        if (down ? scrollY < end - 4 : scrollY > 0 && scrollY <= end + 4) {
-          plunge(down ? LANDING : 0)
-          return true
-        }
-        // Coming back up from further down: stop at the landing first.
-        if (!down && scrollY > end && smooth.targetScroll - 260 < end) {
-          smooth.scrollTo(end)
-          return true
-        }
-        return false
+      let shot: { tween: gsap.core.Tween; down: boolean; to: number } | null = null
+      let queued = false
+      let heard = 0
+      let ended = 0
+      const shoot = (to: number) => {
+        const at = { u: scroll.u }
+        const [end, seconds] = STATIONS[to]
+        const down = end > at.u
+        // Going back takes the time of the shot that is played backwards, but a little quicker.
+        const [from, full] = down ? [STATIONS[to - 1][0], seconds] : [STATIONS[to + 1][0], STATIONS[to + 1][1] * 0.72]
+        const share = Math.min(1, Math.abs(end - at.u) / Math.abs(end - from))
+        shot?.tween.kill()
+        smooth.stop()
+        smooth.start()
+        const tween = gsap.to(at, {
+          u: end,
+          duration: Math.max(0.6, full * Math.sqrt(share)),
+          ease: 'sine.inOut',
+          onUpdate: () => smooth.scrollTo(place(at.u), { immediate: true, force: true }),
+          onComplete: () => {
+            shot = null
+            ended = performance.now()
+            if (queued) go(down)
+          },
+        })
+        shot = { tween, down, to }
+        queued = false
+      }
+      const go = (down: boolean) => {
+        const next = down ? STATIONS.findIndex(([u]) => u > scroll.u + 0.012) : STATIONS.findLastIndex(([u]) => u < scroll.u - 0.012)
+        if (next >= 0) shoot(next)
+      }
+      /** A turn of the wheel, a swipe or a key. */
+      const ask = (down: boolean, fresh: boolean) => {
+        if (shot) {
+          if (shot.down !== down) {
+            if (fresh) shoot(shot.to + (down ? 1 : -1))
+          } else if (fresh && shot.tween.progress() > 0.45) queued = true
+        } else if (fresh || performance.now() - ended > 700) go(down)
       }
       const smooth: Lenis = new Lenis({
         lerp: 0.08,
         virtualScroll: ({ deltaY, event }) => {
-          if (openProject() || event.ctrlKey || (!deltaY && !dive) || !takes(deltaY > 0)) return true
+          if (openProject() || event.ctrlKey) return true
           if (event.cancelable) event.preventDefault()
+          // Trackpads keep sending events after a swipe. Only a new movement counts.
+          const now = performance.now()
+          const fresh = now - heard > 140
+          heard = now
+          if (Math.abs(deltaY) > 0.5) ask(deltaY > 0, fresh)
           return false
         },
       })
@@ -281,7 +311,14 @@ export default function App() {
         if ((!down && !up) || event.altKey || event.ctrlKey || event.metaKey || openProject()) return
         // Space presses a button when one is selected.
         if (event.key === ' ' && (event.target as Element).closest('a, button')) return
-        if (takes(down)) event.preventDefault()
+        event.preventDefault()
+        ask(down, !event.repeat)
+      }
+      // A click on a chapter, or a pull at the scrollbar, ends the shot.
+      stopShot.current = () => {
+        shot?.tween.kill()
+        shot = null
+        queued = false
       }
       window.addEventListener('keydown', onKey)
       lenis.current = smooth
@@ -293,7 +330,7 @@ export default function App() {
       return () => {
         gsap.ticker.remove(tick)
         window.removeEventListener('keydown', onKey)
-        dive?.kill()
+        stopShot.current()
         smooth.destroy()
         lenis.current = null
       }
@@ -321,7 +358,7 @@ export default function App() {
         <div className="stage" aria-hidden="true">
           <SceneGuard onFail={() => setHas3D(false)}>
             <Suspense fallback={null}>
-              <Scene still={setup.still} light={setup.light} paused={Boolean(project)} />
+              <Scene still={setup.still} light={setup.light} paused={Boolean(project) || covered} />
             </Suspense>
           </SceneGuard>
         </div>
@@ -329,8 +366,7 @@ export default function App() {
 
       <header className="top">
         <a className="brand" href="#intro">
-          <img src={logo} alt="" width="30" height="30" />
-          <span>Alican Tasdemir</span>
+          <img src={logo} alt="Alican Tasdemir, back to the start" width="30" height="30" />
         </a>
         <p className="views">
           {has3D ? <a href="?simple">Simple version</a> : <a href={location.pathname}>3D version</a>}
@@ -370,23 +406,27 @@ export default function App() {
         <section id="intro" style={size(0)}>
           <div className="copy">
             <h1>
-              Alican Tasdemir
-              <br />
-              Sr. Designer of
-              <br />
-              Experiences
-              <wbr />
-              <span className="plus">+</span>Interfaces
+              <span className="name">Alican Tasdemir</span> <span className="role">Sr. Designer of</span>{' '}
+              <span className="display" aria-label="Experiences+Interfaces">
+                {[...'Experiences+Interfaces'].map((letter, i) => (
+                  <Fragment key={i}>
+                    <span className={i < 11 ? 'thin' : i > 11 ? 'bold' : 'plus'} style={{ '--n': i } as CSSProperties} aria-hidden="true">
+                      {letter}
+                    </span>
+                    {i === 11 && <wbr />}
+                  </Fragment>
+                ))}
+              </span>
             </h1>
-            <p>
-              I help transform business and user needs into intuitive digital experiences through creative &amp; empathetic UX design.
-            </p>
-            <p>
-              Currently at{' '}
-              <a href="https://www.hcltech.com/" target="_blank" rel="noreferrer">
-                HCLTech
-              </a>
-            </p>
+            <div className="about">
+              <p>I help transform business and user needs into intuitive digital experiences through creative &amp; empathetic UX design.</p>
+              <p className="now">
+                Currently at{' '}
+                <a href="https://www.hcltech.com/" target="_blank" rel="noreferrer">
+                  HCLTech
+                </a>
+              </p>
+            </div>
             {has3D && <p className="hint">{setup.still ? 'Scroll to see my work' : 'Scroll to fall in'}</p>}
           </div>
         </section>
@@ -443,7 +483,7 @@ export default function App() {
                 </figure>
               ))}
             </div>
-            {has3D && !setup.still && !setup.light && <p className="play">Sweep through the words, or press and hold to gather them</p>}
+            {has3D && !setup.still && <p className="play">Sweep through the words, or press and hold to gather them</p>}
             {has3D && (
               <div className="turn" role="group" aria-label="Choose a quote">
                 <button type="button" className="arrow" aria-label="Previous quote" aria-disabled={quote === 0} onClick={() => showQuote(quote - 1)}>
@@ -469,12 +509,10 @@ export default function App() {
 
         <section id="clients" style={size(CLIENTS)}>
           <div className="copy">
-            <div className="clients-title">
-              <h2>I worked for</h2>
-            </div>
-            <ul className="clients">
-              {CLIENT_LOGOS.map((client, i) => (
-                <li key={client.name} style={{ '--col': i % 3 } as CSSProperties}>
+            <h2 className="sr-only">Clients</h2>
+            {has3D ? <ClientWall still={setup.still} onCovered={setCovered} /> : <ul className="clients">
+              {CLIENT_LOGOS.map((client) => (
+                <li key={client.name}>
                   <a href={client.url} target="_blank" rel="noreferrer" aria-label={`${client.name} (opens in a new tab)`}>
                     <img src={pictureUrl('clients', client.logo)} alt="" />
                     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -483,7 +521,7 @@ export default function App() {
                   </a>
                 </li>
               ))}
-            </ul>
+            </ul>}
           </div>
         </section>
 

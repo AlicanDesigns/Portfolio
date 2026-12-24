@@ -18,13 +18,13 @@ const ANCHORS = [
 const STRETCHES: [string | number, string | number, number, number, number, number][] = [
   [0, 'about', 0.9, 2.1, 0.024, 900],
   ['about', 'pole4', 0.2, 3.25, 0.032, 700],
-  ['pole4', 'mapEnd', 2.5, 4.25, 0.05, 1300],
-  ['mapEnd', 'waveIn', 3.6, 5.35, 0.036, 800],
-  ['waveIn', 'stringIn', 4.7, 6.35, 0.028, 1000],
+  ['pole4', 'mapEnd', 2.5, 4.0, 0.05, 1300],
+  ['mapEnd', 'waveIn', 3.3, 5.0, 0.036, 1000],
+  ['waveIn', 'stringIn', 4.99, 6.35, 0.028, 1000],
   ['stringIn', 'stringOut', 5.7, 7.1, 0.03, 500],
   ['stringOut', 'quote5', 6.6, 8.2, 0.032, 700],
   ['quote5', 'clientsIn', 7.6, 8.9, 0.032, 600],
-  ['clientsIn', 'logoIn', 7.9, 10.1, 0.036, 600],
+  ['clientsIn', 'logoIn', 8.4, 10.1, 0.036, 600],
   ['logoIn', 'logoOut', 8.6, 10.1, 0.05, 1200],
 ]
 
@@ -38,9 +38,9 @@ const LAMPS: Lamp[][] = [
   [lamp([-5, 5, 6], '#5fa8ff', 45, 22), lamp([10, -3, 5], '#ff4f9a', 60, 22), lamp([3, -8, 6], '#8a5cff', 40, 22)],
   [2, 3.2, 6.4].map((i) => lamp(onLine(i), '#2f9dff', 55, 16)),
   [lamp([-10, -20, -112], '#ffb35c', 160, 30), lamp([12, -20, -114], '#ffb35c', 160, 30), lamp([4, -14, -96], '#9fd0ff', 80, 26)],
-  [lamp([6, -17, -215], '#ffd27a', 260, 40), lamp([0, -15, -245], '#ffd27a', 260, 42), lamp([2, -16, -272], '#cfe4ff', 260, 40)],
+  [lamp([13, -18, -246], '#ffd9a0', 300, 40), lamp([-3, -19, -243], '#ffe6c0', 220, 34), lamp([4, -17, -268], '#bcd8ff', 260, 34)],
   [lamp([13, -20, -349], '#ffffff', 560, 44), lamp([-3, -20.5, -350], '#cfe0ff', 420, 44), lamp([-9, -25, -347], '#fff1dc', 200, 34)],
-  [lamp([10, -24, -422], '#ff9a5c', 160, 34), lamp([-8, -25, -422], '#ff6f7d', 120, 30), lamp([2, -29, -424], '#5ab8ff', 60, 18)],
+  [lamp([10, -24, -422], '#5cffc0', 130, 34), lamp([-8, -25, -422], '#8affd9', 110, 30), lamp([2, -29, -424], '#5ab8ff', 60, 18)],
   [lamp([6, -17, -482], '#ff4a3a', 220, 34), lamp([-6, -19, -492], '#ff2a2a', 220, 34), lamp([0, -20, -472], '#ffd9c0', 90, 20)],
   [lamp([-4, -14, -582], '#5aa8ff', 130, 30), lamp([12, -14, -582], '#8f9dff', 130, 30), lamp([4, -25, -582], '#5aa8ff', 90, 26)],
   [lamp([-9, 3, -652], '#5aa8ff', 110, 30), lamp([9, 3, -652], '#8f9dff', 110, 30), lamp([0, -8, -652], '#5aa8ff', 80, 26)],
@@ -246,7 +246,7 @@ export function GuideLine({ still }: { still: boolean }) {
     // Lamps dim, move and come back while the picture is rippling between chapters.
     const chapter = MathUtils.clamp(Math.floor(ride.u + 0.02), 0, LAMPS.length - 1)
     const edge = Math.abs(ride.u + 0.02 - Math.round(ride.u + 0.02))
-    const strength = ride.u < 1.2 ? 1 : MathUtils.smoothstep(edge, 0, 0.08)
+    const strength = ride.u < 1.2 ? 1 : MathUtils.smoothstep(edge, 0, 0.03)
     lamps.current.children.forEach((child, i) => {
       const { at, color, power, reach } = LAMPS[chapter][i]
       const light = child as PointLight

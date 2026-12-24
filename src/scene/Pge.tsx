@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { AdditiveBlending, InstancedMesh, MathUtils, Object3D, Shape, ShaderMaterial } from 'three'
+import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, InstancedMesh, MathUtils, Mesh, Object3D, Quaternion, Shape, ShaderMaterial, Vector3 } from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { PGE, POLES } from '../journey'
 import { fogUniforms } from './Atmosphere'
 import { ride } from './ride'
@@ -31,7 +32,7 @@ const HOUSES = (() => {
       d: 1 + next(),
       seed: next(),
     }
-  }).filter((h) => !POLES.some((pole) => Math.abs(pole[0] - h.x) < 1.6 && Math.abs(pole[2] - h.z) < 2))
+  }).filter((h) => !POLES.some((pole) => Math.abs(pole[0] - h.x) < 3.2 && Math.abs(pole[2] - h.z) < 3.4))
 })()
 
 const lightVertex = /* glsl */ `
@@ -107,7 +108,7 @@ function Town() {
   useFrame(({ gl, size }) => {
     if (Math.abs(ride.u - 2.5) > 1) return
     // Before and after this chapter the line is elsewhere, so its position means nothing here.
-    material.uniforms.uTipX.value = ride.u > 2.66 ? 100 : ride.u < 1.9 ? -100 : ride.tip.x
+    material.uniforms.uTipX.value = ride.u > 2.93 ? 100 : ride.u < 1.9 ? -100 : ride.tip.x
     material.uniforms.uScale.value = size.height * gl.getPixelRatio()
   })
 
@@ -168,26 +169,202 @@ function Ridges() {
 }
 const hex = (color: string) => [1, 3, 5].map((i) => (parseInt(color.slice(i, i + 2), 16) / 255) ** 2.2)
 
-function Pole({ at }: { at: [number, number, number] }) {
-  const height = at[1] - GROUND
+// --- The towers -------------------------------------------------------------
+
+const TOWER = 15.4
+/** Half the width of a tower at a height. It narrows quickly, then hardly at all. */
+const half = (y: number) => MathUtils.lerp(1.75, 0.42, Math.min(y / 9.2, 1)) - Math.max(0, y - 9.2) * 0.022
+/** The arms: height, and how far they reach to both sides. */
+const ARMS: [number, number][] = [[10.2, 3.1], [12, 3.9], [13.8, 2.7]]
+
+/** One tower of steel struts. aUp says how high each point is, for the light that climbs it. */
+const tower = (() => {
+  let made: BufferGeometry | null = null
+  return () => {
+    if (made) return made
+    const parts: BufferGeometry[] = []
+    const a = new Vector3()
+    const b = new Vector3()
+    const strut = (from: number[], to: number[], thick: number) => {
+      a.fromArray(from)
+      b.fromArray(to)
+      const bar = new BoxGeometry(thick, a.distanceTo(b) + thick * 0.5, thick)
+      const turn = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), b.clone().sub(a).normalize())
+      parts.push(bar.applyQuaternion(turn).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2))
+    }
+    const levels = [0, 2.6, 4.9, 6.9, 8.6, 10.2, 11.1, 12, 12.9, 13.8, TOWER]
+    for (let i = 0; i < levels.length - 1; i++) {
+      const [y0, y1] = [levels[i], levels[i + 1]]
+      const [w0, w1] = [half(y0), i === levels.length - 2 ? 0.05 : half(y1)]
+      for (const [sx, sz] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) {
+        strut([sx * w0, y0, sz * w0], [sx * w1, y1, sz * w1], 0.11)
+        // Each side of the tower: a cross, and a bar on top.
+        const [tx, tz] = [-sz, sx]
+        strut([sx * w0, y0, sz * w0], [tx * w1, y1, tz * w1], 0.055)
+        strut([tx * w0, y0, tz * w0], [sx * w1, y1, sz * w1], 0.055)
+        strut([sx * w1, y1, sz * w1], [tx * w1, y1, tz * w1], 0.055)
+      }
+    }
+    for (const [y, reach] of ARMS)
+      for (const side of [-1, 1]) {
+        const w = half(y)
+        const end = [0, y + 0.12, side * reach]
+        for (const sx of [-1, 1]) {
+          strut([sx * w, y, side * w], end, 0.07)
+          strut([sx * w, y + 0.85, side * w], end, 0.06)
+          for (const k of [0.3, 0.6]) {
+            const low = [sx * w * (1 - k), MathUtils.lerp(y, end[1], k), side * MathUtils.lerp(w, reach, k)]
+            strut(low, [low[0], MathUtils.lerp(y + 0.85, end[1], k), low[2]], 0.045)
+          }
+        }
+      }
+    made = mergeGeometries(parts)!
+    const p = made.attributes.position
+    made.setAttribute('aUp', new BufferAttribute(Float32Array.from({ length: p.count }, (_, i) => p.getY(i) / TOWER), 1))
+    return made
+  }
+})()
+
+const towerVertex = /* glsl */ `
+  attribute float aUp;
+  varying float vUp;
+  varying vec3 vNormal;
+  varying vec3 vAt;
+  varying float vDist;
+  void main() {
+    vUp = aUp;
+    vAt = position;
+    vNormal = mat3(modelMatrix) * normal;
+    vec4 view = modelViewMatrix * vec4(position, 1.0);
+    vDist = -view.z;
+    gl_Position = projectionMatrix * view;
+  }
+`
+const towerFragment = /* glsl */ `
+  uniform float uSince;
+  uniform float uTime;
+  uniform vec3 uFogColor;
+  uniform float uFogNear;
+  uniform float uFogFar;
+  varying float vUp;
+  varying vec3 vNormal;
+  varying vec3 vAt;
+  varying float vDist;
+  void main() {
+    vec3 n = normalize(vNormal);
+    vec3 color = vec3(0.05, 0.07, 0.09) * (0.35 + 0.65 * max(dot(n, normalize(vec3(-0.4, 0.7, 0.6))), 0.0));
+    // The current strikes the top and races down the steel, ring after ring.
+    float on = smoothstep(0.0, 0.5, uSince);
+    float down = 1.0 - uSince * 0.28;
+    float front = exp(-pow((vUp - down) * 9.0, 2.0)) * step(0.0, uSince) * step(uSince, 5.0);
+    float lit = smoothstep(down - 0.02, down + 0.12, vUp) * on;
+    float rings = pow(0.5 + 0.5 * sin(vUp * 26.0 + uTime * 5.0), 14.0);
+    float hum = 0.85 + 0.15 * sin(uTime * 60.0);
+    vec3 blue = vec3(0.16, 0.62, 1.7);
+    color += blue * lit * (0.1 + 0.4 * vUp * vUp + rings * 0.75) * hum;
+    color += vec3(1.2, 2.4, 4.6) * front;
+    gl_FragColor = vec4(mix(color, uFogColor, smoothstep(uFogNear, uFogFar, vDist)), 1.0);
+  }
+`
+const discFragment = /* glsl */ `
+  uniform float uSince;
+  uniform float uTime;
+  uniform float uSeed;
+  varying vec2 vUv;
+  float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
+  float noise(float x) { float i = floor(x), f = fract(x); return mix(hash(i), hash(i + 1.0), f * f * (3.0 - 2.0 * f)) * 2.0 - 1.0; }
+  // A bolt from the wire to the end of an arm: a line that jumps around.
+  float bolt(vec2 p, vec2 a, vec2 b, float seed) {
+    vec2 d = b - a;
+    float k = clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0);
+    float strike = floor(uTime * 14.0) + seed * 17.0 + uSeed * 31.0;
+    float wild = (noise(k * 5.0 + strike * 9.1) * 0.11 + noise(k * 17.0 + strike * 3.7) * 0.045) * sin(k * 3.1416);
+    float off = abs(dot(p - a, normalize(vec2(-d.y, d.x))) - wild);
+    float ends = step(0.0, dot(p - a, d)) * step(dot(p - b, d), 0.0);
+    return (0.0045 / (off + 0.0025) * 0.4 + exp(-off * 60.0) * 0.5) * ends * step(0.4, hash(strike + 0.3));
+  }
+  void main() {
+    vec2 p = vUv * 2.0 - 1.0;
+    float r = length(p);
+    float near = step(0.0, uSince);
+    // Arcs while the current jumps over, then only now and then.
+    float burst = near * exp(-uSince * 0.55);
+    float rest = near * step(0.93, hash(floor(uTime * 3.0) + uSeed * 9.0)) * 0.5;
+    float arcs = bolt(p, vec2(0.0, 0.04), vec2(-0.62, -0.1), 1.0) + bolt(p, vec2(0.0, 0.04), vec2(0.62, -0.1), 2.0)
+      + bolt(p, vec2(0.0, 0.04), vec2(-0.8, -0.4), 3.0) + bolt(p, vec2(0.0, 0.04), vec2(0.8, -0.4), 4.0);
+    vec3 color = vec3(0.7, 1.3, 2.6) * arcs * (burst * 1.8 + rest);
+    // A shock wave and a halo.
+    float ring = uSince * 0.42;
+    color += vec3(0.3, 0.9, 2.2) * exp(-pow((r - ring) * 16.0, 2.0)) * near * exp(-uSince * 1.5) * 1.3;
+    color += vec3(0.12, 0.45, 1.2) * exp(-r * 4.2) * near * (0.16 + 1.3 * exp(-uSince * 1.1));
+    gl_FragColor = vec4(color * smoothstep(1.0, 0.75, r), 1.0);
+  }
+`
+/** Sparks that rain down from the top. */
+const sparkVertex = /* glsl */ `
+  attribute vec4 aSpark;
+  uniform float uSince;
+  uniform float uScale;
+  varying float vHot;
+  void main() {
+    float t = uSince * 0.42 - aSpark.w * 0.8;
+    vHot = step(0.0, t) * max(0.0, 1.0 - t / 1.5);
+    vec3 p = vec3(0.0, 0.1, 0.0) + vec3(aSpark.x, aSpark.y + 1.2, aSpark.z) * 3.6 * t - vec3(0.0, 4.6 * t * t, 0.0);
+    vec4 view = modelViewMatrix * vec4(p, 1.0);
+    gl_PointSize = vHot > 0.0 ? 0.085 * uScale / -view.z : 0.0;
+    gl_Position = projectionMatrix * view;
+  }
+`
+
+function Pole({ at, index }: { at: [number, number, number]; index: number }) {
+  const { steel, disc, sparks, spray } = useMemo(() => {
+    const since = { value: -10 }
+    const time = { value: 0 }
+    const next = random(index + 41)
+    const spray = new BufferGeometry()
+    spray.setAttribute('position', new BufferAttribute(new Float32Array(270), 3))
+    spray.setAttribute('aSpark', new BufferAttribute(Float32Array.from({ length: 360 }, (_, i) => (i % 4 === 3 ? next() : next() * 2 - 1)), 4))
+    const add = { transparent: true, depthWrite: false, blending: AdditiveBlending }
+    return {
+      steel: new ShaderMaterial({ uniforms: { uSince: since, uTime: time, ...fogUniforms }, vertexShader: towerVertex, fragmentShader: towerFragment }),
+      disc: new ShaderMaterial({ uniforms: { uSince: since, uTime: time, uSeed: { value: index } }, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: discFragment, ...add }),
+      sparks: new ShaderMaterial({
+        uniforms: { uSince: since, uScale: { value: 900 } },
+        vertexShader: sparkVertex,
+        fragmentShader: 'varying float vHot; void main() { float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(mix(vec3(3.0, 1.1, 0.25), vec3(3.0, 3.4, 4.2), vHot * vHot) * smoothstep(0.5, 0.1, d) * vHot, 1.0); }',
+        ...add,
+      }),
+      spray,
+    }
+  }, [index])
+  const face = useRef<Mesh>(null)
+  const passed = useRef(0)
+  useFrame(({ clock, camera, gl, size }, delta) => {
+    if (Math.abs(ride.u - 2.5) > 1) return
+    // How far the current is past this tower. Once it has jumped over, time takes it further, so the
+    // show plays out even when the scrolling stops.
+    const beyond = ride.u > 2.995 ? 50 : ride.u < 1.9 ? -10 : ride.tip.x - at[0]
+    passed.current = beyond > 0 ? passed.current + Math.min(delta, 0.05) * 2.2 : 0
+    steel.uniforms.uSince.value = beyond > 0 ? Math.max(passed.current, Math.min(beyond * 0.35, 6)) : beyond
+    steel.uniforms.uTime.value = clock.elapsedTime
+    sparks.uniforms.uScale.value = size.height * gl.getPixelRatio()
+    face.current?.quaternion.copy(camera.quaternion)
+  })
   return (
     <group position={at}>
-      <mesh position-y={-height / 2 - 0.25}>
-        <cylinderGeometry args={[0.14, 0.22, height, 8]} />
-        <meshStandardMaterial color="#1d1712" roughness={0.9} />
+      <mesh geometry={tower()} material={steel} position-y={-(at[1] - GROUND) - 0.15} rotation-y={0.35} />
+      {ARMS.flatMap(([y, reach]) =>
+        [-1, 1].map((side) => (
+          <mesh key={y + side} position={[Math.sin(0.35) * side * reach, y - TOWER - 0.3, Math.cos(0.35) * side * reach]}>
+            <cylinderGeometry args={[0.07, 0.11, 0.62, 8]} />
+            <meshStandardMaterial color="#9fb6c4" roughness={0.15} metalness={0.4} />
+          </mesh>
+        )),
+      )}
+      <mesh ref={face} material={disc}>
+        <planeGeometry args={[11, 11]} />
       </mesh>
-      {[-0.55, -1.5].map((y, i) => (
-        <mesh key={y} position-y={y} rotation-y={0.35}>
-          <boxGeometry args={[0.16, 0.16, 4 - i]} />
-          <meshStandardMaterial color="#1d1712" roughness={0.9} />
-        </mesh>
-      ))}
-      {[-1.7, 0, 1.7].map((z) => (
-        <mesh key={z} position={[z * 0.34, z ? -0.3 : -0.2, z]}>
-          <cylinderGeometry args={[0.09, 0.13, 0.36, 10]} />
-          <meshStandardMaterial color="#9fb6c4" roughness={0.15} metalness={0.4} />
-        </mesh>
-      ))}
+      <points geometry={spray} material={sparks} frustumCulled={false} />
     </group>
   )
 }
@@ -201,18 +378,18 @@ const PHONES = [
 export function Pge({ still }: { still: boolean }) {
   return (
     <>
-    <Chapter index={PGE} before={1.05} after={0.05}>
+    <Chapter index={PGE} before={1.05} after={0}>
       <mesh position={[0, GROUND, -130]} rotation-x={-Math.PI / 2}>
         <planeGeometry args={[240, 90]} />
         <meshStandardMaterial color="#060c14" roughness={0.95} />
       </mesh>
       <Ridges />
       <Town />
-      {POLES.map((pole) => (
-        <Pole key={pole[0]} at={pole} />
+      {POLES.map((pole, i) => (
+        <Pole key={pole[0]} at={pole} index={i} />
       ))}
     </Chapter>
-    <Chapter index={PGE} before={0.35} after={0.05}>
+    <Chapter index={PGE} before={0.35} after={0}>
       {PHONES.map(({ names, x, y, z, turn, show }, i) => (
         <Float key={x} at={[x, y, z]} turn={[0, turn, 0]} seed={i} still={still}>
           <Screen
@@ -225,7 +402,7 @@ export function Pge({ still }: { still: boolean }) {
             project="pge"
             chapter={PGE}
             show={show}
-            step={() => MathUtils.smoothstep(ride.u, 2.42 + i * 0.05, 2.54 + i * 0.05)}
+            step={() => MathUtils.smoothstep(ride.u, 2.44 + i * 0.06, 2.56 + i * 0.06)}
           />
         </Float>
       ))}

@@ -20,6 +20,8 @@ export const ride = {
   focus: new Vector3(),
   /** 1 while there are designs on screen, so the air in front of them stays clear. */
   calm: 0,
+  /** Where the headlight of the locomotive is. */
+  headlight: new Vector3(26, -24, -360),
   /** The chosen quote, eased, so the camera glides from person to person. */
   quote: 0,
   /** How strongly the line vibrates while it is a guitar string. */

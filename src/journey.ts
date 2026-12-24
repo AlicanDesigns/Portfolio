@@ -21,14 +21,23 @@ export const CONTACT = 9
 export const CHAPTERS = [
   { id: 'intro', label: 'Intro', height: 60, rest: 0 },
   { id: 'flight', label: '', height: 0, rest: 0 },
-  { id: 'pge', label: 'PGE', height: 480, rest: 0.62 },
-  { id: 'shop-map', label: 'Shop Map', height: 580, rest: 0.74 },
-  { id: 'spe', label: 'SP&E', height: 460, rest: 0.55 },
-  { id: 'chat', label: 'AI booking', height: 460, rest: 0.62 },
-  { id: 'apollo', label: 'Apollo', height: 440, rest: 0.55 },
-  { id: 'voices', label: 'Voices', height: 240, rest: 0.4 },
-  { id: 'clients', label: 'Clients', height: 200, rest: 0.55 },
+  { id: 'pge', label: 'PGE', height: 300, rest: 0.3 },
+  { id: 'shop-map', label: 'Shop Map', height: 300, rest: 0.42 },
+  { id: 'spe', label: 'SP&E', height: 360, rest: 0.24 },
+  { id: 'chat', label: 'AI booking', height: 260, rest: 0.28 },
+  { id: 'apollo', label: 'Apollo', height: 220, rest: 0.42 },
+  { id: 'voices', label: 'Voices', height: 200, rest: 0.42 },
+  { id: 'clients', label: 'Clients', height: 200, rest: 0.45 },
   { id: 'contact', label: 'Contact', height: 260, rest: 0.95 },
+]
+
+/**
+ * The moments where the ride comes to rest. One scroll plays everything from one
+ * to the next, like a shot in a film: [moment, seconds it takes to get there].
+ */
+export const STATIONS: [number, number][] = [
+  [0, 0], [LANDING, 2.7], [2.74, 2.6], [3.42, 3.6], [3.66, 1.3], [4.24, 3.6], [4.54, 1.7], [4.76, 1.7],
+  [5.28, 3.4], [5.58, 1.4], [6.42, 3.6], [7.42, 3.6], [8.45, 2.6], [9.95, 4.2],
 ]
 
 // --- The line -------------------------------------------------------------
@@ -55,6 +64,12 @@ export const POLES: Point[] = [-26, -12, 2, 16, 30].map((x, i) => [x, -12.2, -11
 
 /** The railway in the SP&E scene. The line lies on it, as one of the rails. */
 export const TRACK = { y: -27.3, z: -360 }
+
+/** The tunnel from the shop map to the locomotive: its axis, and where it begins and ends. */
+export const TUNNEL = { x: -7.8, y: -24, from: -303, to: -338.5, radius: 3.5 }
+
+/** The sound hole of the guitar. The way to the quotes leads into it. */
+export const SOUND_HOLE = { y: -24.9, z: -556, radius: 5.4 }
 
 /** The quotes chapter. The line runs along here as a sound wave, below the words: middle, height, depth. */
 export const QUOTE_LINE: Point = [0.6, -24.1, -590]
@@ -103,7 +118,7 @@ POLES.forEach((pole, i) => {
   const next = POLES[i + 1]
   if (next) add([(pole[0] + next[0]) / 2, pole[1] - 1.7, (pole[2] + next[2]) / 2])
 })
-add([33, -20, -165], [18, -24.5, -187])
+add([34, -20, -165], [18, -24.5, -187])
 const rail = 0.12
 addStraight(
   [onMap(40, 466, rail), onMap(576, 466, rail), onMap(718, 341, rail), onMap(935, 310.5, rail), onMap(1460, 310.5, rail), onMap(1577, 146, rail), onMap(1774, 146, rail)],
@@ -111,7 +126,8 @@ addStraight(
 )
 mark('mapEnd')
 marks.mapStart = points.findIndex((p) => p.z === onMap(40, 466)[2])
-add([-15, -25, -322], [-30, -27, -346], [-23, TRACK.y + 0.02, -359.5], [-14, TRACK.y + 0.02, -359.5])
+// Through the tunnel, and round a bend onto the track of the next chapter.
+add([TUNNEL.x, -25.86, -316], [TUNNEL.x, -25.9, -334], [-13, -26.6, -345], [-24, -27.1, -350], [-29, TRACK.y + 0.02, -355.5], [-24, TRACK.y + 0.02, -359.5], [-14, TRACK.y + 0.02, -359.5])
 mark('locoIn')
 add([0, TRACK.y + 0.02, -359.5], [13, TRACK.y + 0.02, -359.5], [27, TRACK.y + 0.02, -359.5])
 mark('locoOut')
@@ -124,7 +140,7 @@ add([-15, -25, -448], [-4, -23.9, -459], [stringX, STRING_Y, -467])
 mark('stringIn')
 add([stringX, STRING_Y, -490], [stringX, STRING_Y, -515], [stringX, STRING_Y, -540])
 mark('stringOut')
-add([-6, -24.4, -556], [-19, -22, -577], [-11, QUOTE_LINE[1] - 0.05, QUOTE_LINE[2]], [-1, QUOTE_LINE[1], QUOTE_LINE[2]])
+add([stringX, STRING_Y - 0.1, -549], [-0.4, -26.5, -555], [-0.8, -36, -558], [-16, -32, -574], [-11, QUOTE_LINE[1] - 0.05, QUOTE_LINE[2]], [-1, QUOTE_LINE[1], QUOTE_LINE[2]])
 QUOTE_ENDS.forEach((end, i) => {
   add(end)
   mark('quote' + i)
@@ -230,46 +246,62 @@ const cameraKeys = smoothKeys([
   [2.0, -6.3, -17.3, -85.6, 2, -17.3, -112],
   // PGE
   [2.2, -5.6, -17.6, -87.6, 1.9, -17.4, -112],
-  [2.45, -3, -18.2, -89, 1.6, -18.1, -112],
-  [2.78, 0, -18, -90.5, 1.6, -18, -112],
-  [2.93, -3, -4, -120, -3, -11, -158],
-  [3.03, -4, -1.5, -164, 1, -17, -204],
-  // Shop Map
-  [3.15, 0.6, -19.6, -180, 3.8, -20.6, -200],
-  [3.27, 3.4, -20.4, -188, 6, -21.2, -202],
-  [3.42, 8.6, -21.6, -211, 7, -25.2, -231],
-  [3.58, 5, -20.6, -239, 2.6, -24.6, -260],
-  [3.72, -3.4, -17.8, -253, 3.4, -20.6, -280],
-  [3.86, -2.6, -17.4, -255.5, 3.6, -20.4, -280],
-  [4.0, -15, -13, -298, -6, -23, -340],
+  [2.3, -4.4, -17.9, -88.4, 1.8, -17.7, -112],
+  [2.74, 0, -17.8, -90.5, 1.8, -17.8, -112],
+  // After the current, up to the last tower. The lightning there covers a cut.
+  [2.88, 14, -14.6, -106, 27, -12.6, -131],
+  [2.97, 24.5, -11.6, -118, 30, -12.2, -131],
+  [2.992, 26, -11.5, -120, 30, -12.2, -131],
+  // Shop Map: high above the tracks that the lightning has drawn, then down into the yard
+  [3.008, 2, 22, -242, 2, -26, -249],
+  [3.08, 2.4, 14, -240, 2.6, -26, -250],
+  [3.24, 4, -13, -229, 4, -25, -252],
+  [3.38, 0.2, -20.9, -234.5, 4.6, -21.2, -262],
+  [3.68, 1.2, -20.7, -236, 4.8, -20.9, -262],
+  // After the locomotive, through the tunnel
+  [3.8, -4.6, -22.4, -255, -6.4, -24, -290],
+  [3.9, -7.6, -23.6, -282, -7.8, -24, -320],
+  [4.0, -7.8, -23.7, -308, -7.8, -23.9, -345],
+  [4.1, -7.9, -23.5, -330, -7.8, -23.7, -360],
   // SP&E
   // The camera travels past three large screens, with the train below.
-  [4.18, -8, -23.4, -341.5, -7.6, -23.5, -360],
-  [4.36, -7.4, -23.4, -341.5, -7, -23.5, -360],
+  [4.2, -7.8, -23.4, -341.5, -7.3, -23.5, -360],
+  [4.32, -7.2, -23.4, -341.5, -6.8, -23.5, -360],
   [4.5, 3.8, -23.4, -341.5, 3.8, -23.5, -360],
-  [4.6, 4.6, -23.4, -341.5, 4.6, -23.5, -360],
-  [4.74, 15.2, -23.4, -341.5, 14.8, -23.5, -360],
-  [4.84, 15.8, -23.3, -342, 15, -23.5, -360],
-  [4.96, 25, -19.5, -358, 16, -26, -396],
-  [5.06, 12, -25, -388, 4, -28, -432],
-  // AI booking
-  [5.2, -2.6, -28.8, -408, 2, -27.6, -432],
-  [5.78, 1, -28.3, -411, 2.6, -27.4, -432],
-  [5.94, -7, -25.5, -438, -4, -24, -475],
-  // Apollo
-  [6.1, -1.4, -20.6, -466, 0, -23.2, -490],
-  [6.3, -3.4, -20.6, -474.5, 1.6, -21.8, -497],
-  [6.78, -2, -20.8, -477.5, 2, -21.8, -498],
-  [6.95, -4, -17.5, -530, 0, -18, -575],
+  [4.58, 4.4, -23.4, -341.5, 4.4, -23.5, -360],
+  [4.72, 15.2, -23.4, -341.5, 14.8, -23.5, -360],
+  [4.8, 16, -23.4, -342, 15.4, -23.5, -360],
+  // Round the front of the locomotive, straight into its headlight
+  [4.9, 38, -23.6, -347, 27, -24.4, -360],
+  [4.97, 43, -23.9, -357.5, 34, -24, -360],
+  [4.992, 41, -23.95, -359, 34, -24, -360],
+  // AI booking: the light has become the moon
+  [5.008, -6, -22, -404, -30, -9, -470],
+  [5.06, -6, -23, -404.5, -24, -14, -455],
+  [5.22, -2.6, -28.6, -408, 2, -27.6, -432],
+  [5.62, -0.4, -28.4, -409.6, 2.4, -27.5, -432],
+  // Under water, along the voice
+  [5.86, -2.4, -30.2, -419, -6, -30.6, -436],
+  [5.96, -4, -34, -424, -9, -34, -440],
+  [5.992, -5, -35, -426, -10, -35, -440],
+  // Apollo: up out of it again, along the strings
+  [6.008, -1.4, -27, -452, -0.6, -25, -480],
+  [6.1, -1.2, -22.6, -460, -0.2, -23.6, -490],
+  [6.32, -3.2, -20.6, -474.5, 1.6, -21.8, -497],
+  [6.6, -2.4, -20.7, -476, 1.8, -21.8, -497.6],
+  // Down the neck and into the sound hole
+  [6.8, -0.6, -17.4, -512, 0, -23.4, -546],
+  [6.91, 0, -15.6, -542, 0, -25, -556],
+  [6.97, 0, -20, -552, 0, -34, -557],
+  [6.992, 0, -27, -554.6, 0, -40, -557.4],
   // Voices
-  [7.14, 0.6, -19.8, -571.4, 0.6, -19.8, -590],
+  [7.008, 0.6, -20.4, -556, 0.6, -20.2, -590],
+  [7.18, 0.6, -19.8, -571.4, 0.6, -19.8, -590],
   [7.76, 0.6, -19.8, -571.2, 0.6, -19.8, -590],
-  // Clients: straight at the line, so it crosses the exact middle of the screen
-  [7.97, -4, -6, -628, -4, -3, -660],
-  [8.14, 0, -2, -641, 0, -2, -660],
-  [8.76, 0, -2, -641.4, 0, -2, -660],
+  // Clients: the posters cover everything, so the camera moves on unseen
+  [8.1, 0, 10, -676, 0, 15, -720],
+  [8.8, -3, 13.5, -682, 0.6, 15.4, -720],
   // Contact
-  [8.97, -5, 12.5, -680, 0, 15, -720],
   [9.2, 0, 15.4, -696, 1.2, 15.4, -720],
   [10, 0.4, 16, -699, 1.4, 15.6, -720],
 ])
@@ -278,9 +310,9 @@ const cameraKeys = smoothKeys([
 // sideways and aims lower: [time, shift x, aim lower].
 const phoneKeys = smoothKeys([
   [0, 0, 0], [2, 0, 0],
-  [2.2, 3.2, 1.6], [2.8, 3.2, 1.6], [3, 0, 0], [3.15, 2.4, 2], [3.3, 0.5, 1.5], [3.45, 0, 1], [3.6, 1, 1.5], [3.72, 4.6, 2.4], [3.86, 4.6, 2.4],
-  [4, 0, 0], [4.2, 2.8, 2.6], [4.8, 2.8, 2.6], [5, 0, 0], [5.2, 4, 2.6], [5.8, 4, 2.6], [6, 0, 0], [6.3, 3.6, 1.8], [6.8, 3.6, 1.8], [7, 0, 0],
-  [7.14, 0, -3.4], [7.76, 0, -3.4], [8, 0, 0], [8.14, 0, 6.2], [8.76, 0, 6.2], [9, 0, 0], [9.2, 4.1, 3.4], [10, 4.1, 3.4],
+  [2.2, 3.2, 1.6], [2.76, 3.2, 1.6], [2.9, 0, 0], [3.2, 0, 0], [3.38, 6.4, 3], [3.68, 6.4, 3], [3.8, 0, 0],
+  [4.1, 0, 0], [4.2, 2.8, 2.6], [4.78, 2.8, 2.6], [4.88, 0, 0], [5.08, 0, 0], [5.22, 4, 2.6], [5.62, 4, 2.6], [5.86, 0, 0], [6.1, 0, 0], [6.32, 3.6, 1.8], [6.6, 3.6, 1.8], [6.8, 0, 0],
+  [7.02, 0, 0], [7.18, 0, -3.4], [7.76, 0, -3.4], [8, 0, 0], [8.8, 0, 0], [9.2, 4.1, 3.4], [10, 4.1, 3.4],
 ])
 
 const cam: number[] = []
@@ -300,11 +332,12 @@ export function cameraAt(u: number, position: Vector3, look: Vector3, narrow: bo
 // --- The bright tip of the line -------------------------------------------
 
 const tipAt = smoothKeys([
-    [0, -0.5], [0.12, 0.1], [0.4, along(5.2)], [0.75, along(7)], [1.15, along('about') - 6], [1.6, along('pole0') + 2], [2.2, along('pole1')], [2.66, along('pole4')],
-    [3.0, along('mapStart') - 8], [3.2, along('mapStart') + 4], [3.42, along('mapStart') + 36], [3.72, along('mapEnd') - 22],
-    [3.9, along('mapEnd')], [4.2, along('locoIn') + 1], [4.62, along('locoOut') - 3], [4.76, along('locoOut')], [5.02, along('waveIn')], [5.6, along('waveOut')],
-    [5.98, along('stringIn')], [6.6, along('stringOut')], [7.12, along('quote0')], [7.76, along('quote0')],
-    [8.1, along('clientsIn') + 6], [8.42, along('clientsOut') - 6], [8.76, along('clientsOut')],
+    [0, -0.5], [0.12, 0.1], [0.4, along(5.2)], [0.75, along(7)], [1.15, along('about') - 6], [1.6, along('pole0') + 2], [2.2, along('pole1') - 3], [2.3, along('pole1') - 1],
+    [2.74, along('pole3') + 3], [2.88, along('pole4') - 1], [2.99, along('pole4')],
+    [3.02, along('mapStart') + 30], [3.38, along('mapStart') + 72], [3.68, along('mapStart') + 77], [3.84, along('mapEnd') - 10], [4.04, along('mapEnd') + 34],
+    [4.2, along('locoIn') + 1], [4.58, along('locoOut') - 9], [4.8, along('locoOut')], [5.0, along('waveIn') - 4], [5.24, along('waveIn') + 24], [5.8, along('waveOut')],
+    [6.0, along('stringIn')], [6.6, along('stringOut') - 20], [6.9, along('stringOut') + 8], [6.99, along('stringOut') + 22], [7.18, along('quote0')], [7.76, along('quote0')],
+    [8.1, along('clientsIn') + 6], [8.8, along('logoIn') - 20],
     [9.02, along('logoIn')], [9.75, along('logoOut')],
   ])
 const tip: number[] = []
@@ -319,10 +352,13 @@ export function tipDistance(u: number, quote: number) {
 /** 1 while the quotes are on screen, so the camera and the line follow the carousel. */
 export const quoteWeight = (u: number) => MathUtils.smoothstep(u, VOICES - 0.02, VOICES + 0.12) * (1 - MathUtils.smoothstep(u, VOICES + 0.76, VOICES + 0.98))
 
-/** 1 while the clients are on screen. */
-export const clientWeight = (u: number) => MathUtils.smoothstep(u, CLIENTS + 0.02, CLIENTS + 0.14) * (1 - MathUtils.smoothstep(u, CLIENTS + 0.8, CLIENTS + 0.95))
-/** How far the line has switched the logos on, from left to right. */
-export const clientSweep = (u: number) => MathUtils.clamp((u - CLIENTS - 0.12) / 0.32, 0, 1)
+/**
+ * The posters of the clients cover the whole screen: 0 none of it, 1 all of it.
+ * The second number is the same for the way out.
+ */
+export const posters = (u: number): [number, number] => [
+  MathUtils.clamp((u - CLIENTS + 0.16) / 0.26, 0, 1), MathUtils.clamp((u - CLIENTS - 0.8) / 0.3, 0, 1),
+]
 
 // --- Mood and transitions -------------------------------------------------
 
@@ -336,46 +372,46 @@ export function colourAt(u: number) {
   return border - 1 + MathUtils.smoothstep(u, border - 0.14, border + 0.1)
 }
 
-// Between projects, in three beats: the picture melts, everything but the line
-// goes dark, and the next place rushes in. The way from the intro to the first
-// project is one dive, with a ripple where the camera falls into the black hole.
+// Every place is entered through something that belongs to the one before it:
+// - the black hole leads from the hero to PGE
+// - lightning from the last tower draws the tracks of the Shop Map
+// - a railway tunnel leads to the locomotive
+// - the headlight of the locomotive becomes the moon over the AI booking sea
+// - under water, the voice becomes a guitar string
+// - the sound hole of the guitar opens onto the quotes
+// - six posters slam shut over the quotes, and open again onto the logo
 
 /** Strength of that ripple. */
 export function liquidAt(u: number) {
   if (u < 1.4) return 0.6 * MathUtils.smoothstep(u, 0.42, 0.56) * (1 - MathUtils.smoothstep(u, 0.55, 0.8))
   return 0
 }
-/** Time from the nearest border between chapters, or null when there is none. */
-function fromBorder(u: number) {
-  const border = Math.round(u)
-  return border < SHOP || border > CONTACT ? null : u - border
+/** A light so bright that it fills the picture, at the lightning (first) and at the headlight. */
+export function flashAt(u: number): { power: number; before: boolean; kind: 'lightning' | 'headlight' } | null {
+  if (Math.abs(u - SHOP) < 0.16) {
+    const t = u - SHOP
+    return { power: MathUtils.smoothstep(t, -0.11, -0.012) * (1 - MathUtils.smoothstep(t, 0.012, 0.1)), before: t < 0, kind: 'lightning' }
+  }
+  if (Math.abs(u - CHAT) < 0.2) {
+    const t = u - CHAT
+    return { power: MathUtils.smootherstep(t, -0.14, -0.012) * (1 - MathUtils.smootherstep(t, 0.012, 0.15)), before: t < 0, kind: 'headlight' }
+  }
+  return null
 }
-/** The picture folds like marbled ink. */
-export function foldAt(u: number) {
-  const t = fromBorder(u)
-  return t === null ? 0 : MathUtils.smootherstep(t, -0.15, -0.03) * (1 - MathUtils.smoothstep(t, -0.02, 0.07))
+/** How high the water stands in the picture, from 0 to 1, on the way to the guitar. */
+export function waterAt(u: number) {
+  return MathUtils.smoothstep(u, 5.85, 5.965) * (1 - MathUtils.smoothstep(u, 6.03, 6.15))
 }
-/** Everything except the line goes dark. */
+/** The darkness inside the guitar. */
 export function darkAt(u: number) {
-  const t = fromBorder(u)
-  return t === null ? 0 : MathUtils.smoothstep(t, -0.09, -0.02) * (1 - MathUtils.smoothstep(t, 0.02, 0.12))
-}
-/** The next chapter rushes in. */
-export function rushAt(u: number) {
-  const t = fromBorder(u)
-  return t === null ? 0 : MathUtils.smoothstep(t, -0.03, 0.03) * (1 - MathUtils.smoothstep(t, 0.05, 0.15))
-}
-/** How much the camera looks at the tip of the line, so it leads the way across. */
-export function leadAt(u: number) {
-  const t = fromBorder(u)
-  return t === null ? 0 : 1 - MathUtils.smootherstep(Math.abs(t), 0.02, 0.16)
+  return MathUtils.smoothstep(u, 6.945, 6.99) * (1 - MathUtils.smoothstep(u, 7.01, 7.12))
 }
 
 /** How far a chapter's text has come in and how much of it is left, from 0 to 1. */
 export function copyParts(chapter: number, u: number): [number, number] {
   const t = u - chapter
   const [in0, in1, out0, out1] =
-    chapter === INTRO ? [-2, -1, 0.02, 0.1] : chapter === VOICES ? [0.06, 0.16, 0.76, 0.88] : [0.07, 0.19, 0.8, 0.91]
+    chapter === INTRO ? [-2, -1, 0.02, 0.1] : chapter === VOICES ? [0.06, 0.16, 0.76, 0.86] : chapter === CLIENTS ? [-0.16, 0.1, 0.8, 1.1] : chapter === SHOP ? [0.24, 0.36, 0.68, 0.78] : [0.12, 0.24, 0.77, 0.86]
   const out = chapter === CONTACT ? 1 : 1 - MathUtils.smoothstep(t, out0, out1)
   return [MathUtils.smoothstep(t, in0, in1), out]
 }
@@ -390,8 +426,6 @@ export const pageAt = (u: number) => (u < PGE ? INTRO : Math.min(Math.floor(u), 
 
 /** From how far the intro page is scrolled (0 to 1) to time. */
 export const introTime = (k: number) => k * PGE
-/** The other way around: where on the page a moment of the dive is, for an intro and a PGE page of these heights. */
-export const diveScroll = (u: number, intro: number, pge: number) => (u < PGE ? (u / PGE) * intro : intro + (u - PGE) * pge)
 
 /** Reduced motion: one calm view per chapter instead of a ride. */
 export function restAt(u: number) {
@@ -402,7 +436,7 @@ export function restAt(u: number) {
 /** Scroll position shared between the page and the 3D scene. */
 export const scroll = {
   u: 0,
-  /** Which quote is chosen, 0 to 5. */
+  /** Which quote is chosen, from 0. */
   quote: 0,
   /** How agitated the quotes are, from 0 to 1. The line and the dots around them follow. */
   energy: 0,

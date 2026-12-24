@@ -85,7 +85,7 @@ export function SoundField({ still, light }: { still: boolean; light: boolean })
   useFrame(({ pointer }, delta) => {
     const u = (points.material as ShaderMaterial).uniforms
     const rise = (from: number, to: number) => Math.min(Math.max((ride.u - VOICES - from) / (to - from), 0), 1)
-    u.uHere.value = rise(0, 0.14) * (1 - rise(0.82, 0.98))
+    u.uHere.value = rise(0.005, 0.1) * (1 - rise(0.82, 0.98))
     u.uShift.value = Math.round(camera.position.x / STEP) * STEP
     u.uPixels.value = (camera.projectionMatrix.elements[5] * size.height * gl.getPixelRatio()) / 2
     if (still || u.uHere.value === 0) return void (scroll.waves.length = 0)

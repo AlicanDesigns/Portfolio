@@ -311,7 +311,9 @@ export function Glow({ at, size, color, strength = 1, follow, show, hide }: { at
   const mesh = useRef<Mesh>(null)
   useFrame(() => {
     if (follow && mesh.current) mesh.current.position.x = at[0] + follow()
-    uniforms.uShow.value = (show ? MathUtils.smoothstep(ride.u, ...show) : 1) * (hide ? 1 - MathUtils.smoothstep(ride.u, ...hide) : 1)
+    // The material keeps its own copy of the uniforms, so the change has to be made there.
+    const own = mesh.current?.material as ShaderMaterial | undefined
+    if (own) own.uniforms.uShow.value = (show ? MathUtils.smoothstep(ride.u, ...show) : 1) * (hide ? 1 - MathUtils.smoothstep(ride.u, ...hide) : 1)
   })
   return (
     <mesh ref={mesh} position={at} renderOrder={-0.5}>

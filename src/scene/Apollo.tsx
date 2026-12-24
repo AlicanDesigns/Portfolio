@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { CylinderGeometry, Mesh, Plane, ShaderMaterial, Vector3 } from 'three'
-import { APOLLO, LINE_STRING, STRING_Y, STRINGS } from '../journey'
+import { BackSide, CylinderGeometry, Mesh, Path, Plane, Shape, ShaderMaterial, Vector2, Vector3 } from 'three'
+import { APOLLO, LINE_STRING, SOUND_HOLE, STRING_Y, STRINGS } from '../journey'
 import { pluckSound } from '../sound'
 import { fogUniforms } from './Atmosphere'
 import { ride } from './ride'
@@ -54,7 +54,7 @@ function Strings({ still }: { still: boolean }) {
     () =>
       STRINGS.map((x, i) => {
         const radius = 0.075 - i * 0.009
-        const geometry = new CylinderGeometry(radius, radius, LENGTH + 20, 8, 160).rotateX(Math.PI / 2).translate(x, STRING_Y, NEAR - LENGTH / 2)
+        const geometry = new CylinderGeometry(radius, radius, 136, 8, 260).rotateX(Math.PI / 2).translate(x, STRING_Y, NEAR - 58)
         const material = new ShaderMaterial({
           uniforms: { uPluck: { value: 0 }, uTime: { value: 0 }, uSpeed: { value: 34 + i * 6 }, ...fogUniforms },
           vertexShader: stringVertex,
@@ -126,10 +126,80 @@ const woodFragment = /* glsl */ `
   }
 `
 
+const bodyFragment = /* glsl */ `
+  uniform vec3 uFogColor;
+  uniform float uFogNear;
+  uniform float uFogFar;
+  varying vec3 vWorld;
+  void main() {
+    vec2 p = vWorld.xz - vec2(0.0, ${SOUND_HOLE.z.toFixed(1)});
+    float r = length(p) - ${SOUND_HOLE.radius.toFixed(1)};
+    float angle = atan(p.y, p.x);
+    // The top of the guitar: fine, straight grain, lighter towards the middle.
+    float grain = 0.75 + 0.25 * sin(vWorld.x * 9.0 + sin(vWorld.z * 0.09 + vWorld.x) * 1.5) * sin(vWorld.x * 31.0);
+    vec3 wood = mix(vec3(0.02, 0.004, 0.003), vec3(0.2, 0.05, 0.018), exp(-r * 0.1)) * grain;
+    // The rosette: rings of inlay around the hole.
+    float ring = smoothstep(0.0, 0.03, r - 0.35) * smoothstep(0.0, 0.03, 2.05 - r);
+    float tiles = step(0.5, fract(angle * 19.1)) * step(0.7, r) * step(r, 1.15) + step(0.5, fract(angle * 28.65 + 0.25)) * step(1.25, r) * step(r, 1.7);
+    vec3 pearl = mix(vec3(0.95, 0.75, 0.55), vec3(0.4, 0.8, 0.95), 0.5 + 0.5 * sin(angle * 9.0 + r * 5.0));
+    vec3 color = mix(wood, vec3(0.02, 0.006, 0.004), ring);
+    color = mix(color, pearl * 0.75, tiles * ring);
+    float edge = smoothstep(0.05, 0.02, abs(r - 0.4)) + smoothstep(0.05, 0.02, abs(r - 1.95)) + smoothstep(0.05, 0.02, abs(r - 0.05));
+    color += vec3(1.1, 0.75, 0.42) * edge * 0.7;
+    // Something glows inside.
+    color += vec3(0.12, 0.45, 1.1) * exp(-r * 1.1) * 0.5;
+    float dist = length(cameraPosition - vWorld);
+    gl_FragColor = vec4(mix(color, uFogColor * 0.35, smoothstep(uFogNear * 1.4, uFogFar * 1.5, dist)), 1.0);
+  }
+`
+const wellFragment = /* glsl */ `
+  varying vec3 vWorld;
+  void main() {
+    float deep = ${SOUND_HOLE.y.toFixed(1)} - vWorld.y;
+    float ribs = 0.6 + 0.4 * sin(atan(vWorld.x, vWorld.z + ${(-SOUND_HOLE.z).toFixed(1)}) * 24.0);
+    vec3 color = vec3(0.45, 0.17, 0.07) * exp(-deep * 2.2) + vec3(0.05, 0.2, 0.55) * ribs * exp(-deep * 0.3) * 0.6;
+    gl_FragColor = vec4(color, 1.0);
+  }
+`
+
+/** The body of the guitar, with the sound hole that leads to the quotes. */
+function Body() {
+  const { shape, top, well } = useMemo(() => {
+    const vertexShader = `varying vec3 vWorld; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`
+    // Drawn from above, with the hole in the middle: the waist and curves of a guitar.
+    const shape = new Shape()
+    const half: [number, number][] = [[6, 15], [17, 13], [24, 4], [22, -6], [19, -14], [23, -24], [32, -36], [30, -52], [14, -62], [0, -64]]
+    shape.moveTo(0, 15)
+    shape.splineThru(half.map(([x, y]) => new Vector2(x, y)))
+    shape.splineThru([...half].reverse().slice(1).map(([x, y]) => new Vector2(-x, y)))
+    shape.closePath()
+    shape.holes.push(new Path().absarc(0, 0, SOUND_HOLE.radius, 0, Math.PI * 2))
+    return {
+      shape,
+      top: new ShaderMaterial({ uniforms: { ...fogUniforms }, vertexShader, fragmentShader: bodyFragment }),
+      well: new ShaderMaterial({ vertexShader, fragmentShader: wellFragment, side: BackSide }),
+    }
+  }, [])
+  return (
+    <group position={[0, SOUND_HOLE.y, SOUND_HOLE.z]}>
+      <mesh rotation-x={-Math.PI / 2} material={top}>
+        <shapeGeometry args={[shape, 48]} />
+      </mesh>
+      <mesh position-y={-9} material={well}>
+        <cylinderGeometry args={[SOUND_HOLE.radius, SOUND_HOLE.radius, 18, 64, 1, true]} />
+      </mesh>
+      <mesh position-y={-18} rotation-x={-Math.PI / 2}>
+        <circleGeometry args={[SOUND_HOLE.radius, 48]} />
+        <meshBasicMaterial color="#000103" />
+      </mesh>
+    </group>
+  )
+}
+
 const PHONES = [
-  { name: 'apollo-list', x: 1.5, y: -20.1, z: -491, turn: 0.2, show: 6.08 },
-  { name: 'apollo-guitar', x: 5.4, y: -19.6, z: -493, turn: 0, show: 6.13 },
-  { name: 'apollo-menu', x: 9.2, y: -20.1, z: -491.5, turn: -0.2, show: 6.18 },
+  { name: 'apollo-list', x: 1.5, y: -20.1, z: -491, turn: 0.2, show: 6.2 },
+  { name: 'apollo-guitar', x: 5.4, y: -19.6, z: -493, turn: 0, show: 6.24 },
+  { name: 'apollo-menu', x: 9.2, y: -20.1, z: -491.5, turn: -0.2, show: 6.28 },
 ]
 
 export function Apollo({ still }: { still: boolean }) {
@@ -142,8 +212,9 @@ export function Apollo({ still }: { still: boolean }) {
     [],
   )
   return (
-    <Chapter index={APOLLO} before={0.05} after={0.03}>
-      <Glow at={[2, -16, -548]} size={[110, 60]} color="#ff2418" strength={0.75} show={[5.95, 6.05]} hide={[6.84, 6.96]} />
+    <Chapter index={APOLLO} before={0} after={0}>
+      <Body />
+      <Glow at={[2, -16, -548]} size={[110, 60]} color="#ff2418" strength={0.75} show={[5.99, 6.05]} hide={[6.7, 6.88]} />
       <mesh position={[0, STRING_Y - 0.55, NEAR - LENGTH / 2 + 4]}>
         <boxGeometry args={[9, 0.5, LENGTH + 24]} />
         <shaderMaterial args={[wood]} />

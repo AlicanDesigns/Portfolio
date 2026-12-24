@@ -382,13 +382,6 @@ export const QUOTES = [
     role: 'Frontend Developer @Bam Digital',
   },
   {
-    text: 'My experience working with Alican at Contraverse has been absolutely incredible. He’s easily in the top 1% of graduates from George Brown College, and his quality of work is outstanding. Not only does he go above and beyond, but his overall mindset and attitude toward his work is excellent. He’ll always make extra effort to push through to make sure his work meets a high standard. Any one who gets to work with Alican is very lucky.',
-    key: 'top 1%',
-    marks: ['quality of work is outstanding', 'above and beyond'],
-    name: 'Josh Gonsalves',
-    role: 'Co-Founder & CEO @Contraverse',
-  },
-  {
     text: 'I worked with Alican on a recent design research project, he is a very good researcher and has a very good understanding of user experience. He works hard and delivers on-time!',
     key: 'delivers on-time!',
     marks: ['very good researcher', 'very good understanding of user experience'],
@@ -399,12 +392,12 @@ export const QUOTES = [
 
 /** From "I Worked For" on Alican's Webflow site. The logos are white copies in public/work/clients. */
 export const CLIENT_LOGOS = [
-  { name: 'HCLTech', logo: 'hcltech', url: 'https://www.hcltech.com/' },
-  { name: 'Gap Inc.', logo: 'gap-inc', url: 'https://www.gapinc.com/en-us/' },
-  { name: 'Portland General Electric', logo: 'portland-general-electric', url: 'https://portlandgeneral.com/' },
-  { name: 'Norfolk Southern', logo: 'norfolk-southern', url: 'https://www.norfolksouthern.com/' },
-  { name: 'apoBank', logo: 'apobank', url: 'https://www.apobank.de/' },
-  { name: 'George Brown College, Research & Innovation', logo: 'george-brown-college', url: 'https://www.georgebrown.ca/partnerships/research-and-innovation' },
+  { name: 'HCLTech', logo: 'hcltech', ratio: 5.58, url: 'https://www.hcltech.com/' },
+  { name: 'Gap Inc.', logo: 'gap-inc', ratio: 1.11, url: 'https://www.gapinc.com/en-us/' },
+  { name: 'Portland General Electric', logo: 'portland-general-electric', ratio: 2.32, url: 'https://portlandgeneral.com/' },
+  { name: 'Norfolk Southern', logo: 'norfolk-southern', ratio: 3.83, url: 'https://www.norfolksouthern.com/' },
+  { name: 'apoBank', logo: 'apobank', ratio: 2.75, url: 'https://www.apobank.de/' },
+  { name: 'George Brown College, Research & Innovation', logo: 'george-brown-college', ratio: 3.90, url: 'https://www.georgebrown.ca/partnerships/research-and-innovation' },
 ]
 
 export const LINKEDIN = 'https://www.linkedin.com/in/jon-tasdemir-469906121/'
