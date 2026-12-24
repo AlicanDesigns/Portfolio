@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { AdditiveBlending, CanvasTexture, DoubleSide, Euler, Group, MathUtils, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, RingGeometry, ShaderMaterial, SphereGeometry, SRGBColorSpace, Vector3 } from 'three'
+import { AdditiveBlending, CanvasTexture, DoubleSide, Euler, Group, MathUtils, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, RingGeometry, ShaderMaterial, SphereGeometry, SRGBColorSpace, Vector3, Vector4 } from 'three'
 import { HOLE, holeLift } from '../journey'
 import { play } from '../sound'
 import { ride } from './ride'
@@ -22,10 +22,35 @@ const PANELS: Panel[] = [
   { picture: 'pge-outage-dark', project: 'pge', name: 'PGE outages', size: [1.55, 3.36], angle: 5.2, high: 0, radius: 7 },
 ]
 
+/**
+ * The pieces that rise off each screen: left, top, right and bottom in percent of the
+ * picture, how high, and whether only the drawing itself rises, without its background.
+ */
+type Piece = [number, number, number, number, number, boolean?]
+const row = (count: number, from: number, step: number, width: number, top: number, bottom: number, high: (i: number) => number): Piece[] =>
+  Array.from({ length: count }, (_, i) => [from + i * step, top, Math.min(from + i * step + width, 100), bottom, high(i)])
+const PIECES: Record<string, Piece[]> = {
+  'chat-start': [
+    [73.4, 8.7, 100, 29.2, 0.45], ...row(3, 74.3, 8.4, 8.05, 37.3, 46.4, (i) => 0.6 + i * 0.12),
+    [43.9, 30, 61.8, 49.3, 0.65], [48.6, 50.9, 67.2, 59.4, 1], [43.9, 61, 61.8, 77.5, 0.65], [48.6, 79.1, 67.2, 87.5, 1],
+  ],
+  'shop-main': [[0, 0, 100, 14.4, 0.35], [1, 29, 99.6, 79, 0.7, true], ...row(9, 19, 8.86, 8.35, 92.2, 98.9, (i) => 0.65 + 0.35 * Math.sin(i * 1.9) ** 2)],
+  'spe-verify': [
+    [1.6, 18, 98.4, 26.4, 0.4], [46.4, 29.3, 96.9, 70, 0.45], [33.4, 29.3, 41.1, 33.8, 0.8], [3, 47, 44, 69, 1, true],
+    [3.2, 83.4, 25.8, 88.2, 0.55], [26.9, 83.4, 49.5, 88.2, 0.65], [87.3, 92, 96.9, 96.6, 0.95],
+  ],
+  'apollo-guitar': [[3, 85, 98, 89.2, 0.5, true], [3, 72, 100, 79, 0.45, true], [31, 13, 70, 64, 1, true]],
+  'pge-home-dark': [...row(3, 4.5, 36.4, 34, 89.5, 100, (i) => 0.4 + i * 0.12), [4.5, 78, 95.5, 86.4, 0.65], [4.5, 25.8, 95.5, 48.1, 1]],
+  'pge-outage-dark': [[0, 12.5, 100, 33.6, 0.5], [4.5, 40, 95.5, 63, 1], [4.4, 79.6, 48.9, 88.1, 0.6], [51, 79.6, 95.6, 88.1, 0.8], [4.4, 89, 48.9, 97.6, 0.8], [51, 89, 95.6, 97.6, 0.6]],
+}
+
 /** How the orbit lies: across the glowing disk, not along it. */
 const LEAN = new Euler(0.06, 0, 0.16)
 
 const panelVertex = /* glsl */ `
+  uniform vec4 uBox;
+  uniform float uRise;
+  uniform float uOpen;
   uniform float uAngle;
   uniform float uRadius;
   uniform float uHigh;
@@ -36,13 +61,15 @@ const panelVertex = /* glsl */ `
   varying float vNear;
   varying float vPull;
   void main() {
-    vUv = uv;
+    // One piece of the screen, or all of it.
+    vec2 at = mix(uBox.xy, uBox.zw, uv);
+    vUv = at;
     // Bent along the orbit. The side that leads falls first, so the sheet is drawn out into a thread.
-    float side = (uv.x - 0.5) * uSize.x / uRadius;
-    float pull = smoothstep(0.0, 1.0, clamp(uFall * 1.9 - uv.x * 0.55 - abs(uv.y - 0.5) * 0.2, 0.0, 1.0));
-    float r = mix(uRadius + uLift, 0.4, pull);
+    float side = (at.x - 0.5) * uSize.x / uRadius;
+    float pull = smoothstep(0.0, 1.0, clamp(uFall * 1.9 - at.x * 0.55 - abs(at.y - 0.5) * 0.2, 0.0, 1.0));
+    float r = mix(uRadius + uLift + uRise * uOpen * 0.95, 0.4, pull);
     float a = uAngle - side - pull * pull * 5.5;
-    float y = (uHigh + (uv.y - 0.5) * uSize.y * (1.0 + uLift * 0.12)) * pow(1.0 - pull, 1.6);
+    float y = (uHigh + (at.y - 0.5) * uSize.y * (1.0 + uLift * 0.12)) * pow(1.0 - pull, 1.6);
     vPull = pull;
     vec4 view = modelViewMatrix * vec4(cos(a) * r, y, sin(a) * r, 1.0);
     vNear = -view.z;
@@ -50,6 +77,10 @@ const panelVertex = /* glsl */ `
   }
 `
 const panelFragment = /* glsl */ `
+  uniform vec4 uBox;
+  uniform float uRise;
+  uniform float uOpen;
+  uniform float uCut;
   uniform sampler2D uMap;
   uniform float uReady;
   uniform float uBorn;
@@ -73,6 +104,8 @@ const panelFragment = /* glsl */ `
     float shine = exp(-pow((vUv.x + vUv.y * 0.35 - fract(uTime * 0.11 + uSeed * 0.37) * 2.4 + 0.5) * 5.0, 2.0));
     vec3 blue = vec3(0.22, 0.72, 1.6);
     vec3 picture = texture2D(uMap, vUv).rgb;
+    vec3 real = picture;
+    float ink = smoothstep(0.14, 0.34, 1.0 - min(picture.r, min(picture.g, picture.b)));
     // White screens become night versions of themselves: dark glass, with the ink as light.
     float paper = smoothstep(0.55, 0.8, dot(texture2D(uMap, vUv, 5.0).rgb, vec3(0.33)));
     float high = max(picture.r, max(picture.g, picture.b)), low = min(picture.r, min(picture.g, picture.b));
@@ -85,6 +118,18 @@ const panelFragment = /* glsl */ `
       // From behind, only the light that comes through.
       color = blue * (0.05 + 0.35 * dot(texture2D(uMap, vUv).rgb, vec3(0.33))) * scan;
     }
+    if (uRise > 0.0) {
+      // A piece that has come loose: clear, bright, and with an edge that catches the light.
+      vec2 half2 = (uBox.zw - uBox.xy) * uSize * 0.5;
+      float rim = box((vUv - (uBox.xy + uBox.zw) * 0.5) * uSize, half2 - 0.004, min(0.075, min(half2.x, half2.y) * 0.6));
+      float solid = mix(1.0 - smoothstep(-0.006, 0.006, rim), ink, uCut);
+      vec3 clear = mix(real * (1.25 - 0.55 * dot(real, vec3(0.33))), picture * 1.3, uCut);
+      color = gl_FrontFacing ? clear + blue * (exp(-abs(rim) * 70.0) * (1.0 - uCut) * 0.8 + shine * 0.1) : blue * 0.2;
+      gl_FragColor = vec4(color, solid * smoothstep(0.02, 0.2, uOpen) * uReady * (1.0 - smoothstep(0.05, 0.4, vPull)) * smoothstep(1.4, 3.0, vNear));
+      return;
+    }
+    // The glass they came from steps back.
+    color *= 1.0 - 0.62 * uOpen;
     float front = exp(-pow((uBorn * 1.5 - hash(cell + uSeed) * 0.8 - vUv.y * 0.5 - 0.06) * 14.0, 2.0));
     color = mix(color, vec3(1.0, 2.0, 3.4), front * 0.8);
     color += blue * edge * (0.7 + 1.6 * uLock);
@@ -221,23 +266,27 @@ export function Orbit({ still, light }: { still: boolean; light: boolean }) {
     const sheet = new PlaneGeometry(1, 1, 60, 10)
     const panels = PANELS.map((panel, i) => {
       const texture = picture(panel.picture)
-      const mesh = new Mesh(
-        sheet,
-        new ShaderMaterial({
-          uniforms: {
-            uMap: { value: texture }, uReady: { value: 0 }, uBorn: { value: 0 }, uLock: { value: 0 }, uTime: time, uSeed: { value: i + 1 }, uSize: { value: panel.size },
+      const uniforms = {
+        uOpen: { value: 0 }, uMap: { value: texture }, uReady: { value: 0 }, uBorn: { value: 0 }, uLock: { value: 0 }, uTime: time, uSeed: { value: i + 1 }, uSize: { value: panel.size },
             uAngle: { value: panel.angle }, uRadius: { value: panel.radius }, uHigh: { value: panel.high }, uFall: { value: 0 }, uLift: { value: 0 },
-          },
+      }
+      const cut = ([left, top, right, bottom, rise, bare]: Piece) => {
+        const mesh = new Mesh(sheet, new ShaderMaterial({
+          uniforms: { ...uniforms, uBox: { value: new Vector4(left / 100, 1 - bottom / 100, right / 100, 1 - top / 100) }, uRise: { value: rise }, uCut: { value: bare ? 1 : 0 } },
           vertexShader: panelVertex,
           fragmentShader: panelFragment,
           transparent: true,
           side: DoubleSide,
           depthWrite: false,
-        }),
-      )
-      mesh.frustumCulled = false
-      orbit.add(mesh)
-      return { mesh, texture, panel, at: new Vector3() }
+        }))
+        mesh.frustumCulled = false
+        orbit.add(mesh)
+        return mesh
+      }
+      const mesh = cut([0, 0, 100, 100, 0])
+      // The highest pieces are drawn last.
+      const pieces = light ? [] : [...PIECES[panel.picture]].sort((a, b) => a[4] - b[4]).map(cut)
+      return { mesh, pieces, texture, panel, at: new Vector3() }
     })
     const rings = RINGS.map((ring) => {
       const mesh = new Mesh(
@@ -259,7 +308,7 @@ export function Orbit({ still, light }: { still: boolean; light: boolean }) {
     const names = PANELS.map((panel) => nameTexture(panel.name))
     root.add(finder, label)
     return { root, orbit, panels, rings, finder, label, names, time, born }
-  }, [])
+  }, [light])
 
   const state = useRef({ age: 0, idle: 99, target: -1, click: -99, box: [0.3, 0.3], at: new Vector3(), turn: 0, pace: 1 })
   useEffect(() => {
@@ -343,12 +392,20 @@ export function Orbit({ still, light }: { still: boolean; light: boolean }) {
       document.body.style.cursor = target >= 0 ? 'pointer' : ''
       if (target >= 0) play('tick')
     }
-    panels.forEach(({ mesh }, i) => {
+    panels.forEach(({ mesh, pieces }, i) => {
       const u = mesh.material.uniforms
       u.uLock.value = MathUtils.damp(u.uLock.value, i === target ? 1 : 0, 9, dt)
       u.uLift.value = MathUtils.damp(u.uLift.value, i === target ? 0.7 : 0, 7, dt)
+      // The interface comes off the glass when it passes the front, and further when it is pointed at.
+      const front = Math.sin(PANELS[i].angle - s.turn)
+      const open = i === target ? 1 : MathUtils.smoothstep(front, 0.45, 0.95) * 0.7
+      u.uOpen.value = still ? open : MathUtils.damp(u.uOpen.value, open * MathUtils.smoothstep(u.uBorn.value, 0.85, 1), 3.5, dt)
       // Those at the back first.
-      mesh.renderOrder = 6 + Math.sin(PANELS[i].angle - s.turn) * 0.9
+      mesh.renderOrder = 6 + front * 0.9
+      pieces.forEach((piece, k) => {
+        piece.renderOrder = mesh.renderOrder + 0.002 * (k + 1)
+        piece.visible = u.uOpen.value > 0.01
+      })
     })
 
     // The rings turn by themselves. After a click they snap to face the visitor, and drift off again.

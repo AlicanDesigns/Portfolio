@@ -282,7 +282,7 @@ export function GuideLine({ still }: { still: boolean }) {
         <pointLight />
         <pointLight />
       </group>
-      <group ref={anchors}>
+      <group ref={anchors} userData={{ warmUp: true }}>
         {ANCHORS.map(([index, reach]) => (
           <Anchor key={index} index={index} reach={reach} />
         ))}
