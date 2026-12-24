@@ -23,7 +23,7 @@ const PANELS: Panel[] = [
 ]
 
 /** How the orbit lies: across the glowing disk, not along it. */
-const LEAN = new Euler(0.2, 0, 0.16)
+const LEAN = new Euler(0.06, 0, 0.16)
 
 const panelVertex = /* glsl */ `
   uniform float uAngle;
@@ -216,7 +216,7 @@ export function Orbit({ still, light }: { still: boolean; light: boolean }) {
     root.add(shade)
     const orbit = new Group()
     orbit.rotation.copy(LEAN)
-    orbit.position.y = 0.55
+    orbit.position.y = 0.95
     root.add(orbit)
     const sheet = new PlaneGeometry(1, 1, 60, 10)
     const panels = PANELS.map((panel, i) => {
