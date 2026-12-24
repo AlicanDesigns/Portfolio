@@ -300,7 +300,7 @@ const cameraKeys = smoothKeys([
   [7.1, -1, -23.5, -567.5, -5, -23.3, -590],
   [7.18, 0.6, -19.8, -571.4, 0.6, -19.8, -590],
   [7.76, 0.6, -19.8, -571.2, 0.6, -19.8, -590],
-  // Clients: the posters cover everything, so the camera moves on unseen
+  // Clients: a bright room covers everything, so the camera moves on unseen
   [8.1, 0, 10, -676, 0, 15, -720],
   [8.8, -3, 13.5, -682, 0.6, 15.4, -720],
   // Contact
@@ -358,7 +358,7 @@ export const quoteWeight = (u: number) => MathUtils.smoothstep(u, VOICES - 0.02,
  * The page of the clients covers the whole screen: 0 none of it, 1 all of it.
  * The second number is the same for the way out.
  */
-export const posters = (u: number): [number, number] => [
+export const gallery = (u: number): [number, number] => [
   MathUtils.clamp((u - CLIENTS + 0.16) / 0.26, 0, 1), MathUtils.clamp((u - CLIENTS - 0.8) / 0.3, 0, 1),
 ]
 
@@ -381,7 +381,7 @@ export function colourAt(u: number) {
 // - the headlight of the locomotive becomes the moon over the AI booking sea
 // - under water, the voice becomes a guitar string
 // - the sound hole of the guitar opens onto the quotes
-// - six posters slam shut over the quotes, and open again onto the logo
+// - the light goes on over the quotes, and later closes to a point where the logo begins
 
 /** Strength of that ripple. */
 export function liquidAt(u: number) {

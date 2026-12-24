@@ -540,7 +540,7 @@ export default function App() {
         <section id="clients" style={size(CLIENTS)}>
           <div className="copy">
             <h2 className="sr-only">Clients</h2>
-            {has3D ? <ClientWall still={setup.still} onCovered={setCovered} /> : <ul className="clients">
+            {has3D ? <ClientWall still={setup.still} light={setup.light} onCovered={setCovered} /> : <ul className="clients">
               {CLIENT_LOGOS.map((client) => (
                 <li key={client.name}>
                   <a href={client.url} target="_blank" rel="noreferrer" aria-label={`${client.name} (opens in a new tab)`}>
