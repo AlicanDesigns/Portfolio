@@ -82,7 +82,7 @@ const shader = /* glsl */ `
     // Calm at the borders, where there is no picture left to pull in.
     vec2 border = smoothstep(0.0, 0.12, uv) * smoothstep(0.0, 0.12, 1.0 - uv);
     vec2 flow = bend(uv) * border.x * border.y * uLiquid * 0.055;
-    vec2 split = dir * edge * (0.012 + uStreak * 0.05) + flow * 0.07;
+    vec2 split = dir * edge * (0.004 + uStreak * 0.05) + flow * 0.07;
     vec2 red = vec2(0.0), blue = vec2(0.0);
     // Under the surface everything sways.
     float sway = 0.012 * sin(uv.x * 9.0 + uClock * 1.3) + 0.007 * sin(uv.x * 23.0 - uClock * 2.1);

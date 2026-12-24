@@ -9,12 +9,21 @@ const noise = /* glsl */ `
   float noise(vec3 x) {
     vec3 i = floor(x);
     vec3 f = fract(x);
-    f = f * f * (3.0 - 2.0 * f);
+    f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
     return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
                mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
   }
   float clouds(vec3 p) {
-    return noise(p) * 0.52 + noise(p * 2.03 + 7.1) * 0.27 + noise(p * 4.1 + 3.3) * 0.14 + noise(p * 8.3 + 1.7) * 0.07;
+    // Every layer is turned, so the grid behind the noise never lines up into an edge.
+    const mat3 turn = mat3(0.00, 1.60, 1.20, -1.60, 0.72, -0.96, -1.20, -0.96, 1.28);
+    p = turn * p * 0.5;
+    float sum = noise(p) * 0.52;
+    p = turn * p + 7.1;
+    sum += noise(p) * 0.27;
+    p = turn * p + 3.3;
+    sum += noise(p) * 0.14;
+    p = turn * p + 1.7;
+    return sum + noise(p) * 0.07;
   }
 `
 
@@ -41,7 +50,7 @@ export const skyFragment = /* glsl */ `
   // Around the hole, beyond this distance, light goes practically straight.
   const float REACH = 16.0;
   const float INNER = 2.5;
-  const float OUTER = 10.5;
+  const float OUTER = 9.6;
 
   vec3 stars(vec3 d, float cells, float size, float share) {
     vec3 cell = floor(d * cells);
@@ -55,7 +64,7 @@ export const skyFragment = /* glsl */ `
     return mix(vec3(0.55, 0.75, 1.0), vec3(1.0, 0.78, 0.6), seed.z * seed.z) * glow * twinkle * (0.3 + 3.2 * pow(seed.y, 5.0));
   }
 
-  vec3 space(vec3 d) {
+  vec3 space(vec3 d, float calm) {
     // Nebulas: clouds pushed around by other clouds, with dark dust in front.
     vec3 q = d * 2.1 + vec3(2.0, 0.4, 5.0);
     float push = clouds(q);
@@ -63,11 +72,11 @@ export const skyFragment = /* glsl */ `
     float dust = clouds(q * 2.6 - push * 1.4 + 9.0);
     float body = smoothstep(0.42, 0.8, gas);
     float rim = pow(1.0 - abs(gas * 2.0 - 1.0), 8.0);
-    vec3 tint = mix(vec3(0.015, 0.10, 0.42), vec3(0.34, 0.03, 0.40), smoothstep(0.35, 0.65, push));
-    tint = mix(tint, vec3(0.0, 0.32, 0.42), smoothstep(0.55, 0.75, dust) * 0.55);
+    vec3 tint = mix(vec3(0.012, 0.055, 0.20), vec3(0.13, 0.028, 0.15), smoothstep(0.35, 0.65, push));
+    tint = mix(tint, vec3(0.006, 0.13, 0.19), smoothstep(0.5, 0.75, dust) * 0.6);
     vec3 color = vec3(0.0015, 0.0025, 0.009);
     color += tint * (body * 0.75 + rim * 0.12) * smoothstep(0.75, 0.38, dust);
-    color += stars(d, 95.0, 0.0011, 0.16) + stars(d, 38.0, 0.0017, 0.09) * 1.6;
+    color += (stars(d, 95.0, 0.0010, 0.13) + stars(d, 38.0, 0.0015, 0.06) * 1.6) * calm;
     return color;
   }
 
@@ -91,8 +100,8 @@ export const skyFragment = /* glsl */ `
     gas = smoothstep(0.26 + k * 0.16, 0.86, gas);
     float edge = smoothstep(0.0, 0.05, k) * pow(1.0 - k, 1.4);
     vec3 color = mix(vec3(1.0, 0.86, 0.68), vec3(1.0, 0.42, 0.10), smoothstep(0.0, 0.17, k));
-    color = mix(color, vec3(1.0, 0.09, 0.26), smoothstep(0.12, 0.42, k));
-    color = mix(color, vec3(0.36, 0.10, 1.0), smoothstep(0.4, 0.85, k));
+    color = mix(color, vec3(0.86, 0.14, 0.13), smoothstep(0.12, 0.45, k));
+    color = mix(color, vec3(0.24, 0.10, 0.52), smoothstep(0.42, 0.9, k));
     float heat = 0.4 + 2.3 * pow(INNER / r, 2.2);
     // The side that turns towards us is brighter and bluer.
     vec3 flow = normalize(vec3(hit.z, 0.0, -hit.x));
@@ -140,7 +149,7 @@ export const skyFragment = /* glsl */ `
       }
     }
     if (!caught && left > 0.02) {
-      color += space(normalize(v)) * left * (0.25 + 0.75 * uBorn);
+      color += space(normalize(v), mix(0.12, 1.0, smoothstep(6.0, 15.5, nearest))) * left * (0.25 + 0.75 * uBorn);
       // The thin ring of light that has circled the hole.
       color += vec3(1.0, 0.62, 0.38) * exp(-pow((nearest - 1.5) * 7.0, 2.0)) * 0.9 * left * uBorn;
     }
@@ -200,22 +209,22 @@ export const galaxyVertex = /* glsl */ `
     float px = projectionMatrix[1][1] * uPixels * 0.5 / dist;
 
     vec3 blue = mix(vec3(0.10, 0.32, 1.0), vec3(0.62, 0.82, 1.0), aLook.x * aLook.x);
-    vec3 warm = mix(vec3(1.0, 0.16, 0.34), vec3(1.0, 0.66, 0.40), aLook.x);
+    vec3 warm = mix(vec3(1.0, 0.34, 0.24), vec3(1.0, 0.74, 0.50), aLook.x);
     vec3 color = mix(warm, blue, smoothstep(0.02, 0.38, k + (aLook.y - 0.5) * 0.25));
     // Here and there a pink cloud where stars are born.
     float nursery = smoothstep(0.62, 0.95, sin(position.y * 5.0 + position.x * 0.9) * 0.5 + 0.5) * (1.0 - aLook.z);
-    color = mix(color, vec3(1.0, 0.12, 0.55), nursery * 0.75);
+    color = mix(color, vec3(1.0, 0.26, 0.42), nursery * 0.4);
 
     float alpha;
     if (uGas > 0.5) {
       gl_PointSize = min((1.6 + aLook.x * 2.6) * px, uPixels * 0.3);
-      alpha = 0.03 * (1.0 - smoothstep(0.55, 1.0, k));
-      color = mix(color, vec3(0.32, 0.10, 1.0), 0.4 * aLook.y);
+      alpha = 0.013 * (1.0 - smoothstep(0.55, 1.0, k)) * (0.3 + 0.7 * smoothstep(0.0, 0.3, k));
+      color = mix(color, vec3(0.14, 0.18, 0.9), 0.5 * aLook.y);
     } else {
       float big = pow(aLook.y, 14.0);
-      float size = min((0.008 + 0.009 * aLook.x + big * 0.045) * px * 2.0, uPixels * (0.0028 + big * 0.004));
+      float size = min((0.006 + 0.007 * aLook.x + big * 0.034) * px * 2.0, uPixels * (0.0028 + big * 0.004));
       gl_PointSize = max(size, 1.4);
-      alpha = min(size / 1.4, 1.0) * (0.34 + big * 1.8) * (1.0 - smoothstep(0.7, 1.0, k) * 0.7);
+      alpha = min(size / 1.4, 1.0) * (0.30 + big * 1.7) * (1.0 - smoothstep(0.7, 1.0, k) * 0.7) * (0.22 + 0.78 * smoothstep(0.0, 0.32, k));
       alpha *= 1.0 + near * 2.0 + wave * 4.0;
       color = mix(color, vec3(0.5, 0.95, 1.0), clamp(near * 0.7 + wave * 0.5, 0.0, 0.8));
     }
@@ -269,7 +278,7 @@ export const planetFragment = /* glsl */ `
     float light = dot(n, sun);
     if (uAir > 0.5) {
       float rim = pow(clamp(dot(-n, eye) * 2.4, 0.0, 1.0), 2.6);
-      vec3 glow = mix(vec3(0.10, 0.35, 1.0), vec3(1.0, 0.40, 0.45), smoothstep(0.35, 0.95, light));
+      vec3 glow = mix(vec3(0.10, 0.35, 1.0), vec3(1.0, 0.54, 0.34), smoothstep(0.35, 0.95, light));
       gl_FragColor = vec4(glow * rim * smoothstep(-0.35, 0.7, light) * 1.5 * uBorn, 1.0);
       return;
     }
@@ -283,18 +292,20 @@ export const planetFragment = /* glsl */ `
     } else {
       float land = clouds(vAt * 2.3 + 4.0);
       float coast = smoothstep(0.5, 0.53, land);
-      float sheet = clouds(vAt * vec3(4.0, 8.0, 4.0) + clouds(vAt * 5.0) * 2.0);
-      float cloud = smoothstep(0.5, 0.8, sheet);
+      // Weather: bands of cloud, torn up into finer and finer shreds.
+      vec3 blown = vAt * vec3(5.0, 11.0, 5.0) + clouds(vAt * 6.0) * 1.1;
+      float sheet = clouds(blown) * 0.62 + clouds(blown * 4.3 + 2.0) * 0.26 + clouds(blown * 15.0) * 0.12;
+      float cloud = smoothstep(0.5, 0.72, sheet);
       vec3 ground = mix(vec3(0.01, 0.035, 0.10), vec3(0.05, 0.06, 0.09) * (0.5 + land), coast);
-      color = ground * (0.12 + day * 1.8) * mix(vec3(0.6, 0.7, 1.2), vec3(1.4, 0.8, 0.75), day);
-      color += cloud * vec3(0.55, 0.42, 0.5) * day * 0.7 + cloud * vec3(0.006, 0.01, 0.03);
+      color = ground * (0.12 + day * 1.2) * mix(vec3(0.6, 0.7, 1.2), vec3(1.4, 0.8, 0.75), day);
+      color += cloud * vec3(0.62, 0.46, 0.42) * day * 0.3 + cloud * vec3(0.006, 0.01, 0.03);
       // The night side is a living world: cities, and lines of light between them.
       vec3 g = vAt * 30.0;
       float town = smoothstep(0.52, 0.8, noise(vAt * 11.0)) * coast;
       float lamps = smoothstep(0.72, 0.95, noise(g * 6.0)) * 1.3 + pow(1.0 - abs(noise(g * 0.8) * 2.0 - 1.0), 30.0) * 0.35;
       color += mix(vec3(1.0, 0.55, 0.2), vec3(0.25, 0.8, 1.0), noise(vAt * 4.0)) * town * lamps * 0.9 * smoothstep(0.1, 0.45, dot(n, eye)) * (1.0 - smoothstep(-0.05, 0.25, light)) * (1.0 - cloud * 0.8);
     }
-    vec3 air = mix(vec3(0.08, 0.32, 1.0), vec3(1.0, 0.45, 0.5), smoothstep(0.2, 0.9, light));
+    vec3 air = mix(vec3(0.08, 0.32, 1.0), vec3(1.0, 0.56, 0.36), smoothstep(0.2, 0.9, light));
     color += air * edge * smoothstep(-0.45, 0.5, light) * (uKind > 0.5 ? 0.25 : 2.0);
     gl_FragColor = vec4(color * uBorn, 1.0);
   }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, Euler, Group, MathUtils, Matrix3, Matrix4, Mesh, Plane, Points, Raycaster, ShaderMaterial, SphereGeometry, Vector3 } from 'three'
 import { HOLE, holeLift } from '../journey'
+import { carousel } from '../carousel'
 import { play } from '../sound'
 import { ride } from './ride'
 import { galaxyFragment, galaxyVertex, planetFragment, planetVertex, skyFragment, skyVertex, tunnelFragment } from './space'
@@ -46,7 +47,7 @@ function makeGalaxy(count: number, gas: boolean) {
 
 const PLANETS: { at: [number, number, number]; phone: [number, number, number]; size: number; kind: number }[] = [
   { at: [8.6, -5.9, -0.5], phone: [5.3, -2.3, -1], size: 3.5, kind: 0 },
-  { at: [-5.6, 2.2, -2], phone: [-3.3, 6.6, -2], size: 0.42, kind: 1 },
+  { at: [-14.6, 5.4, -14], phone: [-3.3, 7.6, -6], size: 0.62, kind: 1 },
 ]
 
 export function Hero({ still, light }: { still: boolean; light: boolean }) {
@@ -138,7 +139,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       if (event.pointerType === 'mouse') idle.current = 0
     }
     const onClick = (event: MouseEvent) => {
-      if (ride.u > 0.05 || location.hash.startsWith('#work/') || (event.target as Element).closest?.('a, button, dialog')) return
+      if (carousel.used || ride.u > 0.05 || location.hash.startsWith('#work/') || (event.target as Element).closest?.('a, button, dialog')) return
       click.current = age.current
       play('pop')
     }
@@ -175,7 +176,9 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     // Beside the text, or above it on upright screens. In the fall it lies on the camera's path.
     const fall = MathUtils.smoothstep(u, 0.02, 0.3)
     shared.uHole.value.copy(ride.narrow ? PHONE_HOLE : HOLE)
-    if (!ride.narrow) shared.uHole.value.x *= MathUtils.clamp(size.width / size.height / 1.75, 0.65, 1.12)
+    // In the middle of the picture, where the carousel turns around it.
+    if (!ride.narrow) shared.uHole.value.x = 0
+    if (!ride.narrow) shared.uHole.value.y += 0.95
     if (!ride.narrow) shared.uHole.value.y += holeLift(size.height)
     shared.uHole.value.lerp(HOLE, fall)
     shared.uSize.value = SIZE * (ride.narrow ? MathUtils.lerp(0.8, 1, fall) : 1)

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
 import { Color, Group, HalfFloatType, MathUtils, Mesh, Object3D, ShaderMaterial, SRGBColorSpace, Texture, TextureLoader, WebGLRenderTarget } from 'three'
+import { ITEMS } from '../carousel'
 import { play } from '../sound'
 import { fogUniforms } from './Atmosphere'
 import { ride } from './ride'
@@ -73,6 +74,26 @@ export function Preload({ samples }: { samples: number }) {
         for (const child of culled) child.frustumCulled = true
         for (const child of hidden) child.visible = false
       }
+      // The pictures of the first screen come before everything else.
+      const loader = new TextureLoader()
+      const load = async ({ name, texture }: { name: string; texture: Texture }) => {
+        try {
+          const loaded = await loader.loadAsync(`${import.meta.env.BASE_URL}work/scene/${name}.webp`)
+          await loaded.image.decode?.()
+          texture.image = loaded.image
+          texture.needsUpdate = true
+          gl.initTexture(texture)
+          texture.userData.ready = true
+        } catch {
+          console.warn(`Picture ${name} could not be loaded`)
+        }
+      }
+      const first = ITEMS.flatMap((item) => item.pictures)
+      for (const name of first) {
+        const at = waiting.findIndex((item) => item.name === name)
+        if (at >= 0) await load(waiting.splice(at, 1)[0])
+        if (stopped) return
+      }
       draw()
       // The browser stutters once at the very first scroll of a page. A small scroll there and
       // back takes care of that now, while the picture is still dark.
@@ -98,19 +119,8 @@ export function Preload({ samples }: { samples: number }) {
         if (stopped) return
         draw(part)
       }
-      const loader = new TextureLoader()
       while (waiting.length && !stopped) {
-        const { name, texture } = waiting.shift()!
-        try {
-          const loaded = await loader.loadAsync(`${import.meta.env.BASE_URL}work/scene/${name}.webp`)
-          await loaded.image.decode?.()
-          texture.image = loaded.image
-          texture.needsUpdate = true
-          gl.initTexture(texture)
-          texture.userData.ready = true
-        } catch {
-          console.warn(`Picture ${name} could not be loaded`)
-        }
+        await load(waiting.shift()!)
         await pause(60)
       }
       // Once more with the pictures in place: some are only made ready when first drawn.
@@ -140,6 +150,39 @@ const screenVertex = /* glsl */ `
   }
 `
 
+/** Needs the varying vUv. */
+export const design = /* glsl */ `
+  // The picture, with its fine dark text and lines kept strong. At this size they
+  // would otherwise thin out to pale grey, as on a photo of a screen.
+  vec3 design(sampler2D map, float ink) {
+    vec2 px = fwidth(vUv) * 0.55;
+    vec3 c = texture2D(map, vUv, -0.7).rgb;
+    vec3 darkest = min(min(texture2D(map, vUv + vec2(px.x, 0.0), -0.7).rgb, texture2D(map, vUv - vec2(px.x, 0.0), -0.7).rgb),
+                       min(texture2D(map, vUv + vec2(0.0, px.y), -0.7).rgb, texture2D(map, vUv - vec2(0.0, px.y), -0.7).rgb));
+    // Only on light backgrounds, and not on colours: yellow should stay yellow.
+    vec3 around = texture2D(map, vUv, 4.5).rgb;
+    float high = max(c.r, max(c.g, c.b));
+    float grey = 1.0 - (high - min(c.r, min(c.g, c.b))) / max(high, 0.001);
+    float paper = smoothstep(0.25, 0.7, dot(around, vec3(0.3, 0.6, 0.1))) * smoothstep(0.3, 0.8, grey);
+    c = mix(c, min(c, darkest), 0.6 * paper * step(0.01, ink));
+    return pow(max(c, 0.0), vec3(1.0 + ink * paper));
+  }
+`
+
+export const trueColor = /* glsl */ `
+  // Undoes the film-like colour treatment that the whole picture gets later,
+  // so the designs keep their real colours.
+  vec3 trueColor(vec3 c) {
+    const mat3 before = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
+    const mat3 after = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
+    vec3 y = clamp(inverse(after) * c, 0.0, 0.95);
+    vec3 a = 1.0 - 0.983729 * y;
+    vec3 b = 0.0245786 - 0.432951 * y;
+    vec3 v = (-b + sqrt(b * b + 4.0 * a * (0.000090537 + 0.238081 * y))) / (2.0 * a);
+    return max(inverse(before) * v * 0.6, 0.0);
+  }
+`
+
 const screenFragment = /* glsl */ `
   uniform sampler2D uA;
   uniform sampler2D uB;
@@ -157,33 +200,8 @@ const screenFragment = /* glsl */ `
   varying vec2 vUv;
   varying float vDist;
 
-  // The picture, with its fine dark text and lines kept strong. At this size they
-  // would otherwise thin out to pale grey, as on a photo of a screen.
-  vec3 design(sampler2D map, float ink) {
-    vec2 px = fwidth(vUv) * 0.55;
-    vec3 c = texture2D(map, vUv, -0.7).rgb;
-    vec3 darkest = min(min(texture2D(map, vUv + vec2(px.x, 0.0), -0.7).rgb, texture2D(map, vUv - vec2(px.x, 0.0), -0.7).rgb),
-                       min(texture2D(map, vUv + vec2(0.0, px.y), -0.7).rgb, texture2D(map, vUv - vec2(0.0, px.y), -0.7).rgb));
-    // Only on light backgrounds, and not on colours: yellow should stay yellow.
-    vec3 around = texture2D(map, vUv, 4.5).rgb;
-    float high = max(c.r, max(c.g, c.b));
-    float grey = 1.0 - (high - min(c.r, min(c.g, c.b))) / max(high, 0.001);
-    float paper = smoothstep(0.25, 0.7, dot(around, vec3(0.3, 0.6, 0.1))) * smoothstep(0.3, 0.8, grey);
-    c = mix(c, min(c, darkest), 0.6 * paper * step(0.01, ink));
-    return pow(max(c, 0.0), vec3(1.0 + ink * paper));
-  }
-
-  // Undoes the film-like colour treatment that the whole picture gets later,
-  // so the designs keep their real colours.
-  vec3 trueColor(vec3 c) {
-    const mat3 before = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
-    const mat3 after = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
-    vec3 y = clamp(inverse(after) * c, 0.0, 0.95);
-    vec3 a = 1.0 - 0.983729 * y;
-    vec3 b = 0.0245786 - 0.432951 * y;
-    vec3 v = (-b + sqrt(b * b + 4.0 * a * (0.000090537 + 0.238081 * y))) / (2.0 * a);
-    return max(inverse(before) * v * 0.6, 0.0);
-  }
+  ${design}
+  ${trueColor}
 
   void main() {
     vec2 p = abs((vUv - 0.5) * uSize) - uSize * 0.5 + uRadius;

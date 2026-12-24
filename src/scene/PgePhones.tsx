@@ -32,10 +32,12 @@ function plate(width: number, height: number, radius: number) {
   return s
 }
 
+/** A slab with round corners and soft edges, as devices have. */
+export const solid = (width: number, height: number, radius: number, depth: number, bevel: number) =>
+  new ExtrudeGeometry(plate(width - bevel * 2, height - bevel * 2, radius - bevel), { depth: depth - bevel * 2, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 4, curveSegments: 14 }).translate(0, 0, -depth / 2 + bevel)
+
 function useShapes() {
   return useMemo(() => {
-    const solid = (width: number, height: number, radius: number, depth: number, bevel: number) =>
-      new ExtrudeGeometry(plate(width - bevel * 2, height - bevel * 2, radius - bevel), { depth: depth - bevel * 2, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 4, curveSegments: 14 }).translate(0, 0, -depth / 2 + bevel)
     return {
       body: solid(WIDTH + RIM * 2, HEIGHT + RIM * 2, 0.6, 0.32, 0.06),
       glass: solid(WIDTH + RIM * 1.1, HEIGHT + RIM * 1.1, 0.53, 0.03, 0.01),

@@ -1,454 +1,482 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { AdditiveBlending, CanvasTexture, DoubleSide, Euler, Group, MathUtils, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, RingGeometry, ShaderMaterial, SphereGeometry, SRGBColorSpace, Vector3, Vector4 } from 'three'
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Euler, Group, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, Plane, PlaneGeometry, Points, Quaternion, Raycaster, RingGeometry, ShaderMaterial, SphereGeometry, Vector2, Vector3 } from 'three'
+import { carousel, frontOf, ITEMS } from '../carousel'
 import { HOLE, holeLift } from '../journey'
 import { play } from '../sound'
+import { solid } from './PgePhones'
 import { ride } from './ride'
-import { picture } from './screens'
+import { design, picture, trueColor } from './screens'
 
-// The interface around the black hole: Alican's real screens orbit it as sheets of
-// light, inside a set of instrument rings that turn like a gyroscope.
-// - The mouse is a target finder. It locks onto a screen, and a click opens its case study.
-// - A click anywhere else makes all rings snap into line for a moment.
-// - On scrolling, the hole pulls the screens in and stretches them into threads.
+// The carousel around the black hole: one device, or a pair of phones, for each project.
+// - Drag, swipe, the arrow keys or the arrows on the page spin it. It has weight: a flick
+//   lets it run on, and it always comes to rest with one project in front.
+// - Up and down tips the whole ring, and it swings back when it is let go.
+// - A click on the project in front opens it, a click on another one brings it to the front.
+// - On scrolling, the hole pulls the devices in, one after the other.
 
-type Panel = { picture: string; project: string; name: string; size: [number, number]; angle: number; high: number; radius: number }
-const PANELS: Panel[] = [
-  { picture: 'spe-verify', project: 'spe', name: 'Locomotive app', size: [4.7, 2.64], angle: 0.0, high: 0.2, radius: 7.4 },
-  { picture: 'pge-home-dark', project: 'pge', name: 'PGE mobile app', size: [1.55, 3.36], angle: 1.02, high: 0, radius: 7 },
-  { picture: 'chat-start', project: 'chat', name: 'AI booking', size: [4.4, 2.48], angle: 2.05, high: 0.2, radius: 7.4 },
-  { picture: 'apollo-guitar', project: 'apollo', name: 'Music store app', size: [1.55, 3.36], angle: 3.1, high: 0, radius: 7 },
-  { picture: 'shop-main', project: 'shop-map', name: 'Live shop map', size: [4.7, 2.64], angle: 4.12, high: 0.2, radius: 7.4 },
-  { picture: 'pge-outage-dark', project: 'pge', name: 'PGE outages', size: [1.55, 3.36], angle: 5.2, high: 0, radius: 7 },
-]
+const STEP = (Math.PI * 2) / ITEMS.length
+const PHONE_HOLE = new Vector3(0, 4.3, -9)
+/** The light of the glowing disk, and of the cold space around it. */
+const WARM = new Color(1, 0.5, 0.2)
+const COLD = new Color(0.25, 0.45, 1)
 
-/**
- * The pieces that rise off each screen: left, top, right and bottom in percent of the
- * picture, how high, and whether only the drawing itself rises, without its background.
- */
-type Piece = [number, number, number, number, number, boolean?]
-const row = (count: number, from: number, step: number, width: number, top: number, bottom: number, high: (i: number) => number): Piece[] =>
-  Array.from({ length: count }, (_, i) => [from + i * step, top, Math.min(from + i * step + width, 100), bottom, high(i)])
-const PIECES: Record<string, Piece[]> = {
-  'chat-start': [
-    [73.4, 8.7, 100, 29.2, 0.45], ...row(3, 74.3, 8.4, 8.05, 37.3, 46.4, (i) => 0.6 + i * 0.12),
-    [43.9, 30, 61.8, 49.3, 0.65], [48.6, 50.9, 67.2, 59.4, 1], [43.9, 61, 61.8, 77.5, 0.65], [48.6, 79.1, 67.2, 87.5, 1],
-  ],
-  'shop-main': [[0, 0, 100, 14.4, 0.35], [1, 29, 99.6, 79, 0.7, true], ...row(9, 19, 8.86, 8.35, 92.2, 98.9, (i) => 0.65 + 0.35 * Math.sin(i * 1.9) ** 2)],
-  'spe-verify': [
-    [1.6, 18, 98.4, 26.4, 0.4], [46.4, 29.3, 96.9, 70, 0.45], [33.4, 29.3, 41.1, 33.8, 0.8], [3, 47, 44, 69, 1, true],
-    [3.2, 83.4, 25.8, 88.2, 0.55], [26.9, 83.4, 49.5, 88.2, 0.65], [87.3, 92, 96.9, 96.6, 0.95],
-  ],
-  'apollo-guitar': [[3, 85, 98, 89.2, 0.5, true], [3, 72, 100, 79, 0.45, true], [31, 13, 70, 64, 1, true]],
-  'pge-home-dark': [...row(3, 4.5, 36.4, 34, 89.5, 100, (i) => 0.4 + i * 0.12), [4.5, 78, 95.5, 86.4, 0.65], [4.5, 25.8, 95.5, 48.1, 1]],
-  'pge-outage-dark': [[0, 12.5, 100, 33.6, 0.5], [4.5, 40, 95.5, 63, 1], [4.4, 79.6, 48.9, 88.1, 0.6], [51, 79.6, 95.6, 88.1, 0.8], [4.4, 89, 48.9, 97.6, 0.8], [51, 89, 95.6, 97.6, 0.6]],
-}
-
-/** How the orbit lies: across the glowing disk, not along it. */
-const LEAN = new Euler(0.06, 0, 0.16)
-
-const panelVertex = /* glsl */ `
-  uniform vec4 uBox;
-  uniform float uRise;
-  uniform float uOpen;
-  uniform float uAngle;
-  uniform float uRadius;
-  uniform float uHigh;
-  uniform vec2 uSize;
-  uniform float uFall;
-  uniform float uLift;
+const screenVertex = /* glsl */ `
   varying vec2 vUv;
-  varying float vNear;
-  varying float vPull;
+  varying vec3 vView;
+  varying vec3 vNormalView;
   void main() {
-    // One piece of the screen, or all of it.
-    vec2 at = mix(uBox.xy, uBox.zw, uv);
-    vUv = at;
-    // Bent along the orbit. The side that leads falls first, so the sheet is drawn out into a thread.
-    float side = (at.x - 0.5) * uSize.x / uRadius;
-    float pull = smoothstep(0.0, 1.0, clamp(uFall * 1.9 - at.x * 0.55 - abs(at.y - 0.5) * 0.2, 0.0, 1.0));
-    float r = mix(uRadius + uLift + uRise * uOpen * 0.95, 0.4, pull);
-    float a = uAngle - side - pull * pull * 5.5;
-    float y = (uHigh + (at.y - 0.5) * uSize.y * (1.0 + uLift * 0.12)) * pow(1.0 - pull, 1.6);
-    vPull = pull;
-    vec4 view = modelViewMatrix * vec4(cos(a) * r, y, sin(a) * r, 1.0);
-    vNear = -view.z;
+    vUv = uv;
+    vec4 view = modelViewMatrix * vec4(position, 1.0);
+    vView = view.xyz;
+    vNormalView = normalize(normalMatrix * normal);
     gl_Position = projectionMatrix * view;
   }
 `
-const panelFragment = /* glsl */ `
-  uniform vec4 uBox;
-  uniform float uRise;
-  uniform float uOpen;
-  uniform float uCut;
+const screenFragment = /* glsl */ `
   uniform sampler2D uMap;
-  uniform float uReady;
-  uniform float uBorn;
-  uniform float uLock;
-  uniform float uTime;
-  uniform float uSeed;
+  uniform float uOn;
+  uniform float uBright;
+  uniform float uHeat;
+  uniform float uRadius;
   uniform vec2 uSize;
+  uniform vec3 uHoleView;
   varying vec2 vUv;
-  varying float vNear;
-  varying float vPull;
-  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float box(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+  varying vec3 vView;
+  varying vec3 vNormalView;
+  ${design}
+  ${trueColor}
   void main() {
-    vec2 p = (vUv - 0.5) * uSize;
-    float d = box(p, uSize * 0.5 - 0.06, uSize.x < 2.0 ? 0.2 : 0.08);
-    float inside = 1.0 - smoothstep(-0.008, 0.008, d);
-    // Built up from blocks of light when the page opens.
-    vec2 cell = floor(vUv * uSize * 7.0);
-    float block = smoothstep(0.0, 0.12, uBorn * 1.5 - hash(cell + uSeed) * 0.8 - vUv.y * 0.5);
-    float edge = exp(-abs(d) * 34.0);
-    float shine = exp(-pow((vUv.x + vUv.y * 0.35 - fract(uTime * 0.11 + uSeed * 0.37) * 2.4 + 0.5) * 5.0, 2.0));
-    vec3 blue = vec3(0.22, 0.72, 1.6);
-    vec3 picture = texture2D(uMap, vUv).rgb;
-    vec3 real = picture;
-    float ink = smoothstep(0.14, 0.34, 1.0 - min(picture.r, min(picture.g, picture.b)));
-    // White screens become night versions of themselves: dark glass, with the ink as light.
-    float paper = smoothstep(0.55, 0.8, dot(texture2D(uMap, vUv, 5.0).rgb, vec3(0.33)));
-    float high = max(picture.r, max(picture.g, picture.b)), low = min(picture.r, min(picture.g, picture.b));
-    float vivid = smoothstep(0.12, 0.4, high - low);
-    vec3 night = vec3(0.012, 0.03, 0.06) + vec3(0.5, 0.95, 1.4) * pow(1.0 - dot(picture, vec3(0.3, 0.6, 0.1)), 1.2) * 1.1;
-    picture = mix(picture * 0.92, mix(night, picture, vivid), paper);
-    float scan = 0.93 + 0.07 * sin(vUv.y * uSize.y * 150.0);
-    vec3 color = picture * scan * (0.82 + 0.35 * uLock) + blue * (0.035 + shine * 0.12);
-    if (!gl_FrontFacing) {
-      // From behind, only the light that comes through.
-      color = blue * (0.05 + 0.35 * dot(texture2D(uMap, vUv).rgb, vec3(0.33))) * scan;
-    }
-    if (uRise > 0.0) {
-      // A piece that has come loose: clear, bright, and with an edge that catches the light.
-      vec2 half2 = (uBox.zw - uBox.xy) * uSize * 0.5;
-      float rim = box((vUv - (uBox.xy + uBox.zw) * 0.5) * uSize, half2 - 0.004, min(0.075, min(half2.x, half2.y) * 0.6));
-      float solid = mix(1.0 - smoothstep(-0.006, 0.006, rim), ink, uCut);
-      vec3 clear = mix(real * (1.25 - 0.55 * dot(real, vec3(0.33))), picture * 1.3, uCut);
-      color = gl_FrontFacing ? clear + blue * (exp(-abs(rim) * 70.0) * (1.0 - uCut) * 0.8 + shine * 0.1) : blue * 0.2;
-      gl_FragColor = vec4(color, solid * smoothstep(0.02, 0.2, uOpen) * uReady * (1.0 - smoothstep(0.05, 0.4, vPull)) * smoothstep(1.4, 3.0, vNear));
-      return;
-    }
-    // The glass they came from steps back.
-    color *= 1.0 - 0.62 * uOpen;
-    float front = exp(-pow((uBorn * 1.5 - hash(cell + uSeed) * 0.8 - vUv.y * 0.5 - 0.06) * 14.0, 2.0));
-    color = mix(color, vec3(1.0, 2.0, 3.4), front * 0.8);
-    color += blue * edge * (0.7 + 1.6 * uLock);
-    // Stretched, it glows like the disk it falls into.
-    color = mix(color, vec3(3.2, 1.7, 0.9) * (0.4 + dot(picture, vec3(0.6))), smoothstep(0.1, 0.8, vPull));
-    float alpha = inside * (gl_FrontFacing ? 0.94 : 0.5) + edge * 0.5;
-    alpha *= clamp(block, 0.0, 1.0) * uReady * smoothstep(1.4, 3.0, vNear) * (1.0 - smoothstep(0.82, 1.0, vPull));
-    gl_FragColor = vec4(color, alpha);
+    vec2 p = abs((vUv - 0.5) * uSize) - uSize * 0.5 + uRadius;
+    float corner = length(max(p, 0.0)) - uRadius;
+    float w = max(fwidth(corner), 0.002);
+    float inside = 1.0 - smoothstep(-w, w, corner);
+    // The backlight comes up from the middle.
+    float lit = smoothstep(0.0, 1.0, uOn * 2.2 - length((vUv - 0.5) * vec2(1.0, 0.8)) * 1.5);
+    vec3 color = trueColor(design(uMap, 0.45) * uBright) * lit;
+    // Glass: a soft window of light that slides across as the device turns, and the
+    // glow of the disk along the edge that is nearest to it.
+    vec3 eye = normalize(vView);
+    vec3 n = normalize(vNormalView);
+    vec3 r = reflect(eye, n);
+    float slant = r.x * 0.9 + r.y * 0.5;
+    float window = smoothstep(0.30, 0.42, slant) * smoothstep(0.62, 0.48, slant) + 0.5 * smoothstep(0.66, 0.70, slant) * smoothstep(0.80, 0.74, slant);
+    float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(-eye, n), 0.0), 5.0);
+    color += vec3(0.5, 0.7, 1.0) * window * (0.028 + fresnel * 0.5);
+    color += vec3(1.0, 0.5, 0.22) * fresnel * smoothstep(-0.2, 0.9, dot(r, normalize(uHoleView - vView))) * 0.9;
+    // Falling, it glows like the disk itself.
+    color = mix(color, vec3(3.0, 1.4, 0.55) * (0.5 + dot(color, vec3(0.5))), uHeat);
+    gl_FragColor = vec4(color, inside);
   }
 `
 
-const ringFragment = /* glsl */ `
-  uniform float uKind;
+/** Dust along the track. It turns with the carousel, so every spin shows. */
+const dustVertex = /* glsl */ `
+  attribute vec3 aLook;
+  uniform float uTurn;
   uniform float uTime;
   uniform float uBorn;
-  uniform float uFade;
-  uniform float uSnap;
-  varying vec2 vAt;
-  varying float vNear;
-  float band(float r, float at, float width) { float w = fwidth(r); return smoothstep(width + w, width, abs(r - at)); }
+  uniform float uPixels;
+  uniform float uSpeed;
+  uniform vec2 uRadii;
+  varying vec3 vColor;
   void main() {
-    float r = length(vAt);
-    float a = atan(vAt.y, vAt.x) / 6.2831853 + 0.5;
-    float w = fwidth(a) < 0.5 ? fwidth(a) : 0.001;
-    float drawn = step(a, uBorn * 1.02);
-    float c = 0.0;
-    if (uKind < 0.5) {
-      // A scale with 240 marks, every tenth one long.
-      float n = a * 240.0;
-      float mark = smoothstep(0.1 + w * 240.0, 0.1, abs(fract(n + 0.5) - 0.5));
-      float big = step(0.95, 1.0 - min(mod(floor(n + 0.5), 10.0), 1.0));
-      c += band(r, 0.985, 0.0008) * 0.8;
-      c += mark * step(mix(0.968, 0.945, big), r) * step(r, 0.982) * mix(0.4, 1.0, big);
-    } else if (uKind < 1.5) {
-      // Three thick arcs that chase each other, and a dashed track.
-      float run = fract(a * 3.0 + uTime * 0.05);
-      c += band(r, 0.972, 0.008) * smoothstep(0.0, 0.5, run) * step(run, 0.62) * 0.75;
-      c += band(r, 0.94, 0.0008) * step(0.5, fract(a * 180.0)) * 0.7;
-      c += band(r, 0.972, 0.014) * smoothstep(0.004, 0.0, abs(run - 0.62) / 3.0) * 1.6;
-    } else {
-      // Readings: bars of different length that keep changing, like a sound meter bent into a circle.
-      float n = a * 260.0, id = floor(n);
-      float level = 0.5 + 0.5 * sin(id * 0.35 + uTime * 1.4) * sin(id * 0.11 - uTime * 0.9);
-      level *= smoothstep(0.15, 0.3, a) * smoothstep(0.85, 0.7, a);
-      float bar = smoothstep(0.3 + w * 260.0, 0.3, abs(fract(n) - 0.5));
-      c += bar * step(0.955, r) * step(r, 0.955 + 0.006 + 0.036 * level) * (0.2 + 0.5 * level);
-      c += band(r, 0.95, 0.0006) * 0.7;
-    }
-    vec3 color = mix(vec3(0.3, 0.85, 1.5), vec3(1.1, 1.9, 2.7), uSnap) * c * drawn * uFade * smoothstep(1.0, 5.0, vNear);
-    gl_FragColor = vec4(color, 1.0);
+    float a = position.y + uTurn * (0.86 + 0.28 * aLook.x) - uTime * 0.02;
+    float off = position.x * (1.0 + 0.5 * uSpeed);
+    vec3 at = vec3(sin(a) * (uRadii.x + off), position.z, cos(a) * (uRadii.y + off));
+    vec4 view = modelViewMatrix * vec4(at, 1.0);
+    gl_Position = projectionMatrix * view;
+    float big = pow(aLook.y, 10.0);
+    float size = (0.011 + 0.03 * big) * projectionMatrix[1][1] * uPixels * 0.5 / max(-view.z, 0.5) * 2.0;
+    gl_PointSize = max(size, 1.3);
+    float front = 0.35 + 0.65 * smoothstep(-1.0, 1.0, cos(a));
+    float alpha = min(size / 1.3, 1.0) * (0.16 + big * 1.5) * exp(-position.x * position.x * 1.7) * front * (1.0 + uSpeed * 1.2) * uBorn;
+    vColor = mix(vec3(1.0, 0.62, 0.36), vec3(0.45, 0.72, 1.0), smoothstep(-0.2, 1.0, cos(a) * 0.6 + aLook.z * 0.6)) * alpha;
   }
 `
-const ringVertex = /* glsl */ `
+const dustFragment = /* glsl */ `
+  varying vec3 vColor;
+  void main() {
+    vec2 p = gl_PointCoord * 2.0 - 1.0;
+    float d = dot(p, p);
+    if (d > 1.0) discard;
+    gl_FragColor = vec4(vColor * exp(-d * 3.5) * (1.0 - d), 1.0);
+  }
+`
+const trackVertex = /* glsl */ `
   varying vec2 vAt;
-  varying float vNear;
   void main() {
     vAt = position.xy;
-    vec4 view = modelViewMatrix * vec4(position, 1.0);
-    vNear = -view.z;
-    gl_Position = projectionMatrix * view;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `
-/** [size, kind, how it leans, turns around, speed] */
-const RINGS: { size: number; kind: number; lean: Euler; axis: Vector3; speed: number }[] = [
-  { size: 4.7, kind: 1, lean: new Euler(1.25, 0.2, 0), axis: new Vector3(0.3, 1, 0).normalize(), speed: 0.16 },
-  { size: 5.25, kind: 0, lean: new Euler(0.35, -0.5, 0.3), axis: new Vector3(1, 0.25, 0).normalize(), speed: 0.1 },
-  { size: 8.6, kind: 2, lean: new Euler(1.4, 0.16, 0), axis: new Vector3(0, 1, 0.1).normalize(), speed: 0.04 },
-]
-
-const finderFragment = /* glsl */ `
-  uniform vec2 uBox;
-  uniform float uLock;
-  uniform float uShow;
-  uniform float uTime;
+const trackFragment = /* glsl */ `
+  uniform float uBorn;
+  uniform float uSpeed;
   varying vec2 vAt;
   void main() {
-    // Four corners. They close in on a screen, and stay loose without one.
-    vec2 p = abs(vAt);
-    vec2 b = uBox;
-    float w = fwidth(vAt.x);
-    float arm = min(min(b.x, b.y) * 0.42, 0.34);
-    float line = max(smoothstep(0.013 + w, 0.013, abs(p.x - b.x)) * step(b.y - arm, p.y) * step(p.y, b.y + 0.013),
-                     smoothstep(0.013 + w, 0.013, abs(p.y - b.y)) * step(b.x - arm, p.x) * step(p.x, b.x + 0.013));
-    float cross = (1.0 - uLock) * max(smoothstep(0.006 + w, 0.006, p.x) * step(0.05, p.y) * step(p.y, 0.12), smoothstep(0.006 + w, 0.006, p.y) * step(0.05, p.x) * step(p.x, 0.12));
-    float dotted = (1.0 - uLock) * smoothstep(0.02 + w, 0.02, length(vAt));
-    vec3 color = mix(vec3(0.5, 1.2, 1.9), vec3(1.5, 2.5, 3.4), uLock) * (line + cross + dotted);
-    gl_FragColor = vec4(color * uShow, 1.0);
+    float r = length(vAt), w = fwidth(r);
+    float line = smoothstep(0.0016 + w, 0.0016, abs(r - 1.0));
+    float glow = exp(-abs(r - 1.0) * 55.0) * 0.05;
+    // Brightest where the project in front stands.
+    float a = atan(vAt.x, -vAt.y);
+    float front = 0.10 + 0.9 * exp(-a * a * 2.4);
+    vec3 color = mix(vec3(1.0, 0.5, 0.25), vec3(0.5, 0.78, 1.0), front);
+    gl_FragColor = vec4(color * (line + glow) * front * (1.0 + uSpeed) * uBorn, 1.0);
   }
 `
 
-/** The name of the screen in the finder, as a texture. */
-function nameTexture(name: string) {
-  const canvas = document.createElement('canvas')
-  canvas.width = 1024
-  canvas.height = 128
-  const c = canvas.getContext('2d')!
-  const draw = () => {
-    c.clearRect(0, 0, 1024, 128)
-    c.fillStyle = '#ffffff'
-    c.textBaseline = 'middle'
-    c.font = "600 60px 'Hanken Grotesk Variable', sans-serif"
-    c.fillText(name, 4, 64)
-    const wide = c.measureText(name).width
-    c.font = "400 60px 'Hanken Grotesk Variable', sans-serif"
-    c.fillStyle = '#8fdcff'
-    c.fillText('Open', wide + 34, 64)
+const random = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647
+
+/** Metal that is lit by the disk behind it. */
+function metal(color: string, roughness: number, holeView: { value: Vector3 }, heat: { value: number }) {
+  const material = new MeshStandardMaterial({ color, roughness, metalness: 0.9, envMapIntensity: 1.1, transparent: true, fog: false })
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { uHoleView: holeView, uHeat: heat, uWarm: { value: WARM }, uCold: { value: COLD } })
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uHoleView; uniform float uHeat; uniform vec3 uWarm; uniform vec3 uCold;')
+      .replace(
+        '#include <opaque_fragment>',
+        /* glsl */ `
+        vec3 toHole = normalize(uHoleView + vViewPosition);
+        vec3 eyeAt = normalize(vViewPosition);
+        float back = pow(clamp(dot(normal, toHole) * 0.6 + 0.4, 0.0, 1.0), 2.0);
+        float glance = pow(1.0 - clamp(dot(normal, eyeAt), 0.0, 1.0), 1.6);
+        outgoingLight += uWarm * back * (0.12 + glance * 1.5);
+        outgoingLight += uCold * pow(clamp(dot(normal, normalize(vec3(-0.5, 0.8, 0.35))), 0.0, 1.0), 3.0) * 0.35;
+        outgoingLight = mix(outgoingLight, vec3(3.0, 1.4, 0.55), uHeat);
+        #include <opaque_fragment>`,
+      )
   }
-  draw()
-  const texture = new CanvasTexture(canvas)
-  texture.colorSpace = SRGBColorSpace
-  document.fonts.load("600 60px 'Hanken Grotesk Variable'").then(() => {
-    draw()
-    texture.needsUpdate = true
-  })
-  return texture
+  return material
 }
 
-const PHONE_HOLE = new Vector3(0, 4.3, -9)
+type Device = { group: Group; screen: Mesh<PlaneGeometry, ShaderMaterial>; meshes: Mesh[]; base: Vector3; turn: number }
 
 export function Orbit({ still, light }: { still: boolean; light: boolean }) {
   const things = useMemo(() => {
-    const time = { value: 0 }
-    const born = { value: 0 }
     const root = new Group()
     root.userData.warmUp = true
     // Nothing can be seen through the hole itself.
-    const shade = new Mesh(new SphereGeometry(2.5, 48, 32), new MeshBasicMaterial({ colorWrite: false }))
-    shade.renderOrder = 4.5
+    const shade = new Mesh(new SphereGeometry(2.45, 48, 32), new MeshBasicMaterial({ colorWrite: false }))
     root.add(shade)
-    const orbit = new Group()
-    orbit.rotation.copy(LEAN)
-    orbit.position.y = 0.95
-    root.add(orbit)
-    const sheet = new PlaneGeometry(1, 1, 60, 10)
-    const panels = PANELS.map((panel, i) => {
-      const texture = picture(panel.picture)
-      const uniforms = {
-        uOpen: { value: 0 }, uMap: { value: texture }, uReady: { value: 0 }, uBorn: { value: 0 }, uLock: { value: 0 }, uTime: time, uSeed: { value: i + 1 }, uSize: { value: panel.size },
-            uAngle: { value: panel.angle }, uRadius: { value: panel.radius }, uHigh: { value: panel.high }, uFall: { value: 0 }, uLift: { value: 0 },
-      }
-      const cut = ([left, top, right, bottom, rise, bare]: Piece) => {
-        const mesh = new Mesh(sheet, new ShaderMaterial({
-          uniforms: { ...uniforms, uBox: { value: new Vector4(left / 100, 1 - bottom / 100, right / 100, 1 - top / 100) }, uRise: { value: rise }, uCut: { value: bare ? 1 : 0 } },
-          vertexShader: panelVertex,
-          fragmentShader: panelFragment,
-          transparent: true,
-          side: DoubleSide,
-          depthWrite: false,
-        }))
-        mesh.frustumCulled = false
-        orbit.add(mesh)
-        return mesh
-      }
-      const mesh = cut([0, 0, 100, 100, 0])
-      // The highest pieces are drawn last.
-      const pieces = light ? [] : [...PIECES[panel.picture]].sort((a, b) => a[4] - b[4]).map(cut)
-      return { mesh, pieces, texture, panel, at: new Vector3() }
+    const holeView = { value: new Vector3() }
+
+    const items = ITEMS.map((item) => {
+      const group = new Group()
+      const heat = { value: 0 }
+      const on = { value: 0 }
+      const bright = { value: 0.7 }
+      const phone = item.pictures.length > 1
+      const width = phone ? 1.72 : 5.7
+      const height = width / item.shape
+      const rim = phone ? 0.075 : 0.13
+      const depth = phone ? 0.21 : 0.15
+      const radius = phone ? 0.27 : 0.12
+      const shell = solid(width + rim * 2, height + rim * 2, radius + rim, depth, phone ? 0.05 : 0.035)
+      const face = solid(width + rim * 1.25, height + rim * 1.25, radius + rim * 0.62, 0.02, 0.006)
+      const glass = new PlaneGeometry(width, height)
+      const frame = metal(phone ? '#8b8f98' : '#7c828d', 0.3, holeView, heat)
+      const black = metal('#020204', 0.2, holeView, heat)
+      const devices: Device[] = item.pictures.map((name, i) => {
+        const one = new Group()
+        const texture = picture(name)
+        const screen = new Mesh(
+          glass,
+          new ShaderMaterial({
+            uniforms: { uMap: { value: texture }, uOn: on, uBright: bright, uHeat: heat, uRadius: { value: radius }, uSize: { value: new Vector2(width, height) }, uHoleView: holeView },
+            vertexShader: screenVertex,
+            fragmentShader: screenFragment,
+            transparent: true,
+          }),
+        )
+        screen.position.z = depth / 2 + 0.018
+        const front = new Mesh(face, black)
+        front.position.z = depth / 2 + 0.003
+        const meshes: Mesh[] = [new Mesh(shell, frame), front, screen]
+        if (phone) {
+          for (const [side, y, tall] of [[1, height * 0.17, 0.5], [-1, height * 0.22, 0.28], [-1, height * 0.12, 0.28]]) {
+            const button = new Mesh(solid(0.05, tall, 0.024, 0.07, 0.01), frame)
+            button.position.set(side * (width / 2 + rim + 0.005), y, 0)
+            meshes.unshift(button)
+          }
+        }
+        one.add(...meshes)
+        // A pair stands like two people in a photo: one in front, one behind the shoulder.
+        const base = phone ? (i ? new Vector3(1.02, 0.1, -0.75) : new Vector3(-0.86, -0.04, 0.25)) : new Vector3()
+        group.add(one)
+        return { group: one, screen, meshes, base, turn: phone ? (i ? -0.2 : 0.16) : 0 }
+      })
+      root.add(group)
+      return { group, devices, heat, on, bright, textures: item.pictures.map(picture), lean: new Vector2(), hover: 0, away: 0 }
     })
-    const rings = RINGS.map((ring) => {
-      const mesh = new Mesh(
-        new RingGeometry(0.86, 1, 180, 1),
-        new ShaderMaterial({ uniforms: { uKind: { value: ring.kind }, uTime: time, uBorn: born, uFade: { value: 1 }, uSnap: { value: 0 } }, vertexShader: ringVertex, fragmentShader: ringFragment, transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending }),
-      )
-      mesh.scale.setScalar(ring.size)
-      mesh.renderOrder = 5
-      root.add(mesh)
-      return mesh
-    })
-    const finder = new Mesh(
-      new PlaneGeometry(6, 6),
-      new ShaderMaterial({ uniforms: { uBox: { value: [0.3, 0.3] }, uLock: { value: 0 }, uShow: { value: 0 }, uTime: time }, vertexShader: ringVertex, fragmentShader: finderFragment, transparent: true, depthWrite: false, depthTest: false, blending: AdditiveBlending }),
+
+    const born = { value: 0 }
+    const speed = { value: 0 }
+    const track = new Mesh(
+      new RingGeometry(0.9, 1.1, 256, 1),
+      new ShaderMaterial({ uniforms: { uBorn: born, uSpeed: speed }, vertexShader: trackVertex, fragmentShader: trackFragment, transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending }),
     )
-    finder.renderOrder = 20
-    const label = new Mesh(new PlaneGeometry(2.4, 0.3), new MeshBasicMaterial({ transparent: true, depthWrite: false, depthTest: false, opacity: 0 }))
-    label.renderOrder = 21
-    const names = PANELS.map((panel) => nameTexture(panel.name))
-    root.add(finder, label)
-    return { root, orbit, panels, rings, finder, label, names, time, born }
+    track.rotation.x = -Math.PI / 2
+    track.renderOrder = 5
+    const next = random(33)
+    const count = light ? 2500 : 9000
+    const place = new Float32Array(count * 3)
+    const look = new Float32Array(count * 3)
+    for (let i = 0; i < count; i++) {
+      const bell = () => next() + next() + next() - 1.5
+      place.set([bell() * 1.3, next() * Math.PI * 2, bell() * 0.16], i * 3)
+      look.set([next(), next(), next()], i * 3)
+    }
+    const grains = new BufferGeometry()
+    grains.setAttribute('position', new BufferAttribute(place, 3))
+    grains.setAttribute('aLook', new BufferAttribute(look, 3))
+    const dust = new Points(
+      grains,
+      new ShaderMaterial({ uniforms: { uTurn: { value: 0 }, uTime: { value: 0 }, uBorn: born, uPixels: { value: 1000 }, uSpeed: speed, uRadii: { value: new Vector2(8, 7.4) } }, vertexShader: dustVertex, fragmentShader: dustFragment, transparent: true, depthWrite: false, blending: AdditiveBlending }),
+    )
+    dust.frustumCulled = false
+    dust.renderOrder = 5.1
+    const floor = new Group()
+    floor.add(track, dust)
+    root.add(floor)
+    return { root, items, floor, track, dust, holeView, born, speed }
   }, [light])
 
-  const state = useRef({ age: 0, idle: 99, target: -1, click: -99, box: [0.3, 0.3], at: new Vector3(), turn: 0, pace: 1 })
-  useEffect(() => {
-    if (still) return
-    const s = state.current
-    const onMove = (event: PointerEvent) => {
-      s.idle = event.pointerType === 'mouse' && !(event.target as Element).closest?.('a, button, dialog') ? 0 : 99
-    }
-    const onClick = (event: MouseEvent) => {
-      if (ride.u > 0.05 || location.hash.startsWith('#work/') || (event.target as Element).closest?.('a, button, dialog')) return
-      s.click = s.age
-      if (s.target >= 0) location.hash = `#work/${PANELS[s.target].project}`
-    }
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('click', onClick)
-    return () => {
-      document.body.style.cursor = ''
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('click', onClick)
-    }
-  }, [still])
+  const state = useRef({ age: 0, at: 0, speed: 0, tip: 0, tipSpeed: 0, front: 0, hover: -1, mouse: false, wait: 0, camera: null as PerspectiveCamera | null, grab: null as null | { x: number; y: number; at: number; time: number; id: number } })
+  const tools = useMemo(() => ({ ray: new Raycaster(), plane: new Plane(), hit: new Vector3(), n: new Vector3(), at: new Vector3(), lean: new Euler(), q: new Quaternion(), p: new Vector2() }), [])
 
-  const tools = useMemo(() => ({ base: new Quaternion(), spin: new Quaternion(), face: new Quaternion(), at: new Vector3(), side: new Vector3(), ray: new Vector3() }), [])
-  useFrame(({ camera, pointer, size }, delta) => {
+  useEffect(() => {
+    const s = state.current
+    const { items } = things
+    const free = (event: Event) => ride.u < 0.05 && !location.hash.startsWith('#work/') && !(event.target as Element).closest?.('a, button, dialog, h1, .about')
+    /** Which project is at this place on screen. */
+    const find = (x: number, y: number) => {
+      if (!s.camera) return -1
+      tools.ray.setFromCamera(tools.p.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), s.camera)
+      let best = 1e3
+      let found = -1
+      items.forEach(({ devices }, i) =>
+        devices.forEach(({ screen }) => {
+          const hit = tools.ray.intersectObject(screen, false)[0]
+          if (hit && hit.distance < best) {
+            best = hit.distance
+            found = i
+          }
+        }),
+      )
+      return found
+    }
+    /** How many projects go by for one pixel, so the one in front stays under the finger. */
+    const perPixel = () => {
+      const c = s.camera
+      if (!c) return 0
+      const { x, y } = things.dust.material.uniforms.uRadii.value
+      const far = 20 - y
+      return (2 * far * Math.tan(MathUtils.degToRad(c.fov / 2))) / innerHeight / x / STEP
+    }
+    const down = (event: PointerEvent) => {
+      carousel.used = false
+      if (!free(event) || event.button || !event.isPrimary) return
+      s.grab = { x: event.clientX, y: event.clientY, at: s.at, time: event.timeStamp, id: event.pointerId }
+      carousel.undecided = event.pointerType !== 'mouse'
+    }
+    const move = (event: PointerEvent) => {
+      s.mouse = event.pointerType === 'mouse'
+      const g = s.grab
+      if (!g || g.id !== event.pointerId) {
+        const over = s.mouse && free(event) ? find(event.clientX, event.clientY) : -1
+        if (over !== s.hover && over >= 0) play('tick')
+        s.hover = over
+        if (s.mouse) document.body.style.cursor = !free(event) ? '' : over >= 0 ? 'pointer' : 'grab'
+        return
+      }
+      const dx = event.clientX - g.x
+      const dy = event.clientY - g.y
+      if (!carousel.held) {
+        if (Math.hypot(dx, dy) < 7) return
+        // A finger that goes up or down wants to travel on.
+        if (event.pointerType !== 'mouse' && Math.abs(dy) > Math.abs(dx)) return void letGo()
+        carousel.held = carousel.used = carousel.touched = true
+        carousel.undecided = false
+        s.hover = -1
+        g.x = event.clientX
+        g.y = event.clientY
+        g.at = s.at
+        document.body.style.cursor = 'grabbing'
+        document.body.style.userSelect = 'none'
+        return
+      }
+      const to = g.at - dx * perPixel() * 1.35
+      const dt = Math.max((event.timeStamp - g.time) / 1000, 0.004)
+      s.speed = MathUtils.lerp(s.speed, MathUtils.clamp((to - s.at) / dt, -14, 14), 0.45)
+      s.at = to
+      g.time = event.timeStamp
+      s.tip = event.pointerType === 'mouse' ? (dy > 0 ? 0.13 : 0.4) * Math.tanh((dy / innerHeight) * (dy > 0 ? 7 : 3)) : 0
+    }
+    const letGo = () => {
+      if (carousel.held) {
+        // It runs on for as long as it was pushed.
+        if (performance.now() - (s.grab?.time ?? 0) > 90) s.speed = 0
+        carousel.goal = Math.round(s.at + s.speed * 0.3)
+        document.body.style.cursor = ''
+        document.body.style.userSelect = ''
+      }
+      s.grab = null
+      carousel.held = carousel.undecided = false
+    }
+    const click = (event: MouseEvent) => {
+      if (carousel.used || !free(event)) return
+      const hit = find(event.clientX, event.clientY)
+      if (hit < 0) return
+      carousel.used = carousel.touched = true
+      if (hit === frontOf(s.at)) {
+        document.body.style.cursor = ''
+        location.hash = `#work/${ITEMS[hit].project}`
+      } else {
+        // The short way round.
+        const n = ITEMS.length
+        const by = (((hit - frontOf(s.at)) % n) + n) % n
+        carousel.step(by > n / 2 ? by - n : by)
+      }
+    }
+    // Pushes add up, and it snaps into place a moment after the last one.
+    let rest = 0
+    carousel.push = (by) => {
+      carousel.touched = true
+      carousel.goal += MathUtils.clamp(by, -120, 120) * 0.0032
+      clearTimeout(rest)
+      rest = window.setTimeout(() => (carousel.goal = Math.round(carousel.goal)), 160)
+    }
+    window.addEventListener('pointerdown', down)
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', letGo)
+    window.addEventListener('pointercancel', letGo)
+    // Before the galaxy hears the same click.
+    window.addEventListener('click', click, true)
+    return () => {
+      clearTimeout(rest)
+      letGo()
+      document.body.style.cursor = ''
+      window.removeEventListener('pointerdown', down)
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', letGo)
+      window.removeEventListener('pointercancel', letGo)
+      window.removeEventListener('click', click, true)
+    }
+  }, [things, tools])
+
+  useFrame(({ camera, pointer, size, gl }, delta) => {
     const s = state.current
     const dt = Math.min(delta, 0.05)
-    const { root, orbit, panels, rings, finder, label, names } = things
+    const { root, items, floor, track, dust, holeView, born, speed } = things
     root.visible = ride.u < 0.5
     if (!root.visible) {
-      if (s.target >= 0) document.body.style.cursor = ''
-      s.target = -1
+      if (s.hover >= 0 || s.mouse) document.body.style.cursor = ''
+      s.hover = -1
+      s.mouse = false
       return
     }
+    s.camera = camera as PerspectiveCamera
     s.age = still ? 20 : s.age + dt
-    s.idle += dt
-    things.time.value = s.age
-    things.born.value = still ? 1 : MathUtils.smootherstep(s.age, 1.2, 3.6)
     const fall = MathUtils.smoothstep(ride.u, 0.03, 0.3)
-    const wide = size.width / size.height
+    born.value = MathUtils.smootherstep(s.age, 1.4, 3.6) * (1 - MathUtils.smoothstep(ride.u, 0.04, 0.2))
 
-    root.position.copy(ride.narrow ? PHONE_HOLE : HOLE)
-    if (!ride.narrow) root.position.x *= MathUtils.clamp(wide / 1.75, 0.65, 1.12)
-    if (!ride.narrow) root.position.y += holeLift(size.height)
-    root.position.lerp(HOLE, MathUtils.smoothstep(ride.u, 0.02, 0.3))
-    root.scale.setScalar(ride.narrow ? 0.72 : 1)
-
-    // The orbit waits while a screen is in the finder.
-    s.pace = MathUtils.damp(s.pace, s.target >= 0 ? 0 : 1, 5, dt)
-    if (!still) s.turn += dt * 0.075 * s.pace
-    root.updateWorldMatrix(true, false)
-    orbit.updateWorldMatrix(false, false)
-
-    const before = s.target
-    let best = 1
-    let target = -1
-    panels.forEach(({ mesh, panel, texture, at }, i) => {
-      const u = mesh.material.uniforms
-      const angle = panel.angle - s.turn
-      u.uAngle.value = angle
-      u.uFall.value = MathUtils.clamp(fall * 1.35 - i * 0.05, 0, 1)
-      if (texture.userData.ready) u.uReady.value = MathUtils.damp(u.uReady.value, 1, 4, dt)
-      u.uBorn.value = still ? 1 : texture.userData.ready ? Math.min(u.uBorn.value + dt / 1.8, MathUtils.clamp((s.age - 1.6 - i * 0.22) / 1.6, 0, 1)) : 0
-      const r = panel.radius + u.uLift.value
-      orbit.localToWorld(at.set(Math.cos(angle) * r, panel.high, Math.sin(angle) * r))
-      // Is the mouse on it? Only screens that face the visitor count.
-      if (s.idle < 30 && ride.u < 0.03 && Math.sin(angle) > 0.12 && !light) {
-        const depth = tools.at.copy(at).sub(camera.position).length()
-        tools.at.copy(at).project(camera)
-        const unit = 1 / (Math.tan(MathUtils.degToRad(22.5)) * depth)
-        const x = Math.abs(tools.at.x - pointer.x) / ((panel.size[0] / 2) * Math.max(Math.abs(Math.sin(angle)), 0.35) * unit / wide)
-        const y = Math.abs(tools.at.y - pointer.y) / ((panel.size[1] / 2) * unit)
-        const off = Math.max(x, y) - (i === before ? 0.15 : 0)
-        if (off < best) {
-          best = off
-          target = i
+    // By itself it moves on now and then, until someone takes over.
+    if (!still && !carousel.touched && s.age > 5 && ride.u < 0.01 && s.hover < 0) {
+      s.wait += dt
+      if (s.wait > 5) {
+        s.wait = 0
+        carousel.goal = Math.round(carousel.goal) + 1
+      }
+    }
+    if (!carousel.held) {
+      if (still) {
+        s.at = carousel.goal
+        s.speed = 0
+      } else {
+        // A spring with weight, in small steps so it is the same at any frame rate.
+        for (let i = 0; i < 4; i++) {
+          s.speed += ((carousel.goal - s.at) * 38 - s.speed * 10.2) * (dt / 4)
+          s.at += s.speed * (dt / 4)
+          s.tipSpeed += (-s.tip * 60 - s.tipSpeed * 9) * (dt / 4)
+          s.tip += s.tipSpeed * (dt / 4)
         }
       }
-    })
-    if (target !== before) {
-      s.target = target
-      document.body.style.cursor = target >= 0 ? 'pointer' : ''
-      if (target >= 0) play('tick')
+    } else s.tipSpeed = 0
+    const front = frontOf(s.at)
+    if (front !== s.front) {
+      s.front = front
+      if (s.age > 3 && carousel.touched) play('step', front)
+      carousel.onFront(front)
     }
-    panels.forEach(({ mesh, pieces }, i) => {
-      const u = mesh.material.uniforms
-      u.uLock.value = MathUtils.damp(u.uLock.value, i === target ? 1 : 0, 9, dt)
-      u.uLift.value = MathUtils.damp(u.uLift.value, i === target ? 0.7 : 0, 7, dt)
-      // The interface comes off the glass when it passes the front, and further when it is pointed at.
-      const front = Math.sin(PANELS[i].angle - s.turn)
-      const open = i === target ? 1 : MathUtils.smoothstep(front, 0.45, 0.95) * 0.7
-      u.uOpen.value = still ? open : MathUtils.damp(u.uOpen.value, open * MathUtils.smoothstep(u.uBorn.value, 0.85, 1), 3.5, dt)
-      // Those at the back first.
-      mesh.renderOrder = 6 + front * 0.9
-      pieces.forEach((piece, k) => {
-        piece.renderOrder = mesh.renderOrder + 0.002 * (k + 1)
-        piece.visible = u.uOpen.value > 0.01
+    const fast = Math.min(Math.abs(s.speed) / 5, 1)
+    speed.value = MathUtils.damp(speed.value, fast, 6, dt)
+
+    const wide = size.width / size.height
+    root.position.copy(ride.narrow ? PHONE_HOLE : HOLE)
+    if (!ride.narrow) {
+      root.position.x = 0
+      root.position.y += holeLift(size.height) + 0.95
+    }
+    root.position.lerp(HOLE, MathUtils.smoothstep(ride.u, 0.02, 0.3))
+    const scale = ride.narrow ? 0.74 : 1
+    root.scale.setScalar(1)
+    camera.updateMatrixWorld()
+    holeView.value.copy(root.position).applyMatrix4(camera.matrixWorldInverse)
+
+    // The ring: wider than deep on wide screens, and tipped so the front comes down.
+    const rx = ride.narrow ? 4.6 : MathUtils.clamp(8.6 * (wide / 1.9), 6.2, 9.2)
+    const rz = 7.2
+    const lean = (ride.narrow ? 0.12 : 0.1) + s.tip
+    tools.lean.set(lean, 0, ride.narrow ? 0 : -0.05)
+    floor.rotation.copy(tools.lean)
+    floor.position.y = (ride.narrow ? -1.9 : -2.5) * Math.cos(s.tip)
+    track.scale.set(rx, rz, 1)
+    const grain = dust.material.uniforms
+    grain.uTurn.value = -s.at * STEP
+    grain.uTime.value = s.age
+    grain.uPixels.value = size.height * gl.getPixelRatio()
+    grain.uRadii.value.set(rx, rz)
+
+    items.forEach((item, i) => {
+      const { group, devices, heat, on, bright, textures } = item
+      // They come in on a spiral, one after the other.
+      const come = still ? 1 : MathUtils.smootherstep(s.age, 1.1 + i * 0.16, 3 + i * 0.16)
+      const pull = MathUtils.clamp(fall * 1.5 - (((i - front + ITEMS.length) % ITEMS.length) * 0.1), 0, 1)
+      const gone = pull * pull
+      const angle = (i - s.at) * STEP - (1 - come) * 2.6 - gone * 3.6
+      const near = (Math.cos(angle) + 1) / 2
+      const reach = (1 + (1 - come) * 0.9) * (1 - gone * 0.96)
+      group.position.set(Math.sin(angle) * rx * reach, (ride.narrow ? 0.1 : -0.55) * (1 - gone), Math.cos(angle) * rz * reach).applyEuler(tools.lean)
+      group.visible = come > 0.001 && pull < 0.995
+      if (!group.visible) return
+      if (!still) group.position.y += Math.sin(s.age * 0.6 + i * 1.7) * 0.06 * (1 - gone)
+      // The one in front takes a step forward, and follows the mouse.
+      const facing = MathUtils.smoothstep(near, 0.86, 1)
+      group.position.z += facing * 1.1 * (1 - gone)
+      const follow = still ? 0 : facing * (carousel.held ? 0.25 : 1)
+      item.lean.x = MathUtils.damp(item.lean.x, pointer.x * 0.34 * follow, 4, dt)
+      item.lean.y = MathUtils.damp(item.lean.y, -pointer.y * 0.2 * follow, 4, dt)
+      item.hover = MathUtils.damp(item.hover, s.hover === i ? 1 : 0, 9, dt)
+      const swing = MathUtils.clamp(-s.speed * 0.07, -0.4, 0.4)
+      group.rotation.set(item.lean.y + s.tip * 0.6, Math.sin(angle) * 0.95 + item.lean.x + swing, ride.narrow ? 0 : -0.02 * (1 - facing))
+      // Drawn out along its way as it falls.
+      const big = scale * (0.8 + 0.2 * near) * (1 + item.hover * 0.035) * MathUtils.lerp(0.4, 1, come)
+      group.scale.set(big * (1 + gone * 1.6), big * (1 - gone * 0.93), big)
+      heat.value = MathUtils.smoothstep(pull, 0.35, 0.9)
+      const ready = textures.every((t) => t.userData.ready) && come > 0.55 ? 1 : 0
+      on.value = still ? ready : MathUtils.damp(on.value, ready, 2.6, dt)
+      bright.value = MathUtils.lerp(0.3, 0.7, MathUtils.smoothstep(near, 0.25, 0.98)) + item.hover * 0.06
+      // A pair opens up in front, and closes on its way round.
+      devices.forEach(({ group: one, meshes, base, turn }, k) => {
+        const spread = 0.62 + 0.38 * facing
+        one.position.set(base.x * spread, base.y, base.z + item.hover * (k ? 0 : 0.12))
+        one.rotation.y = turn * spread
+        // Those at the back first.
+        meshes.forEach((mesh, m) => (mesh.renderOrder = 6 + near + (devices.length - k) * 0.02 + m * 0.001))
       })
     })
-
-    // The rings turn by themselves. After a click they snap to face the visitor, and drift off again.
-    const since = s.age - s.click
-    const snap = still ? 0 : MathUtils.smootherstep(since, 0, 0.55) * (1 - MathUtils.smootherstep(since, 1.3, 3.4))
-    tools.face.copy(camera.quaternion)
-    rings.forEach((mesh, i) => {
-      const ring = RINGS[i]
-      tools.base.setFromEuler(ring.lean)
-      tools.spin.setFromAxisAngle(ring.axis, s.age * ring.speed + pointer.x * 0.25 * (i % 2 ? 1 : -1) + fall * (3 + i * 2))
-      mesh.quaternion.copy(tools.spin).multiply(tools.base).slerp(tools.face, snap)
-      mesh.scale.setScalar(ring.size * (1 - fall * 0.75) * (1 + 0.05 * Math.sin(Math.min(since * 7, Math.PI))))
-      mesh.material.uniforms.uSnap.value = snap
-      mesh.material.uniforms.uFade.value = (1 - MathUtils.smoothstep(ride.u, 0.12, 0.34)) * (0.85 + snap)
-    })
-
-    // The finder follows the mouse, or holds on to its target.
-    const shown = !still && !light && s.idle < 30 && ride.u < 0.05 ? 1 : 0
-    const f = finder.material.uniforms
-    f.uShow.value = MathUtils.damp(f.uShow.value, shown, 6, dt)
-    f.uLock.value = MathUtils.damp(f.uLock.value, target >= 0 ? 1 : 0, 10, dt)
-    if (target >= 0) tools.at.copy(panels[target].at)
-    else {
-      tools.ray.set(pointer.x, pointer.y, 0.5).unproject(camera).sub(camera.position).normalize()
-      tools.at.copy(camera.position).addScaledVector(tools.ray, 13)
-    }
-    root.worldToLocal(tools.at)
-    s.at.lerp(tools.at, 1 - Math.exp(-14 * dt))
-    const goal = target >= 0 ? [(PANELS[target].size[0] / 2) * Math.max(Math.abs(Math.sin(PANELS[target].angle - s.turn)), 0.4) + 0.2, PANELS[target].size[1] / 2 + 0.22] : [0.26, 0.26]
-    s.box[0] = MathUtils.damp(s.box[0], goal[0], 12, dt)
-    s.box[1] = MathUtils.damp(s.box[1], goal[1], 12, dt)
-    f.uBox.value = s.box
-    finder.position.copy(s.at)
-    finder.quaternion.copy(camera.quaternion)
-    label.quaternion.copy(camera.quaternion)
-    tools.side.set(-s.box[0] + 1.2, s.box[1] + 0.24, 0).applyQuaternion(camera.quaternion)
-    label.position.copy(s.at).add(tools.side)
-    if (target >= 0 && label.material.map !== names[target]) {
-      const first = !label.material.map
-      label.material.map = names[target]
-      if (first) label.material.needsUpdate = true
-    }
-    label.material.opacity = target >= 0 ? f.uLock.value : 0
   }, -0.4)
 
   return <primitive object={things.root} />

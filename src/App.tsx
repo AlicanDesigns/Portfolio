@@ -4,6 +4,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { useGSAP } from '@gsap/react'
 import Lenis from 'lenis'
 import logo from './assets/logo.svg'
+import { carousel, ITEMS } from './carousel'
 import { CaseStudy, Shot } from './CaseStudy'
 import { ClientWall } from './ClientWall'
 import { LivePhones } from './LivePhones'
@@ -83,6 +84,8 @@ export default function App() {
   const stopShot = useRef(() => {})
   const [active, setActive] = useState(0)
   const [quote, setQuote] = useState(0)
+  const [front, setFront] = useState(0)
+  const [spun, setSpun] = useState(false)
   const [quiet, setQuiet] = useState(isMuted)
   const [has3D, setHas3D] = useState(canRun3D)
   const [playing, setPlaying] = useState(false)
@@ -149,6 +152,21 @@ export default function App() {
       document.removeEventListener('click', onClick, true)
     }
   }, [])
+
+  // The carousel of the hero also turns with the arrow keys.
+  useEffect(() => {
+    carousel.onFront = (index) => {
+      setFront(index)
+      if (carousel.touched) setSpun(true)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (!has3D || scroll.u > 0.05 || openProject() || event.altKey || event.ctrlKey || event.metaKey) return
+      if (event.key === 'ArrowRight') carousel.step(1)
+      if (event.key === 'ArrowLeft') carousel.step(-1)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [has3D])
 
   const showQuote = useCallback((index: number) => {
     const next = gsap.utils.clamp(0, QUOTES.length - 1, index)
@@ -299,8 +317,18 @@ export default function App() {
       let paged = 0
       const smooth: Lenis = new Lenis({
         lerp: 0.08,
-        virtualScroll: ({ deltaY, event }) => {
+        virtualScroll: ({ deltaX, deltaY, event }) => {
           if (openProject() || event.ctrlKey) return true
+          // Sideways, the carousel of the hero turns. A finger first has to show where it is going.
+          if (carousel.held || carousel.undecided) {
+            if (carousel.held && event.cancelable) event.preventDefault()
+            return false
+          }
+          if (scroll.u < 0.05 && !event.type.startsWith('touch') && Math.abs(deltaX) > Math.abs(deltaY)) {
+            if (event.cancelable) event.preventDefault()
+            carousel.push(deltaX)
+            return false
+          }
           // A finger on a slider moves the slider.
           if (event.type.startsWith('touch') && event.target instanceof HTMLInputElement) return false
           // Over the phone in the hand, its page scrolls first. Only a new turn, after a
@@ -451,6 +479,27 @@ export default function App() {
                 ))}
               </span>
             </h1>
+            {has3D && (
+              <div className="spin" role="group" aria-roledescription="carousel" aria-label="Projects">
+                <button type="button" className="arrow" aria-label="Previous project" onClick={() => carousel.step(-1)}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M19 12H5m6-6-6 6 6 6" />
+                  </svg>
+                </button>
+                <a href={`#work/${ITEMS[front].project}`} aria-live={spun ? 'polite' : 'off'}>
+                  <span key={front}>
+                    <strong>{ITEMS[front].name}</strong>
+                    {ITEMS[front].client}
+                  </span>
+                </a>
+                <button type="button" className="arrow" aria-label="Next project" onClick={() => carousel.step(1)}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 12h14m-6-6 6 6-6 6" />
+                  </svg>
+                </button>
+                <p className={spun ? 'grab done' : 'grab'}>{setup.light ? 'Swipe to spin, tap to open' : 'Drag to spin, click to open'}</p>
+              </div>
+            )}
             <div className="about">
               <p>I help transform business and user needs into intuitive digital experiences through creative &amp; empathetic UX design.</p>
               <p className="now">
