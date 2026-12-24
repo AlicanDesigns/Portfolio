@@ -1,4 +1,4 @@
-import { Component, Fragment, lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { Component, Fragment, lazy, memo, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { useGSAP } from '@gsap/react'
@@ -51,7 +51,7 @@ function Quote({ text, marks }: { text: string; marks: string[] }) {
 }
 
 /** A heading whose letters come into focus one after another. Screen readers get it whole. */
-function Letters({ text }: { text: string }) {
+const Letters = memo(function Letters({ text }: { text: string }) {
   const words = text.split(' ')
   let n = 0
   return (
@@ -72,7 +72,7 @@ function Letters({ text }: { text: string }) {
       </span>
     </>
   )
-}
+})
 
 export default function App() {
   const root = useRef<HTMLDivElement>(null)

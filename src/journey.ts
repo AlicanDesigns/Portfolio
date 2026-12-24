@@ -394,7 +394,7 @@ export function flashAt(u: number): { power: number; before: boolean; kind: 'lig
   }
   if (Math.abs(u - CHAT) < 0.2) {
     const t = u - CHAT
-    return { power: MathUtils.smootherstep(t, -0.14, -0.012) * (1 - MathUtils.smootherstep(t, 0.012, 0.15)), before: t < 0, kind: 'headlight' }
+    return { power: MathUtils.smoothstep(t, -0.12, -0.004) * (1 - MathUtils.smoothstep(t, 0.002, 0.085)), before: t < 0, kind: 'headlight' }
   }
   return null
 }

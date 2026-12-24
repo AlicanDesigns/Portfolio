@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { CanvasTexture, Color, Group, MathUtils, ShaderMaterial, SRGBColorSpace, Vector3 } from 'three'
 import { CHAT } from '../journey'
 import { fogUniforms } from './Atmosphere'
@@ -78,10 +78,10 @@ const skyFragment = /* glsl */ `
   varying vec2 vUv;
   ${aurora}
   void main() {
-    vec2 p = vec2((vUv.x - 0.5) * 4.9, vUv.y);
+    vec2 p = vec2((vUv.x - 0.5) * 7.54, vUv.y);
     vec3 color = lights(p) * smoothstep(0.0, 0.05, vUv.y) * smoothstep(1.0, 0.7, vUv.y);
     // Stars, fewer near the horizon.
-    vec2 q = vUv * vec2(460.0, 105.0);
+    vec2 q = vUv * vec2(708.0, 105.0);
     vec2 cell = floor(q);
     float star = step(0.985, hash(cell)) * smoothstep(0.32, 0.0, length(fract(q) - 0.5)) * (0.6 + 0.4 * sin(uTime * 2.0 + hash(cell + 3.0) * 40.0));
     color += vec3(0.8, 1.0, 0.95) * star * smoothstep(0.02, 0.4, vUv.y);
@@ -155,7 +155,7 @@ function Bubble({ text, mine, at, when, still, seed }: (typeof TALK)[number] & {
       <group ref={group}>
         <mesh>
           <planeGeometry args={size} />
-          <meshBasicMaterial map={texture} transparent color="#d5d5d5" />
+          <meshBasicMaterial map={texture} transparent alphaTest={0.4} color="#d5d5d5" />
         </mesh>
       </group>
     </Float>
@@ -163,6 +163,8 @@ function Bubble({ text, mine, at, when, still, seed }: (typeof TALK)[number] & {
 }
 
 export function Chat({ still }: { still: boolean }) {
+  // Upright screens have no room for the larger monitor.
+  const wide = useThree(({ size }) => size.width > size.height)
   const { sea, sky, moon } = useMemo(() => {
     const vertexShader = `varying vec2 vUv; varying vec3 vWorld; void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`
     return {
@@ -180,7 +182,7 @@ export function Chat({ still }: { still: boolean }) {
         <planeGeometry args={[420, 240]} />
       </mesh>
       <mesh position={[0, 26, -532]} material={sky} renderOrder={-0.6}>
-        <planeGeometry args={[520, 118]} />
+        <planeGeometry args={[800, 118]} />
       </mesh>
       <mesh position={MOON} material={moon} renderOrder={-0.5}>
         <planeGeometry args={[80, 80]} />
@@ -188,11 +190,11 @@ export function Chat({ still }: { still: boolean }) {
       {TALK.map((line, i) => (
         <Bubble key={line.text} {...line} seed={i} still={still} />
       ))}
-      <Float at={[6, -25.6, -431]} turn={[0, -0.14, 0]} seed={2} still={still}>
+      <Float at={wide ? [7.7, -25.3, -431] : [6, -25.6, -431]} turn={[0, -0.14, 0]} seed={2} still={still}>
         <Screen
           names={['chat-start', 'chat-done']}
-          width={10.2}
-          height={5.67}
+          width={wide ? 12.8 : 10.2}
+          height={wide ? 7.11 : 5.67}
           ink={[0, 0.25]}
           project="chat"
           chapter={CHAT}

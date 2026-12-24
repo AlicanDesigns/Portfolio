@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Environment, Lightformer, PerformanceMonitor } from '@react-three/drei'
 import { Bloom, EffectComposer, Noise, ToneMapping, Vignette } from '@react-three/postprocessing'
@@ -167,21 +167,9 @@ function Effects({ still, depthBlur }: { still: boolean; depthBlur: boolean }) {
   )
 }
 
-export default function Scene({ still, light, paused }: { still: boolean; light: boolean; paused: boolean }) {
-  // Starts at full quality and steps down once if the frame rate can't keep up.
-  const [slow, setSlow] = useState(false)
-  const simple = light || slow
-
+const World = memo(function World({ still, light, simple }: { still: boolean; light: boolean; simple: boolean }) {
   return (
-    <Canvas
-      camera={{ position: [0, 0, 11], fov: 45, near: 0.1, far: 190 }}
-      frameloop={paused ? 'never' : 'always'}
-      dpr={slow ? 1 : light ? [1, 1.25] : [1, 1.5]}
-      gl={{ antialias: false, powerPreference: 'high-performance' }}
-      eventSource={document.getElementById('root')!}
-      eventPrefix="client"
-    >
-      <PerformanceMonitor bounds={() => [42, 1000]} onDecline={() => setSlow(true)} />
+    <>
       <CameraRig still={still} />
       {/* Studio lights that only show up as reflections in the glass. */}
       <Environment resolution={128} frames={1}>
@@ -203,6 +191,27 @@ export default function Scene({ still, light, paused }: { still: boolean; light:
       <Contact />
       <Preload samples={light ? 2 : 4} />
       <Effects key={simple ? 'simple' : 'full'} still={still} depthBlur={!simple} />
+    </>
+  )
+})
+
+/** Redrawn by React only when one of these settings changes, never because the page moved on a chapter. */
+export default memo(function Scene({ still, light, paused }: { still: boolean; light: boolean; paused: boolean }) {
+  // Starts at full quality and steps down once if the frame rate can't keep up.
+  const [slow, setSlow] = useState(false)
+  const simple = light || slow
+
+  return (
+    <Canvas
+      camera={{ position: [0, 0, 11], fov: 45, near: 0.1, far: 480 }}
+      frameloop={paused ? 'never' : 'always'}
+      dpr={slow ? 1 : light ? [1, 1.25] : [1, 1.5]}
+      gl={{ antialias: false, powerPreference: 'high-performance' }}
+      eventSource={document.getElementById('root')!}
+      eventPrefix="client"
+    >
+      <PerformanceMonitor bounds={() => [42, 1000]} onDecline={() => setSlow(true)} />
+      <World still={still} light={light} simple={simple} />
     </Canvas>
   )
-}
+})

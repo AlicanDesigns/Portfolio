@@ -95,7 +95,7 @@ vec3 rails(vec2 p, float h) {
     vec3 sky = mix(vec3(0.2, 0.2, 0.21), vec3(0.015), smoothstep(0.0, 0.36, -below));
     // A signal beside the line.
     vec2 s = p - vec2(0.115, 0.3);
-    sky = mix(sky, vec3(0.0), smoothstep(0.033, 0.031, max(abs(s.x), abs(s.y + 0.008) * 0.55)) + smoothstep(0.004, 0.003, abs(s.x)) * step(s.y, 0.0));
+    sky = mix(sky, vec3(0.004), smoothstep(0.033, 0.031, max(abs(s.x), abs(s.y + 0.008) * 0.55)) + smoothstep(0.004, 0.003, abs(s.x)) * step(s.y, -0.05));
     float red = length(s - vec2(0.0, 0.018));
     return sky + vec3(1.0, 0.06, 0.03) * (smoothstep(0.017, 0.013, red) * 1.2 + exp(-red * 22.0) * 0.55);
   }
@@ -140,7 +140,8 @@ vec3 blocks(vec2 p, float h) {
   vec2 r = vec2(1.0, 1.7320508), hf = r * 0.5;
   vec2 a = mod(q, r) - hf, b = mod(q - hf, r) - hf;
   vec2 g = dot(a, a) < dot(b, b) ? a : b;
-  vec2 id = q - g;
+  // Rounded, or tiny errors would give the pixels of one block different colours.
+  vec2 id = floor((q - g) * 4.0 + 0.5) * 0.25;
   float up = 0.5 + 0.5 * sin(uTime * (0.7 + h * 1.5) + id.x * 1.3 + id.y * 0.9);
   float ang = atan(g.x, g.y);
   // Three faces of a cube. They fill with colour one after another.

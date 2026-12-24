@@ -109,10 +109,12 @@ const shader = /* glsl */ `
     if (uWater.x > 0.001) sum = mix(sum, below(uv, surface, sum), under) + rim(uv, surface);
     if (uFlash.z > 0.001) {
       vec2 at = (uv - uFlash.xy) * vec2(aspect, 1.0);
-      float far = length(at);
       float p = uFlash.z;
+      // At its strongest the light fills the middle of the picture, so nothing jumps at the cut.
+      at = mix(at, (uv - 0.5) * vec2(aspect, 1.0), smoothstep(0.55, 0.9, p));
+      float far = length(at);
       // The light starts as a point, throws a flat streak, and grows until nothing else is left.
-      float reach = 0.015 + p * p * 1.3;
+      float reach = 0.015 + p * p * 0.62;
       float glow = p * (exp(-far / reach) * 5.0 + exp(-abs(at.y) / (0.004 + p * p * 0.25)) * exp(-abs(at.x) * (1.6 - p)) * 1.6);
       sum += uFlashColor * glow;
       if (uFlash.w > 0.5) {
@@ -132,7 +134,9 @@ const shader = /* glsl */ `
           sum += uFlashColor * bolt * smoothstep(0.05, 0.3, p) * 1.5;
         }
       }
-      sum = mix(sum, uFlashColor * 5.0, smoothstep(0.72, 1.0, p));
+      // Never a blank white page: brightest around the light, dimmer towards the edges.
+      float spread = exp(-dot(at, at) * 1.5);
+      sum = mix(sum, uFlashColor * mix(0.55, 4.0, spread), smoothstep(0.72, 1.0, p));
     }
     // Fully opaque, or the untouched picture would show through.
     outputColor = vec4(sum, 1.0);
