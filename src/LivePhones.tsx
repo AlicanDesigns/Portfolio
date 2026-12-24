@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as Point, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as Point, type ReactNode, type UIEvent } from 'react'
 import gsap from 'gsap'
 import { PHONES, phones } from './phones'
 import { play } from './sound'
@@ -7,10 +7,16 @@ import { play } from './sound'
 // the pictures in public/pge are those exports, cut into the part that scrolls, the fixed
 // header and the fixed menu. What a visitor can change is drawn on top from the same export
 // (pge-parts.json): the chart, the outage line, the payment slider and their lettering.
+// Every screen comes in light and dark. Dark is the same screen with the values from the
+// colour guideline of the app; its pictures end in -n.
 
 type Parts = typeof import('./pge-parts.json')
 
-const file = (name: string) => `${import.meta.env.BASE_URL}pge/${name}.webp`
+const file = (name: string, night = false) => `${import.meta.env.BASE_URL}pge/${name}${night ? '-n' : ''}.webp`
+
+/** The drawn parts in dark mode, after the same guideline. */
+const DARK: Record<string, string> = { '#00050A': 'white', '#804E99': '#9F5FBF', '#F26B1D': '#BF5517', '#737373': '#949494' }
+const dim = (html: string) => html.replace(/#(00050A|804E99|F26B1D|737373)/g, (colour) => DARK[colour])
 
 const ICONS: Record<string, ReactNode> = {
   flash: <path d="M14 2.500 5.500 13.500H11L9.500 21.500 18.500 10H13z" />,
@@ -37,21 +43,22 @@ function Spot({ box: [left, top, width, height], label, onClick, ...rest }: { bo
   return <button type="button" className="ph-spot" style={{ left, top, width, height }} aria-label={label} onClick={onClick} {...rest} />
 }
 
-type Go = (phone: number, night: 0 | 1) => void
+/** To a phone, and there to its own screen (0) or the one behind it (1): Home or Current bill. */
+type Go = (phone: number, view: 0 | 1) => void
 
 /** The app's own menu. "Programs" has no screen here, so it does nothing. */
-function Menu({ image, here, go }: { image: string; here: string; go: Go }) {
+function Menu({ image, here, night, go }: { image: string; here: string; night: boolean; go: Go }) {
   const items = [['Home', 0, 0, 1], ['Current bill', 88, 2, 1], ['Energy use', 176, 0, 0], ['Outages', 352, 1, 0]] as const
   return (
     <div className="ph-menu" role="group" aria-label="App menu">
-      <img src={file(image)} alt="" />
-      {items.map(([name, left, phone, night]) => name !== here && <Spot key={name} box={[left, 0, 88, 91]} label={name} onClick={() => go(phone, night)} />)}
+      <img src={file(image, night)} alt="" />
+      {items.map(([name, left, phone, view]) => name !== here && <Spot key={name} box={[left, 0, 88, 91]} label={name} onClick={() => go(phone, view)} />)}
     </div>
   )
 }
 
 /** One screen: a long page that scrolls under its header. */
-function Screen({ name, height, top, children, menu, night }: { name: string; height: number; top: [string, number]; children: ReactNode; menu?: ReactNode; night?: boolean }) {
+function Screen({ name, height, top, children, menu, night }: { name: string; height: number; top: [string, number]; children: ReactNode; menu?: ReactNode; night: boolean }) {
   const grip = useRef<{ y: number; from: number; id: number; far: boolean } | null>(null)
   // A mouse can also drag the page, as a finger would.
   const onDown = (event: Point<HTMLDivElement>) => {
@@ -68,14 +75,26 @@ function Screen({ name, height, top, children, menu, night }: { name: string; he
     g.far = true
     event.currentTarget.scrollTop = g.from - (by * 956) / event.currentTarget.getBoundingClientRect().height
   }
+  // The same screen in the other mode keeps the same place.
+  const onScroll = (event: UIEvent<HTMLDivElement>) => {
+    const page = event.currentTarget
+    page.parentElement!.classList.toggle('ph-moved', page.scrollTop > 6)
+    if (Math.abs(page.scrollTop - +(page.dataset.led ?? -9)) < 1.5) return
+    delete page.dataset.led
+    page.closest('.ph-slot')?.querySelectorAll<HTMLElement>('.ph-scroll').forEach((other) => {
+      if (other === page) return
+      other.dataset.led = String(page.scrollTop)
+      other.scrollTop = page.scrollTop
+    })
+  }
   return (
     <div className={top[0] === 'outage-top' ? 'ph-app ph-lit' : 'ph-app'}>
-      <div className="ph-scroll" tabIndex={-1} role="region" aria-label={name} onScroll={(event) => event.currentTarget.parentElement!.classList.toggle('ph-moved', event.currentTarget.scrollTop > 6)} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={() => (grip.current = null)}>
+      <div className="ph-scroll" tabIndex={-1} role="region" aria-label={name} onScroll={onScroll} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={() => (grip.current = null)}>
         <div className="ph-page" style={{ height }}>
           {children}
         </div>
       </div>
-      <img className={top[0] === 'home-top' ? 'ph-top clear' : night ? 'ph-top blur' : 'ph-top'} src={file(top[0])} height={top[1]} alt="" />
+      <img className={top[0] === 'home-top' ? 'ph-top clear' : night ? 'ph-top blur' : 'ph-top'} src={file(top[0], night)} height={top[1]} alt="" />
       {menu}
     </div>
   )
@@ -84,10 +103,10 @@ function Screen({ name, height, top, children, menu, night }: { name: string; he
 /** How tall each slice of a long page is. Small slices reach the screen without a pause. */
 const SLICE = 500
 
-const Page = ({ src, height, alt = '', on = true }: { src: string; height: number; alt?: string; on?: boolean }) => (
+const Page = ({ src, height, night, alt = '', on = true }: { src: string; height: number; night: boolean; alt?: string; on?: boolean }) => (
   <div className={on ? 'ph-body' : 'ph-body off'} role="img" aria-label={alt} aria-hidden={!on}>
     {Array.from({ length: Math.ceil(height / SLICE) }, (_, i) => (
-      <img key={i} src={file(`${src}.${i}`)} width="440" height={Math.min(SLICE, height - i * SLICE)} alt="" draggable={false} />
+      <img key={i} src={file(`${src}${night ? '-n' : ''}.${i}`)} width="440" height={Math.min(SLICE, height - i * SLICE)} alt="" draggable={false} />
     ))}
   </div>
 )
@@ -99,18 +118,17 @@ const STAGES = ['Transformer and distribution line out', 'Crew onsite', 'Has you
 const GREEN = [165, 270, 375, 440]
 
 function Outage({ parts, stage, held, night, onPull, onLet, onStep, report, restore, go }: { parts: Parts; stage: number; held: boolean; night: boolean; onPull: (v: number) => void; onLet: () => void; onStep: (by: number) => void; report: () => void; restore: () => void; go: Go }) {
-  const { red, green, redNight, greenNight, wires, h } = parts.outage
-  const pages = night ? ['outage-night-0', 'outage-night-3'] : ['outage-0', 'outage-1', 'outage-2', 'outage-3']
-  const page = night ? pages[stage === 3 ? 1 : 0] : pages[stage]
+  const { red, green, wires, h } = parts.outage
+  const pages = ['outage-0', 'outage-1', 'outage-2', 'outage-3']
+  const page = pages[stage]
   // "My power is on" and "Report an outage", where this screen has them.
-  const cards = night ? (stage === 3 ? 989 : 1477) : [1521, 1001, 1153, 989][stage]
-  const first = stage === 3 || (stage === 2 && !night)
-  const [bad, good] = night ? [redNight, greenNight] : [red, green]
-  const y = night ? 316 : 317
+  const cards = [1521, 1001, 1153, 989][stage]
+  const first = stage >= 2
+  const y = 317
   return (
-    <Screen name="Outages" height={h[page as keyof typeof h]} top={[night ? 'outage-night-top' : 'outage-top', 120]} night={night} menu={!night && <Menu image={stage === 3 ? 'outage-bar' : 'outage-bar-out'} here="Outages" go={go} />}>
+    <Screen name="Outages" height={h[page as keyof typeof h]} top={['outage-top', 120]} night={night} menu={<Menu image={stage === 3 ? 'outage-bar' : 'outage-bar-out'} here="Outages" night={night} go={go} />}>
       {pages.map((src) => (
-        <Page key={src} src={src} height={h[src as keyof typeof h]} on={src === page} alt="The outage screen of the PGE app" />
+        <Page key={src} src={src} night={night} height={h[src as keyof typeof h]} on={src === page} alt="The outage screen of the PGE app" />
       ))}
       <svg className="ph-over" viewBox="0 0 440 400" width="440" height="400" aria-hidden="true">
         <g className="ph-current">
@@ -120,9 +138,9 @@ function Outage({ parts, stage, held, night, onPull, onLet, onStep, report, rest
         </g>
         <rect y={y} width="440" height="4" fill="#CC0000" />
         <rect className="ph-green" y={y} width="440" height="4" fill="#14785A" style={{ transform: `scaleX(${GREEN[stage] / 440})` }} />
-        <Shapes html={good[0]} />
-        {bad.map((html, i) => (
-          <Shapes key={i} html={i < stage ? good[i + 1] : html} />
+        <Shapes html={green[0]} />
+        {red.map((html, i) => (
+          <Shapes key={i} html={i < stage ? green[i + 1] : html} />
         ))}
       </svg>
       {held && stage < 3 && (
@@ -173,14 +191,15 @@ const Chart = memo(function Chart({ html, picked, height }: { html: string; pick
   return <svg ref={svg} className="ph-over" viewBox={`0 0 440 ${height}`} width="440" height={height} aria-hidden="true" dangerouslySetInnerHTML={{ __html: html }} />
 })
 
-function Energy({ parts, period, picked, setPeriod, pick, go }: { parts: Parts; period: Period; picked: number; setPeriod: (p: Period) => void; pick: (i: number) => void; go: Go }) {
+function Energy({ parts, night, period, picked, setPeriod, pick, go }: { parts: Parts; night: boolean; period: Period; picked: number; setPeriod: (p: Period) => void; pick: (i: number) => void; go: Go }) {
   const { h, svg, x } = parts.energy[period]
+  const html = useMemo(() => (night ? dim(svg) : svg), [night, svg])
   const [left, right] = [x[0][0], x[x.length - 1][0] + x[x.length - 1][1]]
   return (
-    <Screen name="Energy use" height={h} top={['energy-top', 182]} menu={<Menu image="energy-bar" here="Energy use" go={go} />}>
-      <Page src="energy-day" height={parts.energy.day.h} on={period === 'day'} alt="The energy use screen of the PGE app, by day" />
-      <Page src="energy-month" height={parts.energy.month.h} on={period === 'month'} alt="The energy use screen of the PGE app, by month" />
-      <Chart html={svg} picked={picked} height={h} />
+    <Screen name="Energy use" height={h} top={['energy-top', 182]} night={night} menu={<Menu image="energy-bar" here="Energy use" night={night} go={go} />}>
+      <Page src="energy-day" night={night} height={parts.energy.day.h} on={period === 'day'} alt="The energy use screen of the PGE app, by day" />
+      <Page src="energy-month" night={night} height={parts.energy.month.h} on={period === 'month'} alt="The energy use screen of the PGE app, by month" />
+      <Chart html={html} picked={picked} height={h} />
       <Spot box={[30, 608, 95, 45]} label="Day" aria-pressed={period === 'day'} onClick={() => setPeriod('day')} />
       <Spot box={[125, 608, 95, 45]} label="Month" aria-pressed={period === 'month'} onClick={() => setPeriod('month')} />
       <input
@@ -208,17 +227,18 @@ const [FEWEST, MOST] = [3, 12]
 const thumbAt = (months: number) => 316 + (months - 10) * 36
 const short = (value: number) => (Number.isInteger(value) ? `$${value}` : `$${value.toFixed(2)}`)
 
-function Plan({ parts, months, setMonths, go }: { parts: Parts; months: number; setMonths: (n: number) => void; go: Go }) {
+function Plan({ parts, night, months, setMonths, go }: { parts: Parts; night: boolean; months: number; setMonths: (n: number) => void; go: Go }) {
   const { h, each, total } = parts.plan
   const x = thumbAt(months)
+  const shade = night ? dim : (html: string) => html
   return (
-    <Screen name="Payment plan" height={h} top={['plan-top', 121]} menu={<Spot box={[20, 60, 90, 42]} label="Back to the current bill" onClick={() => go(2, 1)} />}>
-      <Page src="plan" height={h} alt="Create a payment plan, a screen of the PGE app" />
+    <Screen name="Payment plan" height={h} top={['plan-top', 121]} night={night} menu={<Spot box={[20, 60, 90, 42]} label="Back to the current bill" onClick={() => go(2, 1)} />}>
+      <Page src="plan" night={night} height={h} alt="Create a payment plan, a screen of the PGE app" />
       <svg className="ph-over" viewBox={`0 0 440 ${h}`} width="440" height={h} aria-hidden="true">
         <path d={`M45 1097H${x}V1107H45A5 5 0 0 1 45 1097`} fill="#217C96" />
         <circle cx={x} cy="1102" r="12" fill="#217C96" />
-        <Shapes html={each[months - 2]} />
-        <Shapes html={total[months - 2]} />
+        <Shapes html={shade(each[months - 2])} />
+        <Shapes html={shade(total[months - 2])} />
       </svg>
       <input
         className="ph-months"
@@ -237,22 +257,22 @@ function Plan({ parts, months, setMonths, go }: { parts: Parts; months: number; 
   )
 }
 
-// --- The dark screens ------------------------------------------------------
+// --- The screens behind them -----------------------------------------------
 
-function Home({ parts, go }: { parts: Parts; go: Go }) {
+function Home({ parts, night, go }: { parts: Parts; night: boolean; go: Go }) {
   return (
-    <Screen name="Home" height={parts.home.h} top={['home-top', 160]} night>
-      <Page src="home" height={parts.home.h} alt="The home screen of the PGE app, in dark mode" />
+    <Screen name="Home" height={parts.home.h} top={['home-top', 160]} night={night}>
+      <Page src="home" night={night} height={parts.home.h} alt="The home screen of the PGE app" />
       <Spot box={[0, 206, 440, 293]} label="Current bill" onClick={() => go(2, 1)} />
       <Spot box={[0, 520, 440, 320]} label="Energy use" onClick={() => go(0, 0)} />
     </Screen>
   )
 }
 
-function Bill({ parts, go }: { parts: Parts; go: Go }) {
+function Bill({ parts, night, go }: { parts: Parts; night: boolean; go: Go }) {
   return (
-    <Screen name="Current bill" height={parts.bill.h} top={['bill-top', 182]} night>
-      <Page src="bill" height={parts.bill.h} alt="The current bill in the PGE app, in dark mode" />
+    <Screen name="Current bill" height={parts.bill.h} top={['bill-top', 182]} night={night}>
+      <Page src="bill" night={night} height={parts.bill.h} alt="The current bill in the PGE app" />
       <Spot box={[0, 628, 440, 148]} label="Need more time to pay? Create a payment plan" onClick={() => go(2, 0)} />
     </Screen>
   )
@@ -268,6 +288,8 @@ export const LivePhones = memo(function LivePhones({ still }: { still: boolean }
   const [awake, setAwake] = useState(false)
   const [held, setHeld] = useState(-1)
   const [dark, setDark] = useState(false)
+  /** The screen behind the phone's own one, in the hand only. */
+  const [behind, setBehind] = useState(false)
 
   const [stage, setStage] = useState(0)
   const [period, setPeriod] = useState<Period>('day')
@@ -310,16 +332,18 @@ export const LivePhones = memo(function LivePhones({ still }: { still: boolean }
     phones.held = -1
     phones.chosen = null
     setHeld(-1)
+    setBehind(false)
     delete document.documentElement.dataset.phone
     if (focused) requestAnimationFrame(() => slot?.querySelector<HTMLElement>('.ph-pick')?.focus({ preventScroll: true }))
   }, [])
 
   const take = useCallback(
-    (index: number, night?: 0 | 1) => {
-      // Energy use and the payment plan are light screens; the outages come in both.
-      const mode = night ?? (index === 1 && phones.night[1] > 0.5 ? 1 : 0)
+    (index: number, view: 0 | 1 = 0) => {
+      // It opens in the mode that it is in, and stays in it from screen to screen.
+      const mode = phones.held >= 0 && phones.chosen !== null ? phones.chosen : phones.night[index] > 0.5 ? 1 : 0
       phones.chosen = mode
       setDark(mode === 1)
+      setBehind(view === 1)
       if (phones.held === index) return play('open')
       phones.held = index
       setHeld(index)
@@ -384,12 +408,14 @@ export const LivePhones = memo(function LivePhones({ still }: { still: boolean }
     return () => clearInterval(timer)
   }, [awake, still, held, flow])
   useEffect(() => {
-    if (held < 0) return
-    if (held === 2) setMonths(10)
+    if (held < 0 || behind) return
     // The page that does something is in view, unless the visitor has moved it.
     const page = phones.slots[held]?.querySelector('.day .ph-scroll')
     if (page && REST[held] && !page.scrollTop) gsap.to(page, { scrollTop: REST[held], duration: still ? 0 : 1.2, delay: still ? 0 : 0.5, ease: 'power2.inOut' })
-  }, [held, still])
+  }, [held, behind, still])
+  useEffect(() => {
+    if (held === 2) setMonths(10)
+  }, [held])
 
   const pull = (v: number) => {
     gsap.killTweensOf(power.current)
@@ -419,11 +445,13 @@ export const LivePhones = memo(function LivePhones({ still }: { still: boolean }
     play('tick')
     setMonths(n)
   }
-  const screens = parts && [
-    [<Energy parts={parts} period={period} picked={picks[period]} setPeriod={setPeriod} pick={pick} go={take} />, <Home parts={parts} go={take} />],
-    [outage(false), outage(true)],
-    [<Plan parts={parts} months={months} setMonths={slide} go={take} />, <Bill parts={parts} go={take} />],
-  ]
+  const screen = (i: number, night: boolean) => {
+    if (!parts) return null
+    const back = behind && held === i
+    if (i === 0) return back ? <Home parts={parts} night={night} go={take} /> : <Energy parts={parts} night={night} period={period} picked={picks[period]} setPeriod={setPeriod} pick={pick} go={take} />
+    if (i === 1) return outage(night)
+    return back ? <Bill parts={parts} night={night} go={take} /> : <Plan parts={parts} night={night} months={months} setMonths={slide} go={take} />
+  }
 
   /** What floats next to the phone in the hand: cards from the same screens. */
   const card = (name: string, n: number, alt: string) => <img key={name} className="ph-chip" src={file(name)} alt={alt} style={{ '--n': n } as CSSProperties} />
@@ -439,7 +467,7 @@ export const LivePhones = memo(function LivePhones({ still }: { still: boolean }
         </div>
       )}
     </>,
-    !dark &&
+    !behind &&
       MONTHS.slice(0, months).map((name, i) => (
         <div key={name} className="ph-coupon" style={{ '--n': i, '--row': Math.floor(i / 2), '--col': i % 2 } as CSSProperties}>
           {name}
@@ -461,7 +489,7 @@ export const LivePhones = memo(function LivePhones({ still }: { still: boolean }
                 </button>
                 <button
                   type="button"
-                  aria-label={dark ? ['Energy use, in light mode', 'Light mode', 'Payment plan, in light mode'][i] : ['Home, in dark mode', 'Dark mode', 'Current bill, in dark mode'][i]}
+                  aria-label={dark ? 'Light mode' : 'Dark mode'}
                   onClick={() => {
                     phones.chosen = dark ? 0 : 1
                     setDark(!dark)
@@ -474,7 +502,7 @@ export const LivePhones = memo(function LivePhones({ still }: { still: boolean }
             <div className="ph-glass">
               {(['day', 'night'] as const).map((theme) => (
                 <div key={theme} className={`ph-screen ${theme}`} inert={!mine || dark !== (theme === 'night')}>
-                  {screens?.[i][theme === 'night' ? 1 : 0]}
+                  {screen(i, theme === 'night')}
                 </div>
               ))}
               <i className="ph-edge" />
