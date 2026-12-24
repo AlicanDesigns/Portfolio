@@ -5,7 +5,7 @@ import { Color, Uniform, Vector2, Vector4 } from 'three'
 // - streaks outwards when the ride is fast
 // - splits colours slightly towards the edges
 // - bends the image like liquid as the camera falls into the black hole
-// - fills it with light at the lightning
+// - throws lightning over it, and hides the change of place in the dark behind
 // - darkens all but the headlight, which becomes the moon
 // - lets water rise and fall over it
 // - darkens all but the line inside the guitar
@@ -49,6 +49,17 @@ const shader = /* glsl */ `
     float rays = pow(0.5 + 0.5 * sin(a * 2.3 + sin(a * 1.1 + uClock * 0.5) * 1.7 + uClock * 0.35), 3.0);
     vec3 color = tint * (0.035 + 0.5 * exp(-deep * 2.6)) + tint * rays * 0.5 * exp(-deep * 1.3);
     color += (tint + 0.35) * (bubbles(uv, 7.0, 0.32) + bubbles(uv + 3.7, 13.0, 0.22) * 0.7 + bubbles(uv + 9.1, 24.0, 0.16) * 0.5) * 0.9;
+    // The line dives along: still a voice in the green, pulled tight in the red, and then it
+    // turns into the direction of the strings.
+    float taut = smoothstep(0.1, 0.8, uWater.y);
+    float lean = 1.45 * smoothstep(0.45, 1.0, uWater.y);
+    vec2 q = (uv - vec2(0.5, 0.47)) * vec2(aspect, 1.0);
+    q = mat2(cos(lean), -sin(lean), sin(lean), cos(lean)) * q;
+    float wave = (0.5 * sin(q.x * 13.0 + uClock * 3.1) + 0.34 * sin(q.x * 23.0 - uClock * 4.3) + 0.2 * sin(q.x * 41.0 + uClock * 6.0)) * exp(-q.x * q.x * 2.2);
+    float hum = 0.006 * sin(uClock * 46.0) * exp(-q.x * q.x * 3.0) * taut;
+    float off = abs(q.y - wave * 0.13 * (1.0 - taut) - hum);
+    float strand = smoothstep(0.0034, 0.0016, off) * 2.6 + exp(-off * 75.0) * 0.55 + exp(-off * 16.0) * 0.12;
+    color += mix(vec3(0.35, 0.75, 1.3), vec3(0.8, 0.95, 1.2), smoothstep(0.004, 0.0, off)) * strand * smoothstep(0.8, 0.97, uWater.x);
     // Shallow water is clear, deep water hides the change of place.
     float clear = 1.0 - smoothstep(0.55, 0.95, uWater.x);
     return color + seen * mix(vec3(0.75), tint, 0.65) * clear * exp(-deep * 1.4);
@@ -116,13 +127,15 @@ const shader = /* glsl */ `
       // At its strongest the light fills the middle of the picture, so nothing jumps at the cut.
       at = mix(at, (uv - 0.5) * vec2(aspect, 1.0), smoothstep(0.55, 0.9, p));
       float far = length(at);
-      // The light starts as a point, throws a flat streak, and grows until nothing else is left.
-      float reach = 0.015 + p * p * 0.62;
-      float glow = p * (exp(-far / reach) * 5.0 + exp(-abs(at.y) / (0.004 + p * p * 0.25)) * exp(-abs(at.x) * (1.6 - p)) * 1.6);
+      // The light starts as a point and throws a flat streak.
+      // The sky goes black behind the bolts. That hides the cut, and no white screen hurts the eyes.
+      sum *= 1.0 - 0.985 * smoothstep(0.45, 0.88, p);
+      float reach = 0.015 + p * p * 0.075;
+      float glow = p * (exp(-far / reach) * 5.0 + exp(-abs(at.y) / (0.004 + p * p * 0.012)) * exp(-abs(at.x) * (1.6 - p)) * 1.6);
       sum += uFlashColor * glow;
       if (uFlash.w > 0.5) {
         // Bolts that shoot out of the tower and split on their way.
-        float strike = floor(uClock * 17.0);
+        float strike = floor(uClock * 9.0);
         for (int i = 0; i < 7; i++) {
           float n = float(i);
           float dir = n * 0.897 + hash1(vec2(n, strike)) * 0.7;
@@ -137,9 +150,6 @@ const shader = /* glsl */ `
           sum += uFlashColor * bolt * smoothstep(0.05, 0.3, p) * 1.5;
         }
       }
-      // Never a blank white page: brightest around the light, dimmer towards the edges.
-      float spread = exp(-dot(at, at) * 1.5);
-      sum = mix(sum, uFlashColor * mix(0.55, 4.0, spread), smoothstep(0.72, 1.0, p));
     }
     if (uLampOn.x + uLampOn.y > 0.001) {
       vec2 at = (uv - uLamp.xy) * vec2(aspect, 1.0);

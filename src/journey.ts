@@ -127,7 +127,7 @@ addStraight(
 mark('mapEnd')
 marks.mapStart = points.findIndex((p) => p.z === onMap(40, 466)[2])
 // Through the tunnel, and round a bend onto the track of the next chapter.
-add([TUNNEL.x, -25.86, -316], [TUNNEL.x, -25.9, -334], [-13, -26.6, -345], [-24, -27.1, -350], [-29, TRACK.y + 0.02, -355.5], [-24, TRACK.y + 0.02, -359.5], [-14, TRACK.y + 0.02, -359.5])
+add([TUNNEL.x, -25.86, -316], [TUNNEL.x, -25.84, -333], [TUNNEL.x - 0.4, -25.84, -339.6], [-13, -26.6, -345], [-24, -27.1, -350], [-29, TRACK.y + 0.02, -355.5], [-24, TRACK.y + 0.02, -359.5], [-14, TRACK.y + 0.02, -359.5])
 mark('locoIn')
 add([0, TRACK.y + 0.02, -359.5], [13, TRACK.y + 0.02, -359.5], [27, TRACK.y + 0.02, -359.5])
 mark('locoOut')
@@ -136,7 +136,7 @@ mark('waveIn')
 add([2, -30.4, -428], [-9, -30.4, -428], [-18, -29.6, -433])
 mark('waveOut')
 const stringX = STRINGS[LINE_STRING]
-add([-15, -25, -448], [-4, -23.9, -459], [stringX, STRING_Y, -467])
+add([-14, -27.5, -441], [-4, -25, -445], [stringX, STRING_Y, -452], [stringX, STRING_Y, -459], [stringX, STRING_Y, -467])
 mark('stringIn')
 add([stringX, STRING_Y, -490], [stringX, STRING_Y, -515], [stringX, STRING_Y, -540])
 mark('stringOut')
@@ -393,7 +393,7 @@ export function liquidAt(u: number) {
   if (u < 1.4) return 0.6 * MathUtils.smoothstep(u, 0.42, 0.56) * (1 - MathUtils.smoothstep(u, 0.55, 0.8))
   return 0
 }
-/** The lightning: a light so bright that it fills the picture. */
+/** The lightning. Its bolts reach over the whole picture while all else is dark. */
 export function flashAt(u: number): { power: number; before: boolean } | null {
   if (Math.abs(u - SHOP) < 0.16) {
     const t = u - SHOP
