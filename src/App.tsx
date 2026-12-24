@@ -27,6 +27,50 @@ function canRun3D() {
   }
 }
 
+const VERSIONS = [
+  { name: 'Magic', tip: 'The full 3D experience.' },
+  { name: 'Classic', tip: 'The same work, lighter on your device.' },
+]
+
+/** Switches between the 3D site and the flat one. The knob slides over first, then the other page opens. */
+function VersionToggle({ magic }: { magic: boolean }) {
+  const current = magic ? 0 : 1
+  const [knob, setKnob] = useState(current)
+  useEffect(() => {
+    setKnob(current)
+    // Coming back with the browser's back button shows this page as it was left.
+    const back = (event: PageTransitionEvent) => event.persisted && setKnob(current)
+    window.addEventListener('pageshow', back)
+    return () => window.removeEventListener('pageshow', back)
+  }, [current])
+  return (
+    <span className="toggle" role="group" aria-label="Version of this site" data-on={knob}>
+      {VERSIONS.map(({ name, tip }, i) => (
+        <span key={name} className="option">
+          <a
+            href={i ? '?simple' : location.pathname}
+            aria-current={i === current ? 'true' : undefined}
+            aria-describedby={`tip-${name}`}
+            onClick={(event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey) return
+              event.preventDefault()
+              if (i === current) return
+              const { href } = event.currentTarget
+              setKnob(i)
+              setTimeout(() => location.assign(href), 260)
+            }}
+          >
+            {name}
+          </a>
+          <span className="tip" id={`tip-${name}`} role="tooltip">
+            {tip}
+          </span>
+        </span>
+      ))}
+    </span>
+  )
+}
+
 /** If the 3D fails, the Classic version takes over. */
 class SceneGuard extends Component<{ children: ReactNode; onFail: () => void }, { failed: boolean }> {
   state = { failed: false }
@@ -408,14 +452,7 @@ export default function App() {
           <img src={logo} alt="Alican Tasdemir, back to the start" width="30" height="30" />
         </a>
         <p className="views">
-          <span className="version">
-            <a href={has3D ? '?simple' : location.pathname} aria-describedby="version-tip">
-              {has3D ? 'Classic version' : 'Magic version'}
-            </a>
-            <span className="tip" id="version-tip" role="tooltip">
-              {has3D ? 'The same work, lighter on your device.' : 'The full 3D experience.'}
-            </span>
-          </span>
+          <VersionToggle magic={has3D} />
           <button
             type="button"
             aria-pressed={!quiet}

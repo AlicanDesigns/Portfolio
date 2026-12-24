@@ -1017,10 +1017,51 @@ html:has(.case[open]) {
   display: none;
 }
 
-/* What the other version is like, when the mouse or the keyboard is on its link. */
-.version {
+/* Magic or Classic. The light knob sits behind the name of the version you are in. */
+.toggle {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 0.2rem;
+  border: 1px solid rgb(243 240 233 / 0.35);
+  border-radius: 99rem;
+  background: rgb(1 2 7 / 0.6);
+  text-shadow: none;
+}
+
+.toggle::before {
+  content: '';
+  position: absolute;
+  inset: 0.2rem 50% 0.2rem 0.2rem;
+  border-radius: 99rem;
+  background: #f3f0e9;
+  transition: translate 0.26s cubic-bezier(0.3, 0.9, 0.3, 1);
+}
+
+.toggle[data-on='1']::before {
+  translate: 100% 0;
+}
+
+.option {
   position: relative;
 }
+
+.option a {
+  display: block;
+  padding: 0.3rem 0.85rem;
+  border-radius: 99rem;
+  text-align: center;
+  text-decoration: none;
+  transition: color 0.2s;
+}
+
+.toggle[data-on='0'] .option:first-child a,
+.toggle[data-on='1'] .option:last-child a {
+  color: #0a0d1c;
+  font-weight: 600;
+}
+
+/* What a version is like, when the mouse or the keyboard is on its name. */
 
 .tip {
   position: absolute;
@@ -1041,14 +1082,14 @@ html:has(.case[open]) {
   transition: opacity 0.18s, translate 0.18s, visibility 0.18s;
 }
 
-.version a:focus-visible + .tip {
+.option a:focus-visible + .tip {
   visibility: visible;
   opacity: 1;
   translate: none;
 }
 
 @media (hover: hover) {
-  .version:hover .tip {
+  .option:hover .tip {
     visibility: visible;
     opacity: 1;
     translate: none;
@@ -1056,7 +1097,9 @@ html:has(.case[open]) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tip {
+  .tip,
+  .toggle::before,
+  .option a {
     transition: none;
   }
 }
