@@ -364,7 +364,7 @@ export const gallery = (u: number): [number, number] => [
 
 // --- Mood and transitions -------------------------------------------------
 
-/** 0 in the hero's colours, 1 in those behind the black hole. */
+/** 0 in the hero's colours, 1 in those behind the monument. */
 export const moodAt = (u: number) => MathUtils.smoothstep(u, 0.5, 0.85)
 
 /** Chapter number for colours, blending from one to the next around each border. */
@@ -375,7 +375,7 @@ export function colourAt(u: number) {
 }
 
 // Every place is entered through something that belongs to the one before it:
-// - the black hole leads from the hero to PGE
+// - the monument of the hero: one flies through the light in its opening, into the valley of PGE
 // - lightning from the last tower draws the tracks of the Shop Map
 // - a railway tunnel leads to the locomotive
 // - the headlight of the locomotive becomes the moon over the AI booking sea
@@ -385,7 +385,7 @@ export function colourAt(u: number) {
 
 /** Strength of that ripple. */
 export function liquidAt(u: number) {
-  if (u < 1.4) return 0.6 * MathUtils.smoothstep(u, 0.42, 0.56) * (1 - MathUtils.smoothstep(u, 0.55, 0.8))
+  if (u < 1.4) return 0.6 * MathUtils.smoothstep(u, 0.98, 1.14) * (1 - MathUtils.smoothstep(u, 1.16, 1.5))
   return 0
 }
 /** The lightning. Its bolts reach over the whole picture while all else is dark. */

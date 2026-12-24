@@ -1,147 +1,130 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { BufferAttribute, BufferGeometry, Group, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, MathUtils, Matrix4, Mesh, OrthographicCamera, PerspectiveCamera, Plane, PlaneGeometry, Raycaster, Scene, ShaderMaterial, Vector2, Vector3, Vector4, WebGLRenderTarget } from 'three'
+import {
+  AddEquation, BufferAttribute, BufferGeometry, CustomBlending, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter,
+  MathUtils, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Points, RepeatWrapping, Scene, ShaderMaterial, SphereGeometry,
+  Vector2, Vector3, WebGLRenderTarget, type Side,
+} from 'three'
 import { play } from '../sound'
 import { touch } from '../touch'
-import { makeHand, POSES, type Pose } from './hand'
 import { ride } from './ride'
-import { blockFragment, blockVertex, floorFragment, floorVertex, lifeFragment, passVertex } from './surface'
+import { CORE, EDGE, grassPlaces, makeCity, makeGate, makeGround, makeRubble, makeShards, makeWanderer, STAND } from './ruins'
+import * as shaders from './ruinShaders'
 
-// The hero: a surface made of thousands of blocks, and a hand below it.
-// - The surface is the interface, the light underneath is the experience. It only shows
-//   where someone touches it.
-// - The hand reaches for the mouse. Without one it practises: tap, swipe, pinch, spread.
-// - Every block has weight. A graphics program moves them all: each one is pushed up by the
-//   hand, falls back slowly, and passes waves on to its neighbours.
-// - A click taps the surface. Press and hold makes a fist, and letting go a big wave.
-// - Scrolling dives straight into it. The blocks shrink away in the middle, and through
-//   that opening appears the valley of the first project.
+// The hero: a ruined city above the clouds, and a wanderer on a cliff in front of it.
+// - At the end of a broken bridge stands a monument as large as a mountain: the logo,
+//   split by the fire inside it.
+// - A light follows the mouse through the city, and shows what it passes.
+// - A click sends out a wave that lights the windows again. Press and hold to draw the
+//   fire together, and let go for a stronger one.
+// - Scrolling flies over the bridge and through the monument, into the first project.
 //
 // All of it has its own space, and its own camera path in there, held in front of the
 // real camera. So the ride through the rest of the site doesn't need to know about it.
-
-/** The arm comes in from here, outside the picture. */
-const SHOULDER = new Vector2(116, -34)
-
-function makeBlock() {
-  // A square with a bevelled edge on top. Nobody sees the bottom.
-  const w = 0.47
-  const c = 0.055
-  const place: number[] = []
-  const normal: number[] = []
-  const top: number[] = []
-  const quad = (points: number[][], n: number[], tops: number[]) => {
-    for (const i of [0, 1, 2, 0, 2, 3]) {
-      place.push(...points[i])
-      normal.push(...n)
-      top.push(tops[i])
-    }
-  }
-  const t = w - c
-  quad([[-t, 0, t], [t, 0, t], [t, 0, -t], [-t, 0, -t]], [0, 1, 0], [1, 1, 1, 1])
-  for (let k = 0; k < 4; k++) {
-    const turn = ([x, y, z]: number[]) => {
-      for (let i = 0; i < k; i++) [x, z] = [z, -x]
-      return [x, y, z]
-    }
-    quad([[-w, -c, w], [w, -c, w], [t, 0, t], [-t, 0, t]].map(turn), turn([0, 0.707, 0.707]), [1, 1, 1, 1])
-    quad([[-w, 0, w], [w, 0, w], [w, -c, w], [-w, -c, w]].map(turn), turn([0, 0, 1]), [0, 0, 1, 1])
-  }
-  return { place: new Float32Array(place), normal: new Float32Array(normal), top: new Float32Array(top) }
-}
-
-/** What the hand does by itself: a pose, a place for its fingertip, and maybe a tap when it gets there. */
-const PRACTICE: { pose: Pose; at: [number, number]; time: number; tap?: number }[] = [
-  { pose: POSES.reach, at: [-16, -8], time: 2.6 },
-  { pose: POSES.point, at: [-18, -6], time: 1.5, tap: 0.8 },
-  { pose: POSES.point, at: [-2, -14], time: 1.3, tap: 0.8 },
-  { pose: POSES.swipe, at: [8, -10], time: 1 },
-  { pose: POSES.swipe, at: [-34, -12], time: 1.1 },
-  { pose: POSES.pinch, at: [-12, -8], time: 1.3 },
-  { pose: POSES.open, at: [-20, -14], time: 1.6, tap: 0.35 },
-  { pose: POSES.pinch, at: [-12, -8], time: 1.2 },
-  { pose: POSES.open, at: [-18, -12], time: 2, tap: 0.35 },
-]
 
 const mix = MathUtils.lerp
 const ease = MathUtils.smoothstep
 
 export function Hero({ still, light }: { still: boolean; light: boolean }) {
   const { gl } = useThree()
-  // Decided once. If the computer turns out to be slow later on, only the shadows get simpler.
+  // Decided once. If the computer turns out to be slow later on, only the resolution drops.
   const [few] = useState(light)
   const things = useMemo(() => {
-    const grid = few ? new Vector2(208, 112) : new Vector2(376, 196)
-    const cell = few ? 1.15 : 0.66
-    const target = () => {
-      const t = new WebGLRenderTarget(grid.x, grid.y, { type: HalfFloatType, depthBuffer: false, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true })
-      return t
-    }
-    const lives = [target(), target()]
+    const noise = new WebGLRenderTarget(1024, 1024, { depthBuffer: false, wrapS: RepeatWrapping, wrapT: RepeatWrapping, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true })
+    noise.texture.anisotropy = 4
     const shared = {
-      uLife: { value: lives[0].texture },
-      uGrid: { value: grid },
-      uCell: { value: cell },
       uTime: { value: 0 },
-      uBorn: { value: 0 },
-      uHole: { value: 0 },
       uEye: { value: new Vector3() },
-      uRays: { value: 18 },
-      uTouch: { value: new Vector3() },
+      uCore: { value: new Vector3(...CORE) },
+      uFire: { value: 1 },
+      uWisp: { value: new Vector3(0, 8, -60) },
+      uWispOn: { value: 0 },
+      uWave: { value: 0 },
+      uWaveAt: { value: new Vector3() },
+      uBorn: { value: 0 },
+      uNoise: { value: noise.texture },
+      uGust: { value: 0 },
+      uStand: { value: new Vector3(...STAND) },
+      uPixel: { value: 1000 },
+      uDraw: { value: 0 },
+      uScare: { value: 0 },
+      uSize: { value: 26 },
     }
-    const hand = makeHand()
-    const life = new ShaderMaterial({
-      uniforms: {
-        uLife: { value: null },
-        uGrid: shared.uGrid,
-        uCell: shared.uCell,
-        uTime: shared.uTime,
-        uBorn: shared.uBorn,
-        uStep: { value: 1 / 120 },
-        uCalm: { value: 1 },
-        uSet: { value: true },
-        uTap: { value: new Vector4(0, 0, 0, 1) },
-        uDrag: { value: new Vector4(0, 0, 0, 1) },
-        uA: { value: hand.a },
-        uB: { value: hand.b },
-      },
-      vertexShader: passVertex,
-      fragmentShader: lifeFragment,
-      depthTest: false,
-      depthWrite: false,
-    })
-    const pass = new Scene()
-    const screen = new Mesh(new PlaneGeometry(2, 2), life)
-    screen.frustumCulled = false
-    pass.add(screen)
-
-    const block = makeBlock()
-    const geometry = new InstancedBufferGeometry()
-    geometry.setAttribute('position', new BufferAttribute(block.place, 3))
-    geometry.setAttribute('normal', new BufferAttribute(block.normal, 3))
-    geometry.setAttribute('aTop', new BufferAttribute(block.top, 1))
-    const at = new Float32Array(grid.x * grid.y * 2)
-    // From the front to the back, so hidden blocks cost little.
-    for (let i = 0, z = grid.y - 1; z >= 0; z--) for (let x = 0; x < grid.x; x++) at.set([x, z], i++ * 2)
-    geometry.setAttribute('aAt', new InstancedBufferAttribute(at, 2))
-    geometry.instanceCount = grid.x * grid.y
-    // Drawn after everything else, on a cleared depth: it covers the world behind it.
-    const blocks = new Mesh<BufferGeometry, ShaderMaterial>(geometry, new ShaderMaterial({ uniforms: shared, vertexShader: blockVertex, fragmentShader: blockFragment, transparent: true, depthWrite: true }))
-    blocks.renderOrder = 71
-    const floor = new Mesh(new PlaneGeometry(3000, 3000).rotateX(-Math.PI / 2).translate(0, -46, 0), new ShaderMaterial({ uniforms: shared, vertexShader: floorVertex, fragmentShader: floorFragment, transparent: true, depthWrite: true }))
-    floor.renderOrder = 70
-    floor.onBeforeRender = (renderer) => renderer.clearDepth()
     const root = new Group()
     root.matrixAutoUpdate = false
     root.userData.warmUp = true
-    root.add(floor, blocks)
-    for (const mesh of [floor, blocks]) mesh.frustumCulled = false
-    return { root, lives, shared, life, pass, hand, eye: new PerspectiveCamera(), flat: new OrthographicCamera(-1, 1, 1, -1, 0, 1) }
-  }, [few])
-  useEffect(() => () => things.lives.forEach((t) => t.dispose()), [things])
+    const world = new Group()
+    root.add(world)
+    // Drawn after everything else, on a cleared depth: it covers the world behind it.
+    const add = (geometry: BufferGeometry, vertexShader: string, fragmentShader: string, order: number, more: { glow?: boolean; sheet?: boolean; side?: Side; uniforms?: object; points?: boolean } = {}) => {
+      const material = new ShaderMaterial({ uniforms: { ...shared, ...more.uniforms }, vertexShader, fragmentShader, transparent: true, depthWrite: !more.glow && !more.sheet, side: more.side })
+      if (more.glow) Object.assign(material, { blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor })
+      const mesh = more.points ? new Points(geometry, material) : new Mesh(geometry, material)
+      mesh.renderOrder = order
+      mesh.frustumCulled = false
+      world.add(mesh)
+      return mesh
+    }
+    const instanced = (base: BufferGeometry, name: string, data: Float32Array) => {
+      const g = new InstancedBufferGeometry()
+      for (const key of Object.keys(base.attributes)) g.setAttribute(key, base.attributes[key])
+      g.setIndex(base.index)
+      g.setAttribute(name, new InstancedBufferAttribute(data, 4))
+      g.instanceCount = data.length / 4
+      return g
+    }
+    const lucky = (n: number) => Float32Array.from({ length: n * 4 }, Math.random)
+    const sheet = new PlaneGeometry(1, 1)
+    const sheetAt = (x: number, y: number, z: number, w: number, h: number) => ({ uAt: { value: new Vector3(x, y, z) }, uSpread: { value: new Vector2(w, h) } })
 
-  const state = useRef({ age: 0, left: 0, fresh: true, idle: 99, held: 0, down: false, fist: false, step: 0, since: 0, tapped: false, press: 0, glow: 0, taps: [] as [number, number, number][], tip: new Vector2(30, -40), speed: new Vector2(), lean: new Vector2(), start: new Vector2() })
-  const tools = useMemo(() => ({ ray: new Raycaster(), plane: new Plane(new Vector3(0, 1, 0), -3), hit: new Vector3(), goal: new Vector2(), look: new Vector3(), at: new Vector3(), up: new Vector3(), back: new Matrix4(), pointer: new Vector2() }), [])
+    const sky = add(new SphereGeometry(1, 32, 20), shaders.skyVertex, shaders.skyFragment, 70, { side: DoubleSide })
+    sky.onBeforeRender = (renderer) => renderer.clearDepth()
+    add(sheet, shaders.sheetVertex, shaders.glowFragment, 71, { glow: true, uniforms: sheetAt(CORE[0], CORE[1], CORE[2] - 24, 300, 300) })
+    add(makeGround(), shaders.plainVertex, shaders.groundFragment, 71)
+    add(makeWanderer(), shaders.wandererVertex, shaders.wandererFragment, 71, { side: DoubleSide })
+    add(makeRubble(), shaders.cityVertex, shaders.cityFragment, 71)
+    const blade = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array([-0.02, 0, 0, 0.02, 0, 0, -0.017, 0.5, 0, 0.02, 0, 0, 0.017, 0.5, 0, -0.017, 0.5, 0, -0.017, 0.5, 0, 0.017, 0.5, 0, 0, 1, 0]), 3))
+    add(instanced(blade, 'aAt', grassPlaces(few ? 5000 : 16000)), shaders.grassVertex, shaders.grassFragment, 71, { side: DoubleSide })
+    add(makeCity(few), shaders.cityVertex, shaders.cityFragment, 72)
+    add(makeGate(), shaders.plainVertex, shaders.gateFragment, 72, { uniforms: { uEdge: { value: EDGE } } })
+    const shards = makeShards(few ? 26 : 54)
+    add(instanced(shards.g, 'aAt', shards.at), shaders.shardVertex, shaders.shardFragment, 72)
+    const wings = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array([0, 0, 0.18, -1, 0, -0.1, 0, 0, -0.16, 0, 0, 0.18, 0, 0, -0.16, 1, 0, -0.1]), 3))
+    add(instanced(wings, 'aLuck', lucky(few ? 24 : 60)), shaders.birdVertex, shaders.birdFragment, 72, { side: DoubleSide })
+    // Clouds between the rows of the city, from the back to the front.
+    const banks: [number, number, number][] = [[-388, 6, 96], [-330, -6, 84], [-272, -8, 74], [-236, -14, 62], [-184, -17, 56], [-128, -19, 48], [-82, -19, 40], [-46, -17, 30]]
+    banks.forEach(([z, y, h], i) => {
+      if (few && i % 2) return
+      add(sheet, shaders.sheetVertex, shaders.bankFragment, 73 + i * 0.1, { sheet: true, uniforms: { ...sheetAt(-z * 0.13, y - h * 0.2, z, 260 - z * 2.6, h), uLuck: { value: i * 0.37 }, uThick: { value: 0.92 - i * 0.05 } } })
+    })
+    add(sheet, shaders.sheetVertex, shaders.shaftFragment, 75, { glow: true, uniforms: sheetAt(CORE[0], CORE[1], CORE[2] + 30, 620, 620) })
+    add(sheet, shaders.wispVertex, shaders.wispFragment, 76, { glow: true })
+    const count = few ? 380 : 1100
+    const embers = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(count * 3), 3)).setAttribute('aLuck', new BufferAttribute(lucky(count), 4))
+    add(embers, shaders.emberVertex, shaders.emberFragment, 77, { glow: true, points: true })
+
+    const iris = new Mesh(sheet, new ShaderMaterial({ uniforms: { ...shared, uIn: { value: 0 }, uOut: { value: 0 }, uWide: { value: 1 } }, vertexShader: shaders.irisVertex, fragmentShader: shaders.irisFragment, transparent: true, depthTest: false, depthWrite: false }))
+    iris.renderOrder = 80
+    iris.frustumCulled = false
+    root.add(iris)
+    return { root, world, iris, noise, shared, eye: new PerspectiveCamera() }
+  }, [few])
+
+  // The noise that every surface here uses is drawn once.
+  useEffect(() => {
+    const paint = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({ vertexShader: shaders.passVertex, fragmentShader: shaders.noiseFragment, depthTest: false }))
+    paint.frustumCulled = false
+    const before = gl.getRenderTarget()
+    gl.setRenderTarget(things.noise)
+    gl.render(new Scene().add(paint), new OrthographicCamera(-1, 1, 1, -1, 0, 1))
+    gl.setRenderTarget(before)
+    paint.geometry.dispose()
+    paint.material.dispose()
+    return () => things.noise.dispose()
+  }, [things, gl])
+
+  const state = useRef({ age: 0, idle: 99, down: false, held: 0, wave: 0, power: 0, flare: 0, lean: new Vector2(), start: new Vector2(), gust: 0, scare: 0 })
+  const tools = useMemo(() => ({ goal: new Vector3(), look: new Vector3(), at: new Vector3(), back: new Matrix4(), pointer: new Vector2(), way: new Vector3() }), [])
 
   useEffect(() => {
     if (still) return
@@ -154,7 +137,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       const dx = Math.abs(event.clientX - s.start.x)
       const dy = Math.abs(event.clientY - s.start.y)
       if (Math.max(dx, dy) < 8) return
-      // A finger that goes up or down wants to travel on. Sideways, it leads the hand.
+      // A finger that goes up or down wants to travel on. Sideways, it leads the light.
       touch.undecided = false
       touch.held = dx > dy
       if (!touch.held) s.down = false
@@ -172,12 +155,17 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       touch.held = touch.undecided = false
       if (!s.down) return
       s.down = false
-      s.taps.push([s.tip.x, s.tip.y, s.fist ? -620 : -300])
-      play(s.fist ? 'open' : 'pop')
-      s.fist = false
+      s.power = 1 + Math.min(s.held, 1.5)
+      s.wave = 0.02
+      s.flare = s.power
+      s.scare = 1
+      things.shared.uWaveAt.value.copy(things.shared.uWisp.value)
+      play(s.held > 0.4 ? 'open' : 'pop')
+      s.held = 0
     }
     const cancel = () => {
-      touch.held = touch.undecided = s.down = s.fist = false
+      touch.held = touch.undecided = s.down = false
+      s.held = 0
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerdown', down)
@@ -190,124 +178,79 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', cancel)
     }
-  }, [still, tools])
+  }, [still, tools, things])
 
-  useFrame(({ camera, size }, delta) => {
-    const { root, lives, shared, life, pass, hand, eye, flat } = things
+  useFrame(({ camera, size, viewport }, delta) => {
+    const { root, world, iris, shared, eye } = things
     const s = state.current
     const u = ride.u
-    root.visible = still ? u < 0.5 : u < 1.72
+    root.visible = still ? u < 0.5 : u < 1.7
     if (!root.visible) return
     const dt = Math.min(delta, 0.05)
     s.age = still ? 20 : s.age + dt
     s.idle += dt
     const narrow = ride.narrow
+    const awake = !still && s.idle < 6
     shared.uTime.value = s.age
-    shared.uBorn.value = ease(s.age, 0.1, 3)
-    shared.uRays.value = light ? 9 : 18
+    shared.uBorn.value = ease(s.age, 0.05, 2.6)
 
-    // The view in here: at an angle over the surface, then straight down and through it.
-    const turn = still ? 0 : ease(u, 0.02, 0.62)
-    const fall = still ? 0 : ease(u, 0.1, 1.7)
-    s.lean.x = MathUtils.damp(s.lean.x, still || s.idle > 6 ? 0 : tools.pointer.x, 2.4, dt)
-    s.lean.y = MathUtils.damp(s.lean.y, still || s.idle > 6 ? 0 : tools.pointer.y, 2.4, dt)
-    const wide = 1 - turn
-    const far = narrow ? 1.12 : MathUtils.clamp(1.9 / (size.width / size.height), 1, 1.25)
-    const height = mix(76 * far, 50, turn) - (fall ** 1.7) * 112
-    tools.at.set((s.lean.x * 9 + Math.sin(s.age * 0.17) * 2) * wide, height, mix(27 * far, 0.01, turn) - s.lean.y * 5 * wide)
-    tools.look.set(s.lean.x * 1.5 * wide, height - mix(76 * far, 40, turn), mix(narrow ? 10 : -7, 0, turn))
-    // The top of the picture swings round without a jump.
-    tools.up.set(Math.sin(turn * 0.5) * turn, 1 - turn, -turn).normalize()
+    // The eye: behind the wanderer, then over the bridge and through the monument.
+    const go = still ? 0 : MathUtils.clamp((u - 0.02) / 1.08, 0, 1)
+    const run = go * go * (1.6 - 0.6 * go)
+    s.lean.x = MathUtils.damp(s.lean.x, awake ? tools.pointer.x : 0, 1.8, dt)
+    s.lean.y = MathUtils.damp(s.lean.y, awake ? tools.pointer.y : 0, 1.8, dt)
+    const free = 1 - ease(go, 0, 0.35)
+    const intro = still ? 0 : (1 - ease(s.age, 0, 5.5)) ** 2
+    const rise = Math.sin(Math.PI * MathUtils.clamp(run * 1.25, 0, 1))
+    tools.at.set(mix(0, CORE[0], run ** 1.15), 3.2 + rise * 13 + (CORE[1] - 3.2) * run ** 1.6, mix(16, CORE[2] + 6, run))
+    tools.at.x += (s.lean.x * 2.3 + Math.sin(s.age * 0.13) * 0.35) * free
+    tools.at.y += (s.lean.y * 0.75 + Math.sin(s.age * 0.19) * 0.1 + intro * 1.4) * free
+    tools.at.z += intro * 5
+    tools.look.set(mix(narrow ? 30 : 8, CORE[0], ease(go, 0, 0.5)), mix(narrow ? -36 : 3, CORE[1], ease(go, 0, 0.55)), CORE[2] - 60)
     eye.position.copy(tools.at)
-    eye.up.copy(tools.up)
     eye.lookAt(tools.look)
+    eye.rotateZ(-s.lean.x * 0.012 * free + Math.sin(go * Math.PI * 2) * 0.09)
     eye.updateMatrixWorld()
     shared.uEye.value.copy(tools.at)
     camera.updateMatrixWorld()
     root.matrix.multiplyMatrices(camera.matrixWorld, tools.back.copy(eye.matrixWorld).invert())
     root.matrixWorldNeedsUpdate = true
-    shared.uHole.value = still ? 0 : ease(u, 0.78, 1.5) * 60
+    shared.uPixel.value = size.height * viewport.dpr
 
-    // Where the finger wants to be.
-    let pose: Pose = POSES.reach
-    const rest = narrow ? [-9, -14] : [0, 0]
-    const led = s.idle < 5
-    if (still) tools.goal.set(narrow ? -12 : -17, narrow ? -14 : -9)
-    else if (led) {
-      s.step = 0
-      s.since = 0
-      const lens = camera as PerspectiveCamera
-      eye.projectionMatrix.copy(lens.projectionMatrix)
-      eye.projectionMatrixInverse.copy(lens.projectionMatrixInverse)
-      tools.ray.setFromCamera(tools.pointer, eye)
-      if (tools.ray.ray.intersectPlane(tools.plane, tools.hit)) tools.goal.set(tools.hit.x, tools.hit.z)
-      if (s.down) {
-        s.held += dt
-        if (s.held > 0.35) s.fist = true
-      }
-      pose = s.fist ? POSES.fist : s.down ? POSES.point : POSES.reach
-    } else {
-      const now = PRACTICE[s.step]
-      pose = now.pose
-      const small = narrow ? 0.45 : 1
-      tools.goal.set(now.at[0] * small + rest[0], now.at[1] * small + rest[1])
-      s.since += dt
-      if (now.tap && !s.tapped && s.since > now.tap) {
-        s.taps.push([s.tip.x, s.tip.y, -250])
-        s.tapped = true
-      }
-      if (s.since > now.time) {
-        s.step = (s.step + 1) % PRACTICE.length
-        s.since = 0
-        s.tapped = false
-      }
-    }
-    // It never folds back over its own arm, and stays clear of the words.
-    tools.goal.y = Math.min(tools.goal.y, narrow ? 0 : 8)
-    const dx = tools.goal.x - SHOULDER.x
-    const dz = tools.goal.y - SHOULDER.y
-    const reach = Math.hypot(dx, dz)
-    if (reach < 84) tools.goal.set(SHOULDER.x + (dx / reach) * 84, SHOULDER.y + (dz / reach) * 84)
+    // The light goes where the mouse points, some way into the city. Alone it wanders.
+    const lens = camera as PerspectiveCamera
+    if (awake) {
+      const tall = Math.tan(MathUtils.degToRad(lens.fov / 2))
+      tools.way.set(tools.pointer.x * tall * lens.aspect, tools.pointer.y * tall, -1).applyQuaternion(eye.quaternion)
+      const far = mix(46, 92, MathUtils.clamp(tools.pointer.y + 0.5, 0, 1))
+      tools.goal.copy(tools.way).multiplyScalar(far).add(tools.at)
+      tools.goal.y = Math.max(tools.goal.y, -6)
+    } else tools.goal.set(Math.sin(s.age * 0.31) * 44 + 8, 7 + Math.sin(s.age * 0.47) * 7, -74 + Math.cos(s.age * 0.23) * 22)
+    const wisp = shared.uWisp.value
+    const pace = still ? 1 : 1 - Math.exp(-(awake ? 5 : 1.2) * dt)
+    wisp.lerp(tools.goal, pace)
+    if (s.down) s.held += dt
+    const drawn = s.down ? Math.min(s.held / 1.5, 1) : 0
+    shared.uDraw.value = MathUtils.damp(shared.uDraw.value, drawn, s.down ? 5 : 9, dt)
+    shared.uWispOn.value = ease(s.age, 1.8, 3.6) * (1 - ease(go, 0.05, 0.35)) * (1 + shared.uDraw.value * 1.6 + s.flare * 0.6)
+    s.flare = MathUtils.damp(s.flare, 0, 1.9, dt)
+    s.scare = MathUtils.damp(s.scare, 0, 0.5, dt)
+    s.gust = MathUtils.damp(s.gust, s.flare * 0.6 + Math.min(Math.abs(s.lean.x - tools.pointer.x) * 0.4, 0.4) * (awake ? 1 : 0), 2.4, dt)
+    shared.uGust.value = s.gust + Math.sin(s.age * 0.7) * 0.1
+    shared.uScare.value = s.scare
+    // The fire breathes in before it breaks out.
+    shared.uFire.value = (0.94 + 0.06 * Math.sin(s.age * 0.8)) * ease(s.age, 0.4, 4) * (1 - shared.uDraw.value * 0.5) + s.flare * 0.45
+    if (s.wave) s.wave += dt * (70 + s.power * 45)
+    if (s.wave > 1400) s.wave = 0
+    shared.uWave.value = s.wave
 
-    const steps = still ? 1 : Math.min(Math.floor((s.left += dt) * 120), 6)
-    s.left = Math.min(s.left - steps / 120, 1 / 120)
-    // The arm is heavy: it sets off slowly, and swings a little past the goal.
-    for (let i = 0; i < steps; i++) {
-      s.speed.x += ((tools.goal.x - s.tip.x) * 44 - s.speed.x * 11) / 120
-      s.speed.y += ((tools.goal.y - s.tip.y) * 44 - s.speed.y * 11) / 120
-      s.tip.addScaledVector(s.speed, 1 / 120)
-    }
-    if (still) s.tip.copy(tools.goal)
-    const pressing = s.down || (!led && s.tapped && s.since < 1)
-    s.press = MathUtils.damp(s.press, pressing ? 1 : 0, 14, dt)
-    s.glow = MathUtils.damp(s.glow, pressing ? 1.3 : led ? 0.5 : 0.25, 6, dt)
-    hand.bend(pose, still ? 1 : 1 - Math.exp(-9 * dt))
-    const rise = ease(s.age, 1.1, 2.7) * (1 - ease(u, 0.03, 0.4))
-    shared.uTouch.value.set(s.tip.x, s.tip.y, s.glow * (1 - turn) * rise)
-    hand.place(s.tip.x, s.tip.y, SHOULDER.x, SHOULDER.y, mix(-13, 2.7, rise), s.press, s.age, narrow ? 0.72 : 1)
-
-    // All blocks move on.
-    const l = life.uniforms
-    l.uCalm.value = 1 + turn * 3 * (1 - ease(u, 0.8, 1.2))
-    const pace = s.speed.length()
-    l.uDrag.value.set(s.tip.x, s.tip.y, -Math.min(pace, 90) * 7 * rise, 3.4)
-    const before = gl.getRenderTarget()
-    const rounds = s.fresh || still ? 1 : steps
-    l.uSet.value = s.fresh || still
-    s.fresh = false
-    for (let i = 0; i < rounds; i++) {
-      const tap = s.taps.shift()
-      if (tap) l.uTap.value.set(tap[0], tap[1], tap[2] * (narrow ? 0.55 : 1), tap[2] < -500 ? 7 : 4.2)
-      else l.uTap.value.z = 0
-      l.uLife.value = lives[0].texture
-      // Only the last one is seen, so only that one needs its blurred copies.
-      lives[1].texture.generateMipmaps = i === rounds - 1
-      gl.setRenderTarget(lives[1])
-      gl.render(pass, flat)
-      lives.reverse()
-    }
-    gl.setRenderTarget(before)
-    shared.uLife.value = lives[0].texture
+    const inside = still ? 0 : ease(u, 0.86, 1.06)
+    const out = still ? 0 : ease(u, 1.1, 1.66)
+    world.visible = inside < 1
+    iris.visible = inside > 0
+    iris.material.uniforms.uIn.value = inside
+    iris.material.uniforms.uOut.value = out
+    iris.material.uniforms.uWide.value = size.width / size.height
   }, -0.5)
 
   return <primitive object={things.root} />
