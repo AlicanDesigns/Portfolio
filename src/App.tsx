@@ -295,12 +295,33 @@ export default function App() {
           } else if (fresh && shot.tween.progress() > 0.45) queued = true
         } else if (fresh || performance.now() - ended > 700) go(down)
       }
+      /** When a page on a phone last scrolled. */
+      let paged = 0
       const smooth: Lenis = new Lenis({
         lerp: 0.08,
         virtualScroll: ({ deltaY, event }) => {
           if (openProject() || event.ctrlKey) return true
           // A finger on a slider moves the slider.
           if (event.type.startsWith('touch') && event.target instanceof HTMLInputElement) return false
+          // Over the phone in the hand, its page scrolls first. Only a new turn, after a
+          // short rest at the end of that page, moves the site on.
+          if (event.target instanceof Element && event.target.closest('.held .ph-glass')) {
+            if (event.type.startsWith('touch')) return false
+            const page = phones.page()
+            const now = performance.now()
+            if (page && phones.room(page, deltaY)) {
+              if (!(event.target.closest('.ph-scroll'))) page.scrollTop += deltaY
+              paged = now
+              heard = now
+              return false
+            }
+            if (now - paged < 700) {
+              paged = now
+              heard = now
+              if (event.cancelable) event.preventDefault()
+              return false
+            }
+          }
           // Not when a finger only touches or lets go: that would swallow every tap.
           if (event.cancelable && event.type !== 'touchstart' && event.type !== 'touchend') event.preventDefault()
           // Trackpads keep sending events after a swipe. Only a new movement counts.
@@ -319,6 +340,11 @@ export default function App() {
         if (event.key === ' ' && (event.target as Element).closest('a, button')) return
         if (event.target instanceof HTMLInputElement) return
         event.preventDefault()
+        const page = phones.page()
+        if (page && phones.room(page, down ? 1 : -1)) {
+          page.scrollBy({ top: (event.key.startsWith('Arrow') ? 140 : 560) * (down ? 1 : -1), behavior: event.repeat || setup.still ? 'auto' : 'smooth' })
+          return
+        }
         ask(down, !event.repeat)
       }
       // A click on a chapter, or a pull at the scrollbar, ends the shot.

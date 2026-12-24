@@ -7,3 +7,6 @@ dist/
 # Kept on this computer only: screenshots of other people's work, and the private brief
 Assets/Inspo/
 CLAUDE.MD.md
+
+# The original app screens. The site uses optimized copies in src or public
+Assets/PGE screens/

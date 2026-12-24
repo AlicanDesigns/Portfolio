@@ -22,6 +22,13 @@ export const phones = {
   /** Whether the phones are on screen at all. */
   awake: false,
   onAwake: (_awake: boolean) => {},
+  /** The page on the phone in the hand, which can be scrolled. */
+  page: () => {
+    const slot = phones.held < 0 ? null : phones.slots[phones.held]
+    return slot?.querySelector<HTMLElement>('.ph-screen:not([inert]) .ph-scroll') ?? null
+  },
+  /** Whether that page can still move down (or up). */
+  room: (page: HTMLElement, by: number) => (by > 0 ? page.scrollTop < page.scrollHeight - page.clientHeight - 2 : page.scrollTop > 2),
   /** Puts the phone down. */
   drop: () => {},
 }
