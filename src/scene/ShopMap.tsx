@@ -225,6 +225,12 @@ function Yard({ still, light }: { still: boolean; light: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [parts])
 
+  // On a slow computer some of them stay away.
+  useLayoutEffect(() => {
+    for (const mesh of [...parts, lights]) mesh.count = yard.length
+    axles.count = yard.length * AXLES.length
+  }, [parts, lights, axles, yard.length])
+
   const from = useMemo(() => along('mapStart'), [])
   const end = useMemo(() => along('mapEnd'), [])
   useFrame(() => {

@@ -97,29 +97,33 @@ function CameraRig({ still }: { still: boolean }) {
   return null
 }
 
-function Effects({ still, depthBlur }: { still: boolean; depthBlur: boolean }) {
+function Effects({ still, small, simple }: { still: boolean; small: boolean; simple: boolean }) {
   const camera = useThree((state) => state.camera)
   // The lens gets a pass of its own, so the glow after it follows the bent picture.
   const { lens, lensPass } = useMemo(() => {
     const lens = new LensEffect()
     return { lens, lensPass: new EffectPass(camera, lens) }
   }, [camera])
-  const blur = useMemo(() => {
-    if (!depthBlur) return null
+  const blurring = useMemo(() => {
+    if (small) return null
     const effect = new DepthOfFieldEffect(camera, { worldFocusRange: 21, bokehScale: 3.2, resolutionScale: 0.75 })
     effect.target = ride.focus
-    return effect
-  }, [camera, depthBlur])
-  useEffect(() => () => blur?.dispose(), [blur])
+    return { blur: effect, pass: new EffectPass(camera, effect) }
+  }, [camera, small])
+  useEffect(() => () => blurring?.pass.dispose(), [blurring])
+  // Switched off, not taken out, if the computer turns out to be slow: that costs no time.
+  useEffect(() => {
+    if (blurring) blurring.pass.enabled = !simple
+  }, [blurring, simple])
 
   const vignette = useRef<VignetteEffect>(null)
   const light = useMemo(() => ({ place: new Vector3(), at: new Vector2(0.5, 0.5), color: new Color(), lamp: new Vector4(), lampOn: new Vector2() }), [])
   useFrame(({ clock, camera }) => {
     // In space everything is far away and sharp.
-    if (blur) {
+    if (blurring) {
       // In the yard both the screen at the back and the locomotives in front should be sharp.
       const yard = MathUtils.smoothstep(ride.u, 3.2, 3.36) * (1 - MathUtils.smoothstep(ride.u, 3.72, 3.84))
-      blur.bokehScale = 3.2 * MathUtils.smoothstep(ride.u, 1.6, 2) * (1 - 0.8 * yard)
+      blurring.blur.bokehScale = 3.2 * MathUtils.smoothstep(ride.u, 1.6, 2) * (1 - 0.8 * yard)
     }
     // The way to the first project keeps its own, stronger streak. Later there are designs to read.
     const most = ride.u < 2 ? 0.2 * (1 - ride.calm) : 0.15 * (1 - ride.calm * 0.7)
@@ -167,8 +171,8 @@ function Effects({ still, depthBlur }: { still: boolean; depthBlur: boolean }) {
   })
 
   return (
-    <EffectComposer multisampling={depthBlur ? 4 : 2}>
-      {blur ? <primitive object={blur} /> : <></>}
+    <EffectComposer multisampling={small ? 2 : 4}>
+      {blurring ? <primitive object={blurring.pass} /> : <></>}
       <primitive object={lensPass} />
       <Bloom mipmapBlur intensity={0.95} luminanceThreshold={1} luminanceSmoothing={0.3} radius={0.86} />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
@@ -201,7 +205,7 @@ const World = memo(function World({ still, light, simple }: { still: boolean; li
       <Voices still={still} light={light} />
       <Contact />
       <Preload samples={light ? 2 : 4} />
-      <Effects key={simple ? 'simple' : 'full'} still={still} depthBlur={!simple} />
+      <Effects still={still} small={light} simple={simple} />
     </>
   )
 })

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, Euler, Group, MathUtils, Matrix3, Matrix4, Mesh, Plane, Points, Raycaster, ShaderMaterial, SphereGeometry, Vector3 } from 'three'
 import { HOLE, holeLift } from '../journey'
@@ -51,6 +51,9 @@ const PLANETS: { at: [number, number, number]; phone: [number, number, number]; 
 
 export function Hero({ still, light }: { still: boolean; light: boolean }) {
   const { gl } = useThree()
+  // Decided once. If the computer turns out to be slow later on, only the number of stars
+  // and steps goes down: building everything anew would freeze the page.
+  const [few] = useState(light)
   const { root, sky, tunnel, stars, planets, shared } = useMemo(() => {
     const shared = {
       uTime: { value: 0 },
@@ -68,10 +71,12 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       uMouse: { value: new Vector3() },
       uTouch: { value: 0 },
       uPixels: { value: 1000 },
+      /** How many steps a ray around the hole may take. */
+      uSteps: { value: 110 },
     }
     const sky = new Mesh(
       new SphereGeometry(50, 32, 24),
-      new ShaderMaterial({ uniforms: shared, defines: { STEPS: light ? 56 : 110 }, vertexShader: skyVertex, fragmentShader: skyFragment, side: BackSide, depthWrite: false, depthTest: false }),
+      new ShaderMaterial({ uniforms: shared, vertexShader: skyVertex, fragmentShader: skyFragment, side: BackSide, depthWrite: false, depthTest: false }),
     )
     sky.renderOrder = -0.9
     const tunnel = new Mesh(
@@ -95,7 +100,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       points.renderOrder = gas ? 1 : 2
       return points
     }
-    const stars = [layer(light ? 260 : 750, true), layer(light ? 45000 : 170000, false)]
+    const stars = [layer(few ? 260 : 750, true), layer(few ? 45000 : 170000, false)]
     const planets = PLANETS.map(({ size, kind }) => {
       const group = new Group()
       const uniforms = { ...shared, uKind: { value: kind }, uAir: { value: 0 } }
@@ -115,7 +120,12 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     root.userData.warmUp = tunnel.userData.warmUp = true
     for (const mesh of [sky, tunnel, ...stars]) mesh.frustumCulled = false
     return { root, sky, tunnel, stars, planets, shared }
-  }, [light])
+  }, [few])
+
+  useEffect(() => {
+    shared.uSteps.value = light ? 56 : 110
+    stars.forEach((layer, i) => layer.geometry.setDrawRange(0, light ? [260, 45000][i] : Infinity))
+  }, [light, shared, stars])
 
   const click = useRef(-99)
   const idle = useRef(99)

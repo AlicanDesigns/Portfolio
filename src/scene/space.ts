@@ -33,6 +33,7 @@ export const skyFragment = /* glsl */ `
   uniform mat3 uInto;
   uniform float uBorn;
   uniform float uWave;
+  uniform int uSteps;
   uniform float uPower;
   varying vec3 vDir;
   ${noise}
@@ -120,7 +121,8 @@ export const skyFragment = /* glsl */ `
       if (c > 0.0) p += v * (-b - sqrt(disc));
       vec3 turn = cross(p, v);
       float h2 = dot(turn, turn);
-      for (int i = 0; i < STEPS; i++) {
+      for (int i = 0; i < 110; i++) {
+        if (i >= uSteps) break;
         float r = length(p);
         nearest = min(nearest, r);
         if (r < 1.0) { caught = true; break; }
