@@ -367,15 +367,13 @@ main {
 .spin {
   grid-area: spin;
   align-self: end;
-  display: grid;
-  grid-template-columns: auto minmax(13rem, auto) auto;
-  align-items: center;
-  column-gap: 0.75rem;
+  min-width: 13rem;
   padding-bottom: 0.3rem;
   text-align: center;
 }
 
 .spin a {
+  display: inline-block;
   padding: 0.35rem 0.5rem;
   color: rgb(243 240 233 / 0.82);
   font-size: 0.9375rem;
@@ -403,8 +401,7 @@ main {
 }
 
 .copy .spin .grab {
-  grid-column: 1 / -1;
-  margin: 0.35rem 0 0;
+  margin: 0.2rem 0 0;
   max-width: none;
   font-size: 0.875rem;
   color: rgb(243 240 233 / 0.72);
@@ -1202,7 +1199,6 @@ html:has(.case[open]) {
   }
 
   .spin {
-    grid-template-columns: auto minmax(0, 1fr) auto;
     margin-bottom: 1.1rem;
   }
 

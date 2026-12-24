@@ -20,24 +20,26 @@ export const ITEMS: Item[] = [
 ]
 
 export const carousel = {
-  /** Where the carousel is heading, counted in projects. It goes on past the last one. */
-  goal: 0,
+  /** How far the cosmos has been turned, in radians: the disk, the stars and the projects together. */
+  spin: 0,
+  /** How far it is tipped by hand. */
+  tip: 0,
   /** A finger or the mouse is on it, and it isn't clear yet if it wants to spin or to scroll. */
   undecided: false,
   /** It is being spun by hand. */
   held: false,
   /** The last press was meant for the carousel, so nothing else should react to its click. */
   used: false,
-  /** Someone has taken over, so it stops turning by itself. */
+  /** Someone has spun it at least once. */
   touched: false,
   onFront: (_index: number) => {},
-  /** Turns to the next project (1) or the one before (-1). */
-  step(by: number) {
-    carousel.touched = true
-    carousel.goal = Math.round(carousel.goal) + by
-  },
+  /** Brings the next project (1) to the front, or the one before (-1). */
+  step: (_by: number) => {},
   /** A push from the side, as on a trackpad. */
   push: (_by: number) => {},
 }
+
+/** How the disk, the galaxy and the orbit of the projects lie: tipped towards the visitor, and leaning. */
+export const TILT = { x: 0.25, z: -0.2 }
 
 export const frontOf = (at: number) => ((Math.round(at) % ITEMS.length) + ITEMS.length) % ITEMS.length

@@ -481,22 +481,12 @@ export default function App() {
             </h1>
             {has3D && (
               <div className="spin" role="group" aria-roledescription="carousel" aria-label="Projects">
-                <button type="button" className="arrow" aria-label="Previous project" onClick={() => carousel.step(-1)}>
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M19 12H5m6-6-6 6 6 6" />
-                  </svg>
-                </button>
                 <a href={`#work/${ITEMS[front].project}`} aria-live={spun ? 'polite' : 'off'}>
                   <span key={front}>
                     <strong>{ITEMS[front].name}</strong>
                     {ITEMS[front].client}
                   </span>
                 </a>
-                <button type="button" className="arrow" aria-label="Next project" onClick={() => carousel.step(1)}>
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M5 12h14m-6-6 6 6-6 6" />
-                  </svg>
-                </button>
                 <p className={spun ? 'grab done' : 'grab'}>{setup.light ? 'Swipe to spin, tap to open' : 'Drag to spin, click to open'}</p>
               </div>
             )}

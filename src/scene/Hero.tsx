@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, Euler, Group, MathUtils, Matrix3, Matrix4, Mesh, Plane, Points, Raycaster, ShaderMaterial, SphereGeometry, Vector3 } from 'three'
 import { HOLE, holeLift } from '../journey'
-import { carousel } from '../carousel'
+import { carousel, TILT } from '../carousel'
 import { play } from '../sound'
 import { ride } from './ride'
 import { galaxyFragment, galaxyVertex, planetFragment, planetVertex, skyFragment, skyVertex, tunnelFragment } from './space'
@@ -17,8 +17,6 @@ import { galaxyFragment, galaxyVertex, planetFragment, planetVertex, skyFragment
 
 /** The radius of the hole itself. Everything around it is measured in this unit. */
 const SIZE = 0.98
-/** How the disk and the galaxy lie: tipped towards the visitor, and leaning. */
-const TILT = new Euler(0.36, 0, -0.3)
 const PHONE_HOLE = new Vector3(0, 4.3, -9)
 
 const random = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647
@@ -71,6 +69,8 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       /** Where the mouse points on the disk, and how much it counts. */
       uMouse: { value: new Vector3() },
       uTouch: { value: 0 },
+      /** How far it has been turned, together with the projects. */
+      uSpin: { value: 0 },
       uPixels: { value: 1000 },
       /** How many steps a ray around the hole may take. */
       uSteps: { value: 110 },
@@ -131,7 +131,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
   const click = useRef(-99)
   const idle = useRef(99)
   const age = useRef(0)
-  const tools = useMemo(() => ({ turn: new Matrix4(), ray: new Raycaster(), disk: new Plane(), up: new Vector3(), hit: new Vector3(), at: new Vector3() }), [])
+  const tools = useMemo(() => ({ lean: new Euler(), turn: new Matrix4(), ray: new Raycaster(), disk: new Plane(), up: new Vector3(), hit: new Vector3(), at: new Vector3() }), [])
 
   useEffect(() => {
     if (still) return
@@ -178,11 +178,12 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     shared.uHole.value.copy(ride.narrow ? PHONE_HOLE : HOLE)
     // In the middle of the picture, where the carousel turns around it.
     if (!ride.narrow) shared.uHole.value.x = 0
-    if (!ride.narrow) shared.uHole.value.y += 0.95
+    if (!ride.narrow) shared.uHole.value.y += 1.3
     if (!ride.narrow) shared.uHole.value.y += holeLift(size.height)
     shared.uHole.value.lerp(HOLE, fall)
     shared.uSize.value = SIZE * (ride.narrow ? MathUtils.lerp(0.8, 1, fall) : 1)
-    tools.turn.makeRotationFromEuler(TILT)
+    tools.turn.makeRotationFromEuler(tools.lean.set(TILT.x + carousel.tip, 0, TILT.z))
+    shared.uSpin.value = carousel.spin
     shared.uOut.value.setFromMatrix4(tools.turn)
     shared.uInto.value.copy(shared.uOut.value).transpose()
     shared.uBorn.value = still ? 1 : MathUtils.smootherstep(t, 0.15, 3.2)

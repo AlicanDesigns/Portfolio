@@ -44,6 +44,7 @@ export const skyFragment = /* glsl */ `
   uniform float uWave;
   uniform int uSteps;
   uniform float uPower;
+  uniform float uSpin;
   varying vec3 vDir;
   ${noise}
 
@@ -90,7 +91,7 @@ export const skyFragment = /* glsl */ `
   vec4 disk(vec3 hit, vec3 v) {
     float r = length(hit.xz);
     if (r < INNER || r > OUTER) return vec4(0.0);
-    float a = atan(hit.z, hit.x);
+    float a = atan(hit.z, hit.x) - uSpin;
     // Two copies take turns, so the rings never wind up into mush.
     const float T = 26.0;
     float p0 = fract(uTime / T), p1 = fract(uTime / T + 0.5);
@@ -169,6 +170,7 @@ export const galaxyVertex = /* glsl */ `
   uniform float uPower;
   uniform vec3 uMouse;
   uniform float uTouch;
+  uniform float uSpin;
   uniform float uPixels;
   uniform float uGas;
   varying vec3 vColor;
@@ -176,7 +178,7 @@ export const galaxyVertex = /* glsl */ `
     float r = position.x;
     // They stream out of the centre when the page loads.
     float born = smoothstep(0.0, 1.0, uBorn * 1.6 - (r - 10.0) / 27.0 * 0.6);
-    float a = position.y - uTime * 0.028 - (1.0 - born) * 2.4;
+    float a = position.y + uSpin - uTime * 0.012 - (1.0 - born) * 2.4;
     r *= mix(0.3, 1.0, born);
     vec3 at = vec3(cos(a) * r, position.z, sin(a) * r);
     at.y += sin(uTime * 0.4 + aLook.x * 40.0) * 0.12;

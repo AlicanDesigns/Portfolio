@@ -195,7 +195,7 @@ const World = memo(function World({ still, light, simple }: { still: boolean; li
       <Atmosphere dust={light ? 6000 : 26000} still={still} />
       <GuideLine still={still} />
       <Hero still={still} light={simple} />
-      <Orbit still={still} light={light} />
+      <Orbit still={still} />
       <Pge still={still} />
       <ShopMap still={still} light={simple} />
       <Tunnel />

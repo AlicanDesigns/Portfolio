@@ -1,21 +1,27 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Euler, Group, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, Plane, PlaneGeometry, Points, Quaternion, Raycaster, RingGeometry, ShaderMaterial, SphereGeometry, Vector2, Vector3 } from 'three'
-import { carousel, frontOf, ITEMS } from '../carousel'
+import { Color, Euler, Group, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Raycaster, ShaderMaterial, SphereGeometry, Vector2, Vector3 } from 'three'
+import { carousel, frontOf, ITEMS, TILT } from '../carousel'
 import { HOLE, holeLift } from '../journey'
 import { play } from '../sound'
 import { solid } from './PgePhones'
 import { ride } from './ride'
 import { design, picture, trueColor } from './screens'
 
-// The carousel around the black hole: one device, or a pair of phones, for each project.
-// - Drag, swipe, the arrow keys or the arrows on the page spin it. It has weight: a flick
-//   lets it run on, and it always comes to rest with one project in front.
-// - Up and down tips the whole ring, and it swings back when it is let go.
-// - A click on the project in front opens it, a click on another one brings it to the front.
-// - On scrolling, the hole pulls the devices in, one after the other.
+// The projects orbit the black hole, in the same plane and the same swirl as its glowing
+// disk and the galaxy: one device, or a pair of phones, for each.
+// - Dragging, swiping or the arrow keys turn the whole cosmos, projects included. It has
+//   weight: a flick lets it run on, until it circles at its own slow pace again.
+// - It waits while the mouse is on a project. A click on the one in front opens it, a click
+//   on another one brings it to the front.
+// - Behind the hole its gravity bends the light, so the devices pass over the top of it.
+// - On scrolling, the hole pulls them in, one after the other.
 
 const STEP = (Math.PI * 2) / ITEMS.length
+/** Projects per second that pass by themselves. */
+const DRIFT = 0.085
+/** As in Hero.tsx. */
+const HOLE_SIZE = 0.98
 const PHONE_HOLE = new Vector3(0, 4.3, -9)
 /** The light of the glowing disk, and of the cold space around it. */
 const WARM = new Color(1, 0.5, 0.2)
@@ -70,64 +76,6 @@ const screenFragment = /* glsl */ `
   }
 `
 
-/** Dust along the track. It turns with the carousel, so every spin shows. */
-const dustVertex = /* glsl */ `
-  attribute vec3 aLook;
-  uniform float uTurn;
-  uniform float uTime;
-  uniform float uBorn;
-  uniform float uPixels;
-  uniform float uSpeed;
-  uniform vec2 uRadii;
-  varying vec3 vColor;
-  void main() {
-    float a = position.y + uTurn * (0.86 + 0.28 * aLook.x) - uTime * 0.02;
-    float off = position.x * (1.0 + 0.5 * uSpeed);
-    vec3 at = vec3(sin(a) * (uRadii.x + off), position.z, cos(a) * (uRadii.y + off));
-    vec4 view = modelViewMatrix * vec4(at, 1.0);
-    gl_Position = projectionMatrix * view;
-    float big = pow(aLook.y, 10.0);
-    float size = (0.011 + 0.03 * big) * projectionMatrix[1][1] * uPixels * 0.5 / max(-view.z, 0.5) * 2.0;
-    gl_PointSize = max(size, 1.3);
-    float front = 0.35 + 0.65 * smoothstep(-1.0, 1.0, cos(a));
-    float alpha = min(size / 1.3, 1.0) * (0.16 + big * 1.5) * exp(-position.x * position.x * 1.7) * front * (1.0 + uSpeed * 1.2) * uBorn;
-    vColor = mix(vec3(1.0, 0.62, 0.36), vec3(0.45, 0.72, 1.0), smoothstep(-0.2, 1.0, cos(a) * 0.6 + aLook.z * 0.6)) * alpha;
-  }
-`
-const dustFragment = /* glsl */ `
-  varying vec3 vColor;
-  void main() {
-    vec2 p = gl_PointCoord * 2.0 - 1.0;
-    float d = dot(p, p);
-    if (d > 1.0) discard;
-    gl_FragColor = vec4(vColor * exp(-d * 3.5) * (1.0 - d), 1.0);
-  }
-`
-const trackVertex = /* glsl */ `
-  varying vec2 vAt;
-  void main() {
-    vAt = position.xy;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`
-const trackFragment = /* glsl */ `
-  uniform float uBorn;
-  uniform float uSpeed;
-  varying vec2 vAt;
-  void main() {
-    float r = length(vAt), w = fwidth(r);
-    float line = smoothstep(0.0016 + w, 0.0016, abs(r - 1.0));
-    float glow = exp(-abs(r - 1.0) * 55.0) * 0.05;
-    // Brightest where the project in front stands.
-    float a = atan(vAt.x, -vAt.y);
-    float front = 0.10 + 0.9 * exp(-a * a * 2.4);
-    vec3 color = mix(vec3(1.0, 0.5, 0.25), vec3(0.5, 0.78, 1.0), front);
-    gl_FragColor = vec4(color * (line + glow) * front * (1.0 + uSpeed) * uBorn, 1.0);
-  }
-`
-
-const random = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647
-
 /** Metal that is lit by the disk behind it. */
 function metal(color: string, roughness: number, holeView: { value: Vector3 }, heat: { value: number }) {
   const material = new MeshStandardMaterial({ color, roughness, metalness: 0.9, envMapIntensity: 1.1, transparent: true, fog: false })
@@ -153,7 +101,7 @@ function metal(color: string, roughness: number, holeView: { value: Vector3 }, h
 
 type Device = { group: Group; screen: Mesh<PlaneGeometry, ShaderMaterial>; meshes: Mesh[]; base: Vector3; turn: number }
 
-export function Orbit({ still, light }: { still: boolean; light: boolean }) {
+export function Orbit({ still }: { still: boolean }) {
   const things = useMemo(() => {
     const root = new Group()
     root.userData.warmUp = true
@@ -211,40 +159,11 @@ export function Orbit({ still, light }: { still: boolean; light: boolean }) {
       return { group, devices, heat, on, bright, textures: item.pictures.map(picture), lean: new Vector2(), hover: 0, away: 0 }
     })
 
-    const born = { value: 0 }
-    const speed = { value: 0 }
-    const track = new Mesh(
-      new RingGeometry(0.9, 1.1, 256, 1),
-      new ShaderMaterial({ uniforms: { uBorn: born, uSpeed: speed }, vertexShader: trackVertex, fragmentShader: trackFragment, transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending }),
-    )
-    track.rotation.x = -Math.PI / 2
-    track.renderOrder = 5
-    const next = random(33)
-    const count = light ? 2500 : 9000
-    const place = new Float32Array(count * 3)
-    const look = new Float32Array(count * 3)
-    for (let i = 0; i < count; i++) {
-      const bell = () => next() + next() + next() - 1.5
-      place.set([bell() * 1.3, next() * Math.PI * 2, bell() * 0.16], i * 3)
-      look.set([next(), next(), next()], i * 3)
-    }
-    const grains = new BufferGeometry()
-    grains.setAttribute('position', new BufferAttribute(place, 3))
-    grains.setAttribute('aLook', new BufferAttribute(look, 3))
-    const dust = new Points(
-      grains,
-      new ShaderMaterial({ uniforms: { uTurn: { value: 0 }, uTime: { value: 0 }, uBorn: born, uPixels: { value: 1000 }, uSpeed: speed, uRadii: { value: new Vector2(8, 7.4) } }, vertexShader: dustVertex, fragmentShader: dustFragment, transparent: true, depthWrite: false, blending: AdditiveBlending }),
-    )
-    dust.frustumCulled = false
-    dust.renderOrder = 5.1
-    const floor = new Group()
-    floor.add(track, dust)
-    root.add(floor)
-    return { root, items, floor, track, dust, holeView, born, speed }
-  }, [light])
+    return { root, items, holeView }
+  }, [])
 
-  const state = useRef({ age: 0, at: 0, speed: 0, tip: 0, tipSpeed: 0, front: 0, hover: -1, mouse: false, wait: 0, camera: null as PerspectiveCamera | null, grab: null as null | { x: number; y: number; at: number; time: number; id: number } })
-  const tools = useMemo(() => ({ ray: new Raycaster(), plane: new Plane(), hit: new Vector3(), n: new Vector3(), at: new Vector3(), lean: new Euler(), q: new Quaternion(), p: new Vector2() }), [])
+  const state = useRef({ age: 0, at: 0, speed: 0, goal: null as number | null, wait: 0, tipSpeed: 0, front: 0, hover: -1, mouse: false, camera: null as PerspectiveCamera | null, grab: null as null | { x: number; y: number; at: number; time: number; id: number } })
+  const tools = useMemo(() => ({ ray: new Raycaster(), axis: new Vector3(), side: new Vector3(), lean: new Euler(), p: new Vector2() }), [])
 
   useEffect(() => {
     const s = state.current
@@ -271,9 +190,8 @@ export function Orbit({ still, light }: { still: boolean; light: boolean }) {
     const perPixel = () => {
       const c = s.camera
       if (!c) return 0
-      const { x, y } = things.dust.material.uniforms.uRadii.value
-      const far = 20 - y
-      return (2 * far * Math.tan(MathUtils.degToRad(c.fov / 2))) / innerHeight / x / STEP
+      const radius = ride.narrow ? 5.3 : 7.9
+      return (2 * (20 - radius) * Math.tan(MathUtils.degToRad(c.fov / 2))) / innerHeight / radius / STEP
     }
     const down = (event: PointerEvent) => {
       carousel.used = false
@@ -300,6 +218,7 @@ export function Orbit({ still, light }: { still: boolean; light: boolean }) {
         carousel.held = carousel.used = carousel.touched = true
         carousel.undecided = false
         s.hover = -1
+        s.goal = null
         g.x = event.clientX
         g.y = event.clientY
         g.at = s.at
@@ -312,13 +231,12 @@ export function Orbit({ still, light }: { still: boolean; light: boolean }) {
       s.speed = MathUtils.lerp(s.speed, MathUtils.clamp((to - s.at) / dt, -14, 14), 0.45)
       s.at = to
       g.time = event.timeStamp
-      s.tip = event.pointerType === 'mouse' ? (dy > 0 ? 0.13 : 0.4) * Math.tanh((dy / innerHeight) * (dy > 0 ? 7 : 3)) : 0
+      carousel.tip = event.pointerType === 'mouse' ? (dy > 0 ? 0.09 : 0.42) * Math.tanh((dy / innerHeight) * (dy > 0 ? 9 : 3)) : 0
     }
     const letGo = () => {
       if (carousel.held) {
-        // It runs on for as long as it was pushed.
+        // It runs on as hard as it was pushed.
         if (performance.now() - (s.grab?.time ?? 0) > 90) s.speed = 0
-        carousel.goal = Math.round(s.at + s.speed * 0.3)
         document.body.style.cursor = ''
         document.body.style.userSelect = ''
       }
@@ -340,13 +258,15 @@ export function Orbit({ still, light }: { still: boolean; light: boolean }) {
         carousel.step(by > n / 2 ? by - n : by)
       }
     }
-    // Pushes add up, and it snaps into place a moment after the last one.
-    let rest = 0
+    carousel.step = (by) => {
+      carousel.touched = true
+      s.goal = Math.round(s.goal ?? s.at) + by
+      s.wait = 0
+    }
     carousel.push = (by) => {
       carousel.touched = true
-      carousel.goal += MathUtils.clamp(by, -120, 120) * 0.0032
-      clearTimeout(rest)
-      rest = window.setTimeout(() => (carousel.goal = Math.round(carousel.goal)), 160)
+      s.goal = null
+      s.speed = MathUtils.clamp(s.speed + MathUtils.clamp(by, -120, 120) * 0.012, -7, 7)
     }
     window.addEventListener('pointerdown', down)
     window.addEventListener('pointermove', move)
@@ -355,7 +275,6 @@ export function Orbit({ still, light }: { still: boolean; light: boolean }) {
     // Before the galaxy hears the same click.
     window.addEventListener('click', click, true)
     return () => {
-      clearTimeout(rest)
       letGo()
       document.body.style.cursor = ''
       window.removeEventListener('pointerdown', down)
@@ -366,10 +285,10 @@ export function Orbit({ still, light }: { still: boolean; light: boolean }) {
     }
   }, [things, tools])
 
-  useFrame(({ camera, pointer, size, gl }, delta) => {
+  useFrame(({ camera, pointer, size }, delta) => {
     const s = state.current
     const dt = Math.min(delta, 0.05)
-    const { root, items, floor, track, dust, holeView, born, speed } = things
+    const { root, items, holeView } = things
     root.visible = ride.u < 0.5
     if (!root.visible) {
       if (s.hover >= 0 || s.mouse) document.body.style.cursor = ''
@@ -380,64 +299,50 @@ export function Orbit({ still, light }: { still: boolean; light: boolean }) {
     s.camera = camera as PerspectiveCamera
     s.age = still ? 20 : s.age + dt
     const fall = MathUtils.smoothstep(ride.u, 0.03, 0.3)
-    born.value = MathUtils.smootherstep(s.age, 1.4, 3.6) * (1 - MathUtils.smoothstep(ride.u, 0.04, 0.2))
 
-    // By itself it moves on now and then, until someone takes over.
-    if (!still && !carousel.touched && s.age > 5 && ride.u < 0.01 && s.hover < 0) {
-      s.wait += dt
-      if (s.wait > 5) {
-        s.wait = 0
-        carousel.goal = Math.round(carousel.goal) + 1
+    if (carousel.held) s.tipSpeed = 0
+    else if (still) {
+      s.at = s.goal ?? s.at
+      s.speed = carousel.tip = 0
+    } else {
+      // In small steps, so it is the same at any frame rate.
+      const halt = s.hover >= 0 || document.activeElement?.matches('.spin a:focus-visible')
+      for (let i = 0; i < 4; i++) {
+        const h = dt / 4
+        // To a chosen project on a spring. Otherwise the push wears off, down to the pace of the cosmos.
+        if (s.goal !== null) s.speed += ((s.goal - s.at) * 30 - s.speed * 9.6) * h
+        else s.speed += ((halt ? 0 : -DRIFT * MathUtils.smoothstep(s.age, 3, 6)) - s.speed) * (halt ? 5 : 1.15) * h
+        s.at += s.speed * h
+        s.tipSpeed += (-carousel.tip * 50 - s.tipSpeed * 8) * h
+        carousel.tip += s.tipSpeed * h
       }
+      // A chosen project stays in front for a while.
+      if (s.goal !== null && !halt && (s.wait += dt) > 4) s.goal = null
     }
-    if (!carousel.held) {
-      if (still) {
-        s.at = carousel.goal
-        s.speed = 0
-      } else {
-        // A spring with weight, in small steps so it is the same at any frame rate.
-        for (let i = 0; i < 4; i++) {
-          s.speed += ((carousel.goal - s.at) * 38 - s.speed * 10.2) * (dt / 4)
-          s.at += s.speed * (dt / 4)
-          s.tipSpeed += (-s.tip * 60 - s.tipSpeed * 9) * (dt / 4)
-          s.tip += s.tipSpeed * (dt / 4)
-        }
-      }
-    } else s.tipSpeed = 0
+    carousel.spin = s.at * STEP
     const front = frontOf(s.at)
     if (front !== s.front) {
       s.front = front
-      if (s.age > 3 && carousel.touched) play('step', front)
+      if (carousel.touched && Math.abs(s.speed) > 0.5) play('step', front)
       carousel.onFront(front)
     }
-    const fast = Math.min(Math.abs(s.speed) / 5, 1)
-    speed.value = MathUtils.damp(speed.value, fast, 6, dt)
 
     const wide = size.width / size.height
     root.position.copy(ride.narrow ? PHONE_HOLE : HOLE)
     if (!ride.narrow) {
       root.position.x = 0
-      root.position.y += holeLift(size.height) + 0.95
+      root.position.y += holeLift(size.height) + 1.3
     }
     root.position.lerp(HOLE, MathUtils.smoothstep(ride.u, 0.02, 0.3))
-    const scale = ride.narrow ? 0.74 : 1
-    root.scale.setScalar(1)
+    const scale = ride.narrow ? 0.92 : 1
     camera.updateMatrixWorld()
     holeView.value.copy(root.position).applyMatrix4(camera.matrixWorldInverse)
 
-    // The ring: wider than deep on wide screens, and tipped so the front comes down.
-    const rx = ride.narrow ? 4.6 : MathUtils.clamp(8.6 * (wide / 1.9), 6.2, 9.2)
-    const rz = 7.2
-    const lean = (ride.narrow ? 0.12 : 0.1) + s.tip
-    tools.lean.set(lean, 0, ride.narrow ? 0 : -0.05)
-    floor.rotation.copy(tools.lean)
-    floor.position.y = (ride.narrow ? -1.9 : -2.5) * Math.cos(s.tip)
-    track.scale.set(rx, rz, 1)
-    const grain = dust.material.uniforms
-    grain.uTurn.value = -s.at * STEP
-    grain.uTime.value = s.age
-    grain.uPixels.value = size.height * gl.getPixelRatio()
-    grain.uRadii.value.set(rx, rz)
+    // The same plane as the disk, inside its outer edge.
+    const radius = ride.narrow ? 5.3 : MathUtils.clamp(7.9 * (wide / 1.9), 6.4, 7.9)
+    tools.lean.set(TILT.x + carousel.tip, 0, TILT.z)
+    const toHole = tools.axis.copy(root.position).sub(camera.position).length()
+    tools.axis.divideScalar(toHole)
 
     items.forEach((item, i) => {
       const { group, devices, heat, on, bright, textures } = item
@@ -445,24 +350,34 @@ export function Orbit({ still, light }: { still: boolean; light: boolean }) {
       const come = still ? 1 : MathUtils.smootherstep(s.age, 1.1 + i * 0.16, 3 + i * 0.16)
       const pull = MathUtils.clamp(fall * 1.5 - (((i - front + ITEMS.length) % ITEMS.length) * 0.1), 0, 1)
       const gone = pull * pull
-      const angle = (i - s.at) * STEP - (1 - come) * 2.6 - gone * 3.6
+      const angle = (i - s.at) * STEP - (1 - come) * 2.6 + gone * 3.6
       const near = (Math.cos(angle) + 1) / 2
       const reach = (1 + (1 - come) * 0.9) * (1 - gone * 0.96)
-      group.position.set(Math.sin(angle) * rx * reach, (ride.narrow ? 0.1 : -0.55) * (1 - gone), Math.cos(angle) * rz * reach).applyEuler(tools.lean)
+      const at = group.position.set(Math.sin(angle) * radius * reach, 0, Math.cos(angle) * radius * reach).applyEuler(tools.lean)
+      // Behind the hole, the light on its way to us is bent around it. The stars do the same.
+      at.add(root.position).sub(camera.position)
+      const depth = at.dot(tools.axis)
+      if (depth > toHole) {
+        tools.side.copy(at).addScaledVector(tools.axis, -depth)
+        const b = Math.max(tools.side.length() / depth, 0.0001)
+        const bent = (2 * HOLE_SIZE * scale * (depth - toHole)) / (toHole * depth)
+        at.addScaledVector(tools.side, ((b + Math.sqrt(b * b + 4 * bent)) * 0.5) / b - 1)
+      }
+      at.add(camera.position).sub(root.position)
       group.visible = come > 0.001 && pull < 0.995
       if (!group.visible) return
-      if (!still) group.position.y += Math.sin(s.age * 0.6 + i * 1.7) * 0.06 * (1 - gone)
+      if (!still) group.position.y += Math.sin(s.age * 0.6 + i * 1.7) * 0.05 * (1 - gone)
       // The one in front takes a step forward, and follows the mouse.
       const facing = MathUtils.smoothstep(near, 0.86, 1)
-      group.position.z += facing * 1.1 * (1 - gone)
+      group.position.z += facing * 0.35 * (1 - gone)
       const follow = still ? 0 : facing * (carousel.held ? 0.25 : 1)
       item.lean.x = MathUtils.damp(item.lean.x, pointer.x * 0.34 * follow, 4, dt)
       item.lean.y = MathUtils.damp(item.lean.y, -pointer.y * 0.2 * follow, 4, dt)
       item.hover = MathUtils.damp(item.hover, s.hover === i ? 1 : 0, 9, dt)
       const swing = MathUtils.clamp(-s.speed * 0.07, -0.4, 0.4)
-      group.rotation.set(item.lean.y + s.tip * 0.6, Math.sin(angle) * 0.95 + item.lean.x + swing, ride.narrow ? 0 : -0.02 * (1 - facing))
+      group.rotation.set(item.lean.y + carousel.tip * 0.6 + TILT.x * 0.35 * (1 - facing), Math.sin(angle) * 0.95 + item.lean.x + swing, TILT.z * (0.18 + 0.62 * (1 - facing)))
       // Drawn out along its way as it falls.
-      const big = scale * (0.8 + 0.2 * near) * (1 + item.hover * 0.035) * MathUtils.lerp(0.4, 1, come)
+      const big = scale * 0.87 * (0.8 + 0.2 * near) * (1 + item.hover * 0.035) * MathUtils.lerp(0.4, 1, come)
       group.scale.set(big * (1 + gone * 1.6), big * (1 - gone * 0.93), big)
       heat.value = MathUtils.smoothstep(pull, 0.35, 0.9)
       const ready = textures.every((t) => t.userData.ready) && come > 0.55 ? 1 : 0
@@ -477,7 +392,8 @@ export function Orbit({ still, light }: { still: boolean; light: boolean }) {
         meshes.forEach((mesh, m) => (mesh.renderOrder = 6 + near + (devices.length - k) * 0.02 + m * 0.001))
       })
     })
-  }, -0.4)
+    // Before the galaxy, which turns along.
+  }, -0.6)
 
   return <primitive object={things.root} />
 }
