@@ -27,7 +27,7 @@ function canRun3D() {
   }
 }
 
-/** If the 3D fails, the simple version takes over. */
+/** If the 3D fails, the Classic version takes over. */
 class SceneGuard extends Component<{ children: ReactNode; onFail: () => void }, { failed: boolean }> {
   state = { failed: false }
   static getDerivedStateFromError() {
@@ -408,7 +408,14 @@ export default function App() {
           <img src={logo} alt="Alican Tasdemir, back to the start" width="30" height="30" />
         </a>
         <p className="views">
-          {has3D ? <a href="?simple">Simple version</a> : <a href={location.pathname}>3D version</a>}
+          <span className="version">
+            <a href={has3D ? '?simple' : location.pathname} aria-describedby="version-tip">
+              {has3D ? 'Classic version' : 'Magic version'}
+            </a>
+            <span className="tip" id="version-tip" role="tooltip">
+              {has3D ? 'The same work, lighter on your device.' : 'The full 3D experience.'}
+            </span>
+          </span>
           <button
             type="button"
             aria-pressed={!quiet}

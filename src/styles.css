@@ -99,6 +99,8 @@ img {
   align-items: baseline;
   gap: 1.75rem;
   font-size: 0.875rem;
+  /* The bright hand of the hero can pass right behind these. */
+  text-shadow: 0 0 0.3rem rgb(1 2 7 / 0.9), 0 0 0.9rem rgb(1 2 7 / 0.8);
 }
 
 .views button {
@@ -992,7 +994,7 @@ html:has(.case[open]) {
   color: var(--line);
 }
 
-/* --- Simple version, without 3D --- */
+/* --- Classic version, without 3D --- */
 
 .flat {
   background: linear-gradient(#0b1030, #05070f 30rem);
@@ -1000,6 +1002,50 @@ html:has(.case[open]) {
 
 .flat .rail {
   display: none;
+}
+
+/* What the other version is like, when the mouse or the keyboard is on its link. */
+.version {
+  position: relative;
+}
+
+.tip {
+  position: absolute;
+  top: calc(100% + 0.6rem);
+  right: 0;
+  width: max-content;
+  padding: 0.45rem 0.8rem;
+  border-radius: 0.6rem;
+  background: #f3f0e9;
+  color: #0a0d1c;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  text-shadow: none;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  translate: 0 -0.3rem;
+  transition: opacity 0.18s, translate 0.18s, visibility 0.18s;
+}
+
+.version a:focus-visible + .tip {
+  visibility: visible;
+  opacity: 1;
+  translate: none;
+}
+
+@media (hover: hover) {
+  .version:hover .tip {
+    visibility: visible;
+    opacity: 1;
+    translate: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tip {
+    transition: none;
+  }
 }
 
 .flat .top {
@@ -1204,7 +1250,7 @@ html:has(.case[open]) {
   }
 }
 
-/* The clients in the simple version. */
+/* The clients in the Classic version. */
 .flat .clients {
   justify-content: start;
   gap: 1.5rem;
