@@ -10,8 +10,16 @@ try {
 }
 
 export const isMuted = () => muted
+const listeners = new Set<() => void>()
+/** Tells the switch at the top when something else turns the sound on. */
+export function onMuted(listener: () => void) {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}
+
 export function setMuted(off: boolean) {
   muted = off
+  listeners.forEach((listener) => listener())
   try {
     localStorage.setItem('sound', off ? 'off' : 'on')
   } catch {
@@ -23,6 +31,29 @@ export function setMuted(off: boolean) {
 export function wakeSound() {
   context ??= new AudioContext()
   if (context.state === 'suspended') void context.resume()
+}
+
+let meter: AnalyserNode | null = null
+let heard = new Float32Array(0)
+
+/** Everything passes a meter on its way out, so the switch at the top can move along. */
+export function output(audio: AudioContext) {
+  if (!meter) {
+    meter = audio.createAnalyser()
+    meter.fftSize = 512
+    heard = new Float32Array(meter.fftSize)
+    meter.connect(audio.destination)
+  }
+  return meter
+}
+
+/** How loud the site is right now, from 0 to 1. */
+export function loudness() {
+  if (!meter || muted) return 0
+  meter.getFloatTimeDomainData(heard as Float32Array<ArrayBuffer>)
+  let top = 0
+  for (const n of heard) top = Math.max(top, Math.abs(n))
+  return Math.min(top * 6, 1)
 }
 
 type Note = { from: number; to?: number; at?: number; length: number; volume: number; type?: OscillatorType }
@@ -38,7 +69,7 @@ function note(audio: AudioContext, { from, to = from, at = 0, length, volume, ty
   gain.gain.setValueAtTime(0.0001, start)
   gain.gain.exponentialRampToValueAtTime(volume, start + 0.008)
   gain.gain.exponentialRampToValueAtTime(0.0001, start + length)
-  voice.connect(gain).connect(audio.destination)
+  voice.connect(gain).connect(output(audio))
   voice.start(start)
   voice.stop(start + length + 0.02)
 }
@@ -102,6 +133,6 @@ export function pluckSound(index: number) {
   const volume = context.createGain()
   volume.gain.value = 0.28
   source.buffer = sample(context, index)
-  source.connect(volume).connect(context.destination)
+  source.connect(volume).connect(output(context))
   source.start()
 }

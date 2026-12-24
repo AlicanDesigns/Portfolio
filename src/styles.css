@@ -97,7 +97,7 @@ img {
 .views {
   display: flex;
   align-items: center;
-  gap: 1.75rem;
+  gap: 0.75rem;
   font-size: 0.875rem;
   /* The bright hand of the hero can pass right behind these. */
   text-shadow: 0 0 0.3rem rgb(1 2 7 / 0.9), 0 0 0.9rem rgb(1 2 7 / 0.8);
@@ -121,14 +121,6 @@ img {
   border: 0;
   background: none;
   text-decoration: underline;
-}
-
-.counter {
-  font-variant-numeric: tabular-nums;
-}
-
-.counter span {
-  opacity: 0.7;
 }
 
 .rail {
@@ -1045,11 +1037,59 @@ html:has(.case[open]) {
   display: none;
 }
 
-/* Magic or Classic: a top hat jumps from one side to the other. See VersionToggle. */
-.toggle {
+/* The two controls at the top: dark glass with living points of light in it. See Controls. */
+.views .control {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 0.6rem;
+  height: 2.5rem;
+  border: 1px solid rgb(243 240 233 / 0.2);
+  border-radius: 99rem;
+  background: rgb(4 6 16 / 0.72);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), inset 0 -0.6rem 1rem -0.8rem rgb(120 110 255 / 0.5);
+  color: #f3f0e9;
+  font: inherit;
+  text-decoration: none;
+  text-shadow: none;
+  cursor: pointer;
+  transition: border-color 0.25s;
+}
+
+.views .control:hover {
+  border-color: rgb(243 240 233 / 0.5);
+}
+
+.views .toggle {
+  padding: 0 1rem;
+  gap: 0.35rem;
+}
+
+.views .sound {
+  padding: 0 0.95rem 0 0.7rem;
+  gap: 0.55rem;
+}
+
+.control canvas {
+  display: block;
+  height: 2.2rem;
+}
+
+.swarm {
+  width: 4.92rem;
+}
+
+.sound canvas {
+  width: 3.1rem;
+}
+
+.word-state {
+  width: 1.65rem;
+  text-align: left;
+  font-weight: 500;
+}
+
+.sound[aria-pressed='false'] .word-state {
+  opacity: 0.72;
 }
 
 .option {
@@ -1058,10 +1098,10 @@ html:has(.case[open]) {
 
 .option a {
   display: block;
-  padding: 0.4rem 0;
+  padding: 0.55rem 0;
   text-decoration: none;
-  opacity: 0.72;
-  transition: opacity 0.2s;
+  opacity: 0.66;
+  transition: opacity 0.3s;
 }
 
 .option a:hover,
@@ -1072,210 +1112,13 @@ html:has(.case[open]) {
 
 .toggle[data-on='0'] .option:first-child a,
 .toggle[data-on='1'] .option:last-child a {
-  font-weight: 700;
+  font-weight: 650;
 }
 
-.track {
-  position: relative;
-  width: 4.1rem;
-  height: 1.9rem;
-  border-radius: 99rem;
-  background: #f3f0e9;
-  cursor: pointer;
-}
-
-/* Magic is a little night of its own, fading in over the plain Classic one. */
-.track::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 99rem;
-  background: linear-gradient(100deg, #ff7a4d, #ff4f8b 38%, #7c3cff 72%, #2b3bff);
-  background-size: 200% 100%;
-  opacity: 0;
-  transition: opacity 0.45s;
-  animation: shimmer 7s ease-in-out infinite alternate;
-}
-
-.toggle[data-on='0'] .track::before {
-  opacity: 1;
-}
-
-@keyframes shimmer {
-  to {
-    background-position: 100% 0;
-  }
-}
-
-.track > i,
-.spark {
-  position: absolute;
-  width: 0.62rem;
-  height: 0.62rem;
-  background: #fff;
-  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
-}
-
-.track > i {
-  top: 22%;
-  right: 12%;
-  opacity: 0;
-  transition: opacity 0.3s;
-  animation: twinkle 2.4s ease-in-out infinite;
-}
-
-.track > i:nth-child(2) {
-  top: 54%;
-  right: 25%;
-  scale: 0.7;
-  animation-delay: -0.8s;
-}
-
-.track > i:nth-child(3) {
-  top: 14%;
-  right: 34%;
-  scale: 0.5;
-  animation-delay: -1.6s;
-}
-
-.toggle[data-on='0'] .track > i {
-  opacity: 1;
-}
-
-@keyframes twinkle {
-  50% {
-    transform: scale(0.3) rotate(45deg);
-  }
-}
-
-.hat {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 3.1rem;
-  height: 3.1rem;
-  margin: -1.6rem 0 0 -1.55rem;
-  translate: 1rem 0;
-}
-
-.toggle[data-on='0'] .hat {
-  translate: -1rem 0;
-}
-
-.hop {
-  display: block;
-  transform-origin: 50% 80%;
-}
-
-.hat svg {
-  display: block;
-  overflow: visible;
-  transition: rotate 0.35s cubic-bezier(0.3, 1.8, 0.5, 1), translate 0.35s cubic-bezier(0.3, 1.8, 0.5, 1);
-  transform-origin: 50% 80%;
-}
-
-/* A classic hat greets politely. */
-.toggle[data-on='1']:hover .hat svg {
-  rotate: -16deg;
-  translate: -0.1rem -0.3rem;
-}
-
-.flip {
-  transform-origin: 32px 32px;
-}
-
-.toggle[data-on='0'] .flip {
-  rotate: 180deg;
-}
-
-.opening {
-  opacity: 0;
-}
-
-.toggle[data-on='0'] .opening {
-  opacity: 1;
-}
-
-.rabbit {
-  translate: 0 48px;
-  transition: translate 0.13s ease-in;
-}
-
-.toggle[data-on='0'] .rabbit {
-  translate: 0 5px;
-  transition: translate 0.4s cubic-bezier(0.3, 1.9, 0.5, 1);
-}
-
-.toggle[data-on='0']:hover .rabbit {
-  translate: 0 -4px;
-}
-
-.toggle[data-jump] .rabbit {
-  translate: 0 48px !important;
-  transition: translate 0.12s ease-in !important;
-}
-
-.toggle[data-jump] .opening {
-  opacity: 0 !important;
-}
-
-.ear {
-  transform-origin: 32px 8px;
-  animation: ear 5s ease-in-out infinite;
-}
-
-.ear.left {
-  rotate: -9deg;
-}
-
-.ear.right {
-  rotate: 13deg;
-  animation-delay: 0.12s;
-}
-
-@keyframes ear {
-  0%, 82%, 90%, 100% {
-    transform: none;
-  }
-  86%, 94% {
-    transform: rotate(9deg);
-  }
-}
-
-.eyes {
-  transform-origin: 32px 12px;
-  animation: blink 4.2s infinite;
-}
-
-@keyframes blink {
-  0%, 94%, 100% {
-    transform: none;
-  }
-  97% {
-    transform: scaleY(0.1);
-  }
-}
-
-.spark {
-  position: fixed;
-  z-index: 12;
-  width: 0.95rem;
-  height: 0.95rem;
-  pointer-events: none;
-}
-
-.curtain {
+.dissolve {
   position: fixed;
   z-index: 11;
   inset: 0;
-}
-
-.curtain.to-classic {
-  background: linear-gradient(#0b1030, #05070f 30rem);
-}
-
-.curtain.to-magic {
-  background: radial-gradient(circle at 60% 30%, #1a2cff, #0512a0 45%, #010207);
 }
 
 /* What a version is like, when the mouse or the keyboard is on its name. */
@@ -1299,14 +1142,16 @@ html:has(.case[open]) {
   transition: opacity 0.18s, translate 0.18s, visibility 0.18s;
 }
 
-.option a:focus-visible + .tip {
+.option a:focus-visible + .tip,
+.sound:focus-visible .tip {
   visibility: visible;
   opacity: 1;
   translate: none;
 }
 
 @media (hover: hover) {
-  .option:hover .tip {
+  .option:hover .tip,
+  .sound:hover .tip {
     visibility: visible;
     opacity: 1;
     translate: none;
@@ -1315,18 +1160,8 @@ html:has(.case[open]) {
 
 @media (prefers-reduced-motion: reduce) {
   .tip,
-  .option a,
-  .rabbit,
-  .hat svg,
-  .track::before {
-    transition: none !important;
-    animation: none !important;
-  }
-
-  .track > i,
-  .ear,
-  .eyes {
-    animation: none;
+  .option a {
+    transition: none;
   }
 }
 
@@ -1493,10 +1328,19 @@ html:has(.case[open]) {
   }
 
   .views {
-    gap: 1rem;
+    gap: 0.5rem;
   }
 
-  .counter {
+  .views .toggle {
+    padding: 0 0.75rem;
+    gap: 0.2rem;
+  }
+
+  .views .sound {
+    padding: 0 0.6rem;
+  }
+
+  .word-state {
     display: none;
   }
 

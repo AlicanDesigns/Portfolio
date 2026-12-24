@@ -5,14 +5,14 @@ import { useGSAP } from '@gsap/react'
 import Lenis from 'lenis'
 import logo from './assets/logo.svg'
 import { CaseStudy, Shot } from './CaseStudy'
-import { VersionToggle } from './VersionToggle'
+import { SoundSwitch, VersionToggle } from './Controls'
 import { ClientWall } from './ClientWall'
 import { LivePhones } from './LivePhones'
 import { LivingQuote } from './LivingQuote'
 import { CLIENT_LOGOS, LINKEDIN, pictureUrl, PROJECTS, QUOTES } from './content'
 import { APOLLO, CHAPTERS, CLIENTS, CONTACT, copyAt, copyParts, FLIGHT, introTime, INTRO, pageAt, PGE, scroll, STATIONS, VOICES } from './journey'
 import { phones } from './phones'
-import { isMuted, play, setMuted, setStrings, wakeSound } from './sound'
+import { play, setMuted, setStrings, wakeSound } from './sound'
 import { touch } from './touch'
 
 gsap.registerPlugin(ScrollTrigger, useGSAP)
@@ -85,7 +85,6 @@ export default function App() {
   const stopShot = useRef(() => {})
   const [active, setActive] = useState(0)
   const [quote, setQuote] = useState(0)
-  const [quiet, setQuiet] = useState(isMuted)
   const [has3D, setHas3D] = useState(canRun3D)
   const [playing, setPlaying] = useState(false)
   const [covered, setCovered] = useState(false)
@@ -410,20 +409,7 @@ export default function App() {
         </a>
         <p className="views">
           <VersionToggle magic={has3D} />
-          <button
-            type="button"
-            aria-pressed={!quiet}
-            onClick={() => {
-              setMuted(!quiet)
-              setQuiet(!quiet)
-              if (quiet) play('pop')
-            }}
-          >
-            {quiet ? 'Sound off' : 'Sound on'}
-          </button>
-          <span className="counter" aria-hidden="true">
-            {number(active)} <span>/ {number(CHAPTERS.length - 1)}</span>
-          </span>
+          <SoundSwitch />
         </p>
       </header>
 
@@ -500,10 +486,7 @@ export default function App() {
                     onClick={() => {
                       setStrings(!playing)
                       setPlaying(!playing)
-                      if (!playing) {
-                        setMuted(false)
-                        setQuiet(false)
-                      }
+                      if (!playing) setMuted(false)
                     }}
                   >
                     {playing ? 'Sound on: brush the strings' : 'Play the strings'}
