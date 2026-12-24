@@ -337,14 +337,70 @@ const Chart = memo(function Chart({ html, picked, height }: { html: string; pick
   return <svg ref={svg} className="ph-over" viewBox={`0 0 440 ${height}`} width="440" height={height} aria-hidden="true" dangerouslySetInnerHTML={{ __html: html }} />
 })
 
-function Energy({ parts, night, period, picked, setPeriod, pick, go }: { parts: Parts; night: boolean; period: Period; picked: number; setPeriod: (p: Period) => void; pick: (i: number) => void; go: Go }) {
+/** What the energy phone shows: its tab, the bill or the year there, and the tips window. */
+type View = { tab: 0 | 1; year: 0 | 1; tip: boolean }
+const FIRST: View = { tab: 0, year: 0, tip: false }
+
+/** The tips window comes up over the screen. The design has one, for electronics. */
+function Tips({ year, open, night, close }: { year: 0 | 1; open: boolean; night: boolean; close: () => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  const was = useRef(false)
+  useEffect(() => {
+    // Only the mode in use takes part: the other one is inert.
+    if (was.current === open) return
+    was.current = open
+    const app = box.current!.closest('.ph-app')!
+    if (app.closest('[inert]')) return
+    const next = app.querySelector<HTMLElement>(open ? '.ph-sheet .ph-spot' : '.ph-tip')
+    next?.focus({ preventScroll: true })
+  }, [open])
+  return (
+    <div ref={box} className={open ? 'ph-sheet open' : 'ph-sheet'} role="dialog" aria-label="Energy savings tips: electronics" inert={!open}>
+      <div className="ph-shade" onClick={close} />
+      <div className="ph-panel">
+        {[0, 1].map((i) => (
+          <img key={i} className={i === year ? undefined : 'off'} src={file(`tips-${i}`, night)} width="440" height="896" draggable={false} alt={i === year ? 'Use power strips to easily turn off electronics. Save up to $65 per year.' : ''} />
+        ))}
+        <Spot box={[382, 6, 52, 52]} label="Close the tips" onClick={close} />
+      </div>
+    </div>
+  )
+}
+
+function Energy({ parts, night, period, picked, setPeriod, pick, go, held, view, show }: { parts: Parts; night: boolean; period: Period; picked: number; setPeriod: (p: Period) => void; pick: (i: number) => void; go: Go; held: boolean; view: View; show: (v: Partial<View>) => void }) {
   const { h, svg, x } = parts.energy[period]
+  const { tab, year, tip } = view
+  const home = tab === 1
   const html = useMemo(() => (night ? dim(svg) : svg), [night, svg])
   const [left, right] = [x[0][0], x[x.length - 1][0] + x[x.length - 1][1]]
   return (
-    <Screen name="Energy use" height={h} top={['energy-top', 182]} night={night} menu={<Menu image="energy-bar" here="Energy use" night={night} go={go} />}>
-      <Page src="energy-day" night={night} height={parts.energy.day.h} on={period === 'day'} alt="The energy use screen of the PGE app, by day" />
-      <Page src="energy-month" night={night} height={parts.energy.month.h} on={period === 'month'} alt="The energy use screen of the PGE app, by month" />
+    <Screen
+      name={home ? 'Home energy analysis' : 'Energy use'}
+      height={home ? parts.hea[year ? 'annual' : 'bill'] : h}
+      top={[home ? 'hea-top' : 'energy-top', 182]}
+      night={night}
+      menu={
+        <>
+          <Spot box={[20, 121, 200, 60]} label="My energy use" aria-pressed={!home} onClick={() => show({ tab: 0 })} />
+          <Spot box={[220, 121, 200, 60]} label="Home Energy Analysis" aria-pressed={home} onClick={() => show({ tab: 1 })} />
+          <Menu image="energy-bar" here="Energy use" night={night} go={go} />
+          {held && <Tips year={year} open={tip} night={night} close={() => show({ tip: false })} />}
+        </>
+      }
+    >
+      <Page src="energy-day" night={night} height={parts.energy.day.h} on={!home && period === 'day'} alt="The energy use screen of the PGE app, by day" />
+      <Page src="energy-month" night={night} height={parts.energy.month.h} on={!home && period === 'month'} alt="The energy use screen of the PGE app, by month" />
+      {/* These come with the phone in the hand, so they are ready when the tab is chosen. */}
+      {held && <Page src="hea-bill" night={night} height={parts.hea.bill} on={home && !year} alt="Home Energy Analysis for this bill: $107 of $221 went to cooling, electronics and water heating" />}
+      {held && <Page src="hea-annual" night={night} height={parts.hea.annual} on={home && !!year} alt="Home Energy Analysis for the year: 45% went to electronics, lights and cooling" />}
+      {home ? (
+        <>
+          <Spot box={[30, 395, 120, 45]} label="This bill" aria-pressed={!year} onClick={() => show({ year: 0 })} />
+          <Spot box={[150, 395, 120, 45]} label="Annual" aria-pressed={!!year} onClick={() => show({ year: 1 })} />
+          <button type="button" className="ph-spot ph-tip" style={{ top: year ? 621 : 740 }} aria-label="Electronics: see tips" aria-haspopup="dialog" onClick={() => show({ tip: true })} />
+        </>
+      ) : (
+        <>
       <Chart html={html} picked={picked} height={h} />
       <Spot box={[30, 608, 95, 45]} label="Day" aria-pressed={period === 'day'} onClick={() => setPeriod('day')} />
       <Spot box={[125, 608, 95, 45]} label="Month" aria-pressed={period === 'month'} onClick={() => setPeriod('month')} />
@@ -360,6 +416,8 @@ function Energy({ parts, night, period, picked, setPeriod, pick, go }: { parts: 
         aria-valuetext={NAMES[period][picked]}
         onChange={(event) => pick(+event.currentTarget.value)}
       />
+        </>
+      )}
     </Screen>
   )
 }
@@ -445,6 +503,21 @@ export const LivePhones = memo(function LivePhones({ still }: { still: boolean }
   const [period, setPeriod] = useState<Period>('day')
   const [picks, setPicks] = useState({ day: 0, month: 5 })
   const [months, setMonths] = useState(10)
+  const [view, setView] = useState(FIRST)
+  /** Where each tab of the energy phone was left. */
+  const left = useRef([0, 0])
+  const show = (next: Partial<View>) => {
+    if (Object.entries(next).every(([key, value]) => view[key as keyof View] === value)) return
+    play(next.tip ? 'open' : 'tick')
+    const pages = phones.slots[0]?.querySelectorAll<HTMLElement>('.ph-scroll')
+    if (next.tab !== undefined && pages) {
+      gsap.killTweensOf([...pages])
+      left.current[view.tab] = pages[dark ? 1 : 0].scrollTop
+      const to = left.current[next.tab]
+      requestAnimationFrame(() => pages.forEach((page) => (page.scrollTop = to)))
+    }
+    setView((now) => ({ ...now, ...next }))
+  }
   /** The open sections: the three outages, and the current charges. */
   const [open, setOpen] = useState([false, false, false, false])
   const toggle = (i: number) => {
@@ -490,6 +563,8 @@ export const LivePhones = memo(function LivePhones({ still }: { still: boolean }
     setHeld(-1)
     setBehind(false)
     setOpen([false, false, false, false])
+    setView(FIRST)
+    left.current = [0, 0]
     delete document.documentElement.dataset.phone
     if (focused) requestAnimationFrame(() => slot?.querySelector<HTMLElement>('.ph-pick')?.focus({ preventScroll: true }))
   }, [])
@@ -534,7 +609,12 @@ export const LivePhones = memo(function LivePhones({ still }: { still: boolean }
   // Escape, or a click next to the phone, puts it down.
   useEffect(() => {
     if (held < 0) return
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && drop()
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      // The tips window goes first.
+      if (view.tip) setView((now) => ({ ...now, tip: false }))
+      else drop()
+    }
     const onDown = (event: PointerEvent) => {
       if (event.target instanceof Element && !event.target.closest('.ph-slot, .top')) drop()
     }
@@ -544,7 +624,7 @@ export const LivePhones = memo(function LivePhones({ still }: { still: boolean }
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('pointerdown', onDown)
     }
-  }, [held, drop])
+  }, [held, drop, view.tip])
 
   // Until one is picked up, the phones show by themselves what they can do.
   useEffect(() => {
@@ -618,7 +698,7 @@ export const LivePhones = memo(function LivePhones({ still }: { still: boolean }
   const screen = (i: number, night: boolean) => {
     if (!parts) return null
     const back = behind && held === i
-    if (i === 0) return back ? <Home parts={parts} night={night} go={take} /> : <Energy parts={parts} night={night} period={period} picked={picks[period]} setPeriod={setPeriod} pick={pick} go={take} />
+    if (i === 0) return back ? <Home parts={parts} night={night} go={take} /> : <Energy parts={parts} night={night} period={period} picked={picks[period]} setPeriod={setPeriod} pick={pick} go={take} held={held === 0} view={view} show={show} />
     if (i === 1) return outage(night)
     return back ? <Bill parts={parts} night={night} go={take} /> : <Plan parts={parts} night={night} months={months} open={open.slice(3)} toggle={() => toggle(3)} setMonths={slide} go={take} />
   }
@@ -626,7 +706,8 @@ export const LivePhones = memo(function LivePhones({ still }: { still: boolean }
   /** What floats next to the phone in the hand: cards from the same screens. */
   const card = (name: string, n: number, alt: string) => <img key={name} className="ph-chip" src={file(name)} alt={alt} style={{ '--n': n } as CSSProperties} />
   const around = [
-    ['Clothes Dryer', 'Cooling', 'Water Heater'].map((name, i) => card(`chip-energy-${i}`, i, name)),
+    // Not next to the analysis: these are from the running bill, with other percentages.
+    !view.tab && ['Clothes Dryer', 'Cooling', 'Water Heater'].map((name, i) => card(`chip-energy-${i}`, i, name)),
     <>
       {['99.93% of customers with power', '640 customers affected', '14 active outages', '2 planned outages'].map((name, i) => card(`chip-outage-${i}`, i, name))}
       {stage === 3 && (

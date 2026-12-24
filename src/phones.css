@@ -241,6 +241,84 @@
   transform: rotate(180deg);
 }
 
+/* --- The tips window --- */
+.ph-tip {
+  left: 20px;
+  width: 400px;
+  height: 109px;
+  border-radius: 20px;
+  animation: ph-tip 1.1s ease-out 0.9s 2;
+}
+
+@keyframes ph-tip {
+  0% {
+    box-shadow: 0 0 0 0 #9f5fbf;
+  }
+  100% {
+    box-shadow: 0 0 0 16px #9f5fbf00;
+  }
+}
+
+.ph-sheet {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  visibility: hidden;
+  transition: visibility 0s 0.4s;
+}
+
+.ph-sheet.open {
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.ph-shade {
+  position: absolute;
+  inset: 0;
+  background: #00050a;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+.ph-sheet.open .ph-shade {
+  opacity: 0.55;
+}
+
+.ph-panel {
+  position: absolute;
+  top: 60px;
+  left: 0;
+  width: 440px;
+  height: 896px;
+  transform: translateY(100%);
+  transition: transform 0.4s cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+.ph-sheet.open .ph-panel {
+  transform: none;
+}
+
+.ph-panel img {
+  position: absolute;
+  inset: 0;
+}
+
+.ph-panel img.off {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ph-tip {
+    animation: none;
+  }
+
+  .ph-sheet,
+  .ph-shade,
+  .ph-panel {
+    transition: none;
+  }
+}
+
 /* --- Cards that slide sideways --- */
 .ph-cards {
   position: absolute;
