@@ -95,7 +95,7 @@ const vertexShader = /* glsl */ `
     alpha *= smoothstep(0.7, 2.6, dist) * (1.0 - smoothstep(20.0, 31.0, dist));
     // Keeps the view clear between the camera and the screens.
     alpha *= 1.0 - uCalm * 0.85 * (1.0 - smoothstep(uFocus * 0.8, uFocus * 1.05, dist));
-    // In the hero the air holds ash instead, see Ash.tsx.
+    // In the hero small rocks fly out of the moon instead, see Hero.tsx.
     vColor = vec4(color, alpha * uShow * (1.0 - uHero));
   }
 `

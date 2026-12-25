@@ -33,7 +33,7 @@ function ball(detail: number) {
 }
 
 /** Where the light breaks out: towards the viewer, a little to the right. */
-const MOUTH = new Vector3(0.42, -0.12, 0.9).normalize()
+export const MOUTH = new Vector3(0.42, -0.12, 0.9).normalize()
 
 export function makeShell(detail: number): Plate[] {
   seed = 11

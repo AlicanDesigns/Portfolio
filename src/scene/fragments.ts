@@ -91,10 +91,10 @@ export function makePieces(fine: number): Piece[] {
   })
 }
 
-/** Splinters: one broken stone, and where its copies float (place, size). */
-export function makeSplinters(count: number) {
-  seed = 19
-  const g = new IcosahedronGeometry(1, 5)
+/** Splinters: one broken stone, and where its copies end up after the moon breaks (place, size). */
+export function makeSplinters(count: number, small = false) {
+  seed = small ? 23 : 19
+  const g = new IcosahedronGeometry(1, small ? 2 : 5)
   const p = g.attributes.position
   const v = new Vector3()
   const cuts = Array.from({ length: 11 }, () => ({ n: new Vector3(between(-1, 1), between(-1, 1), between(-1, 1)).normalize(), d: between(0.42, 0.82) }))
@@ -112,8 +112,9 @@ export function makeSplinters(count: number) {
     // Most of it is close to where it broke off, and small.
     const r = 4.4 + between(0, 1) ** 1.7 * 11
     const z = between(-11, 5)
-    places.set([HERO.at[0] + Math.cos(a) * r, HERO.at[1] + Math.sin(a) * r * 0.62, HERO.at[2] + z, 0.025 + between(0, 1) ** 6 * 0.5], i * 4)
+    places.set([HERO.at[0] + Math.cos(a) * r, HERO.at[1] + Math.sin(a) * r * 0.62, HERO.at[2] + z, small ? 0.036 + between(0, 1) ** 3 * 0.1 : 0.025 + between(0, 1) ** 6 * 0.5], i * 4)
   }
+  if (small) return { geometry: toCreasedNormals(g, 0.3) as BufferGeometry, places }
   // Mountains far away in the haze, and one stone right in front of the lens.
   const large = [[-21, 9, -30, 3], [23, -6, -33, 4.4], [-3.4, 4.75, 3.4, 0.62]]
   large.forEach((place, i) => places.set(place, i * 4))

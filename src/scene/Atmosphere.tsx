@@ -2,7 +2,6 @@ import { useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { BackSide, Color, DirectionalLight, Fog, MathUtils, Mesh, ShaderMaterial } from 'three'
 import { colourAt } from '../journey'
-import { Ash } from './Ash'
 import { Dust } from './Dust'
 import { ride } from './ride'
 
@@ -78,9 +77,6 @@ const skyFragment = /* glsl */ `
   }
 `
 
-/** How many ash flakes for each speck of dust. Phones see a narrow slice, so they never go below 6000. */
-const ASH = 0.4
-
 export function Atmosphere({ dust, still }: { dust: number; still: boolean }) {
   const sky = useRef<Mesh>(null)
   const key = useRef<DirectionalLight>(null)
@@ -128,7 +124,6 @@ export function Atmosphere({ dust, still }: { dust: number; still: boolean }) {
           depthWrite={false}
         />
       </mesh>
-      <Ash count={Math.max(Math.round(dust * ASH), 6000)} still={still} />
       <Dust count={dust} still={still} keyColor={keyColor} glowColor={skyUniforms.uGlow.value} />
       <ambientLight intensity={0.12} />
       <directionalLight ref={key} position={[6, 9, 4]} intensity={1.1} />
