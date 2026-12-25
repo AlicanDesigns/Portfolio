@@ -59,6 +59,9 @@ export function makeShell(detail: number): Plate[] {
       const out = new Float32Array(from.count * 3)
       // How far every point is from the nearest break: the lava glows there.
       const edge = new Float32Array(from.count)
+      // And which way leads from it, blended where two breaks meet, so nothing shows the triangles.
+      const way = new Float32Array(from.count * 3)
+      const w = new Vector3()
       const d = new Vector3()
       const p = new Vector3()
       for (let i = 0; i < from.count; i++) {
@@ -76,7 +79,12 @@ export function makeShell(detail: number): Plate[] {
         const inside = b * b - c + MOON.hollow ** 2
         if (inside > 0 && b < 0) meet(-b - Math.sqrt(inside))
         p.copy(middle).addScaledVector(d, sum ** (-1 / 18))
-        edge[i] = Math.max(Math.min(...walls.map((wall) => -wall.dot(p) / wall.length())), 0)
+        const near = walls.map((wall) => -wall.dot(p) / wall.length())
+        const nearest = Math.min(...near)
+        edge[i] = Math.max(nearest, 0)
+        w.set(0, 0, 0)
+        walls.forEach((wall, k) => w.addScaledVector(wall, -Math.exp((nearest - near[k]) * 14) / wall.length()))
+        w.normalize().toArray(way, i * 3)
         // Neighbours share the same noise, so the broken faces still match.
         const [x, y, z] = [p.x, p.y, p.z]
         const push = (o: number) => noise(x * 0.9 + o, y * 0.9, z * 0.9) * 0.17 + noise(x * 2.6, y * 2.6 + o, z * 2.6) * 0.075 + noise(x * 7, y * 7, z * 7 + o) * 0.024
@@ -85,6 +93,7 @@ export function makeShell(detail: number): Plate[] {
       const g = new BufferGeometry()
       g.setAttribute('position', new BufferAttribute(out, 3))
       g.setAttribute('aEdge', new BufferAttribute(edge, 1))
+      g.setAttribute('aWay', new BufferAttribute(way, 3))
       g.setIndex(rays.index)
       g.computeVertexNormals()
       return g

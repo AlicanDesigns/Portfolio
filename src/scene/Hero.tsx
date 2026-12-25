@@ -39,6 +39,7 @@ const stone = /* glsl */ `
   varying vec3 vNormalLocal;
   varying mat3 vTurn;
   varying float vEdge;
+  varying vec3 vWay;
   /** How far down the lava is. */
   const float DEEP = 0.34;
   float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -94,16 +95,14 @@ const stone = /* glsl */ `
     // The moon: weathered outside, and glassy like obsidian where it broke.
     float high = length(vLocal);
     float skin = mix(1.0, smoothstep(2.85, 3.4, high + (n2.x - 0.5) * 0.16), uShell);
-    // Black glass everywhere: satin where it cooled in the air, polished where it broke.
-    float glass = mix(0.8, 0.42, skin);
+    float glass = 1.0 - skin;
     vec3 slope = n1.yzw * 0.22 + n2.yzw * mix(0.26, 0.17, glass) + n3.yzw * f3 * mix(0.24, 0.06, glass) + n4.yzw * f4 * mix(0.15, 0.02, glass) + n5.yzw * f5 * mix(0.07, 0.012, glass);
     // Breaks in glass run in fine shells.
     float shells = sin(length(vLocal - vec3(1.3, 4.1, 2.2)) * 21.0 + n1.x * 9.0);
     slope += normalize(vLocal - vec3(1.3, 4.1, 2.2)) * shells * 0.16 * glass * smoothstep(0.35, 0.7, n2.x);
     // The lines where the moon breaks: how far this spot is from the nearest one. On the broken
     // sides that is the way back to the outside, or to the hollow, and there is no line on them.
-    vec3 flat3 = cross(dFdx(vLocal), dFdy(vLocal));
-    float outer = smoothstep(0.5, 0.85, abs(dot(flat3, vLocal)) / max(length(flat3) * high, 1e-9));
+    float outer = smoothstep(0.3, 0.62, abs(dot(nl, vLocal)) / max(high, 0.001));
     float under = min(max(3.2 - high, 0.0), max(high - 2.66, 0.0));
     float off = length(vec2(max(vEdge, 0.0), under)) + (1.0 - uShell) * 9.0;
     vec3 jag = n2.yzw * 0.06 + n3.yzw * 0.035;
@@ -111,24 +110,15 @@ const stone = /* glsl */ `
     // Where the eye ends up at the bottom of a crack: further along, the more it looks from the side.
     vec3 sight = -normalize(cameraPosition - vWorld) * vTurn;
     vec3 floor3 = vLocal + sight * (DEEP / max(-dot(sight, nl), 0.35));
-    vec3 dx = dFdx(vLocal), dy = dFdy(vLocal);
-    vec3 rise = (cross(dy, flat3) * dFdx(vEdge) + cross(flat3, dx) * dFdy(vEdge)) / max(dot(flat3, flat3), 1e-12);
-    rise *= min(1.0, 1.5 / max(length(rise), 0.001));
+    vec3 rise = (vWay - nl * dot(vWay, nl)) * uShell;
     // The break is wide in some places and almost shut in others.
-    float w1 = 0.065 + 0.095 * smoothstep(0.35, 0.75, n1.x);
+    float w1 = 0.055 + 0.085 * smoothstep(0.35, 0.75, n1.x);
     float g1 = (1.0 - smoothstep(w1 * 0.45, w1 + foot, rough)) * outer;
     // Finer cracks branch off from it, and end inside the stone.
     vec4 c2 = cleft(vLocal, nl, 1.25, jag * 1.2 + 31.0);
-    float w2 = (0.036 + 0.062 * n2.x) * (1.0 - smoothstep(0.08, 0.45, off + (n1.x - 0.5) * 0.5));
+    float w2 = (0.03 + 0.046 * n2.x) * (1.0 - smoothstep(0.08, 0.45, off + (n1.x - 0.5) * 0.5));
     float g2 = w2 > 0.004 ? 1.0 - smoothstep(w2 * 0.45, w2 + foot, c2.x) : 0.0;
     float groove = max(g1, g2);
-    // The skin of lava that was still moving when it set: it is pushed together into ropes.
-    float folds = dot(vLocal, vec3(3.6, 7.4, 2.4)) + n1.x * 7.5 + n2.x * 1.5;
-    vec3 across = vec3(3.6, 7.4, 2.4) + n1.yzw * 12.75 + n2.yzw * 7.65;
-    float pushed = skin * smoothstep(0.22, 0.6, n2.x * 0.4 + n1.x * 0.6) * (1.0 - smoothstep(0.35, 1.1, foot * length(across)));
-    float rope = abs(sin(folds)), strand = abs(sin(folds * 3.0 + n3.x * 2.2));
-    slope += across * (sign(sin(folds)) * cos(folds) * 0.055 + sign(sin(folds * 3.0 + n3.x * 2.2)) * cos(folds * 3.0 + n3.x * 2.2) * 0.022 * f3) * pushed;
-    float hole = pushed * (pow(1.0 - rope, 3.0) * 0.8 + pow(1.0 - strand, 4.0) * 0.25);
     // The walls of a crack fall away steeply.
     slope += c2.yzw * g2 * (1.0 - g2) * 2.6 + rise * g1 * (1.0 - g1) * 2.4;
     vec3 n = normalize(vTurn * normalize(nl - (slope - nl * dot(slope, nl)) * mix(1.0, 0.5, cut)));
@@ -141,9 +131,7 @@ const stone = /* glsl */ `
     base *= 0.45 + 0.55 * smoothstep(0.2, 0.6, n1.x);
     base *= mix(vec3(0.62, 0.7, 0.9), vec3(0.36, 0.38, 0.46), glass * uShell) / mix(vec3(0.62, 0.7, 0.9), vec3(1.0), uShell);
 
-    // Nearly black, so the light lives in the sheen.
-    base *= vec3(0.62, 0.6, 0.66);
-    base *= uTone * (1.0 - hole * 0.8) * mix(1.0, 0.5, (1.0 - skin) * uShell);
+    base *= uTone;
 
     // The end of the line, and the rest of it.
     vec3 to = uCore - vWorld;
@@ -153,15 +141,13 @@ const stone = /* glsl */ `
     float open = dot(plain, to) > -0.45 ? seen(vWorld + plain * 0.07) : 0.0;
     // White-hot up close, and bluer the further it has to go.
     vec3 blue = mix(vec3(0.05, 0.24, 1.0), vec3(0.42, 0.72, 1.0), exp(-d * 0.6));
-    // Glowing stone takes less of the blue.
-    blue *= mix(1.0, 0.6, glass * uShell);
     vec3 c = base * blue * max(dot(n, to), 0.0) * open * uPower * 21.0 / (0.8 + d * d * 0.15);
     vec3 h = normalize(to + v);
     float shine = max(dot(n, h), 0.0);
-    c += (blue + 0.15) * mix(pow(shine, 26.0) * 0.55 + pow(shine, 90.0) * 1.8, pow(shine, 60.0) * 0.9 + pow(shine, 420.0) * 12.0, glass) * open * uPower / (1.0 + d * d * 0.16) * (0.25 + grain) * (1.0 - hole) * 0.6;
+    c += (blue + 0.15) * mix(pow(shine, 26.0) * 0.55 + pow(shine, 90.0) * 1.8, pow(shine, 60.0) * 0.9 + pow(shine, 420.0) * 12.0, glass) * open * uPower / (1.0 + d * d * 0.16) * (0.25 + grain);
     // Grains of mica catch the light one by one.
-    float mica = open * shine > 0.3 && skin < 0.5 ? pow(noised(vLocal * 85.0).x, 16.0) : 0.0;
-    c += (blue + 0.4) * mica * pow(shine, 6.0) * open * uPower * 5.0 / (1.0 + d * d * 0.2);
+    float mica = open * shine > 0.3 ? pow(noised(vLocal * 85.0).x, 16.0) : 0.0;
+    c += (blue + 0.4) * mica * pow(shine, 6.0) * open * uPower * 26.0 / (1.0 + d * d * 0.2);
     vec3 ab = uLineB - uLineA;
     vec3 q = uLineA + ab * clamp(dot(vWorld - uLineA, ab) / dot(ab, ab), 0.0, 1.0) - vWorld;
     float e = length(q);
@@ -172,10 +158,7 @@ const stone = /* glsl */ `
     vec3 m = reflect(-v, n);
     float fresnel = 0.05 + 0.95 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
     vec3 mirror = vec3(0.55, 0.75, 1.0) * 1.5 * smoothstep(0.62, 0.9, m.y) * smoothstep(0.9, 0.2, abs(m.x + 0.2)) + vec3(0.08, 0.3, 1.0) * 1.3 * smoothstep(0.35, 0.95, m.x);
-    c += mirror * fresnel * mix(0.1, 1.0, glass) * mix(1.0, 0.55, skin) * (0.5 + 0.5 * n2.x) * min(uPower + 0.15, 1.3);
-    // Fresh lava has a thin film on it that shimmers from steel blue to violet and bronze.
-    float film = 0.5 + 0.5 * sin(dot(n, v) * 7.0 + n1.x * 5.0 + folds * 0.12);
-    c += mix(mix(vec3(0.05, 0.16, 0.42), vec3(0.2, 0.09, 0.34), film), vec3(0.34, 0.17, 0.09), smoothstep(0.72, 1.0, film) * 0.7) * pow(1.0 - max(dot(n, v), 0.0), 2.0) * skin * (1.0 - hole) * 0.2 * (0.35 + 0.65 * min(uPower, 1.0));
+    c += mirror * fresnel * mix(0.1, 1.0, glass) * (0.5 + 0.5 * n2.x) * min(uPower + 0.15, 1.3);
     // No light from outside gets down into a crack.
     c *= 1.0 - groove;
     // Lava. It is at the bottom of the breaks and their branches and nowhere else. The near wall hides a part of it.
@@ -208,10 +191,13 @@ const pieceVertex = /* glsl */ `
   varying vec3 vNormalLocal;
   varying mat3 vTurn;
   attribute float aEdge;
+  attribute vec3 aWay;
   varying float vEdge;
+  varying vec3 vWay;
   uniform vec3 uHome;
   void main() {
     vEdge = aEdge;
+    vWay = aWay;
     // The pattern runs on from piece to piece, as in one block.
     vLocal = position + uHome;
     vNormalLocal = normal;
@@ -234,8 +220,10 @@ const splinterVertex = /* glsl */ `
   varying vec3 vNormalLocal;
   varying mat3 vTurn;
   varying float vEdge;
+  varying vec3 vWay;
   void main() {
     vEdge = 1.0;
+    vWay = vec3(0.0);
     float luck = fract(aAt.x * 3.71 + aAt.y * 1.93);
     float other = fract(aAt.y * 5.13 + aAt.z * 2.37), third = fract(aAt.z * 7.77 + aAt.x * 1.31);
     // All of them start in the hollow of the moon, and fly out when it breaks.
