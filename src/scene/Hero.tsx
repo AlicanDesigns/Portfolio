@@ -32,7 +32,6 @@ const stone = /* glsl */ `
   uniform float uShell;
   uniform float uHeat;
   uniform float uTone;
-  uniform float uOpen;
   uniform vec3 uLineA;
   uniform vec3 uLineB;
   varying vec3 vWorld;
@@ -91,15 +90,23 @@ const stone = /* glsl */ `
     // Breaks in glass run in fine shells.
     float shells = sin(length(vLocal - vec3(1.3, 4.1, 2.2)) * 21.0 + n1.x * 9.0);
     slope += normalize(vLocal - vec3(1.3, 4.1, 2.2)) * shells * 0.16 * glass * smoothstep(0.35, 0.7, n2.x);
-    // A few cracks run through every plate, with finer ones branching off. They are cut into the stone.
+    // The lines where the moon breaks: how far this spot is from the nearest one. On the broken
+    // sides that is the way back to the outside, or to the hollow, and there is no line on them.
+    vec3 flat3 = cross(dFdx(vLocal), dFdy(vLocal));
+    float outer = smoothstep(0.5, 0.85, abs(dot(flat3, vLocal)) / max(length(flat3) * high, 1e-9));
+    float under = min(max(3.2 - high, 0.0), max(high - 2.66, 0.0));
+    float off = length(vec2(max(vEdge, 0.0), under)) + (1.0 - uShell) * 9.0;
     vec3 jag = n2.yzw * 0.06 + n3.yzw * 0.035;
-    vec4 c1 = cleft(vLocal, nl, 0.8, jag + 5.0), c2 = cleft(vLocal, nl, 1.5, jag * 1.4 + 31.0);
-    float some1 = smoothstep(0.4, 0.56, noised(vLocal * 0.8 + 13.0).x) * uShell, some2 = smoothstep(0.5, 0.64, n1.x) * smoothstep(0.75, 0.1, c1.x) * some1;
-    // They get wider and narrower along the way.
-    float w1 = (0.02 + 0.036 * n2.x * n2.x) * some1, w2 = (0.01 + 0.014 * n3.x) * some2;
-    float g1 = w1 > 0.002 ? 1.0 - smoothstep(0.0, w1 + foot, c1.x) : 0.0, g2 = w2 > 0.002 ? 1.0 - smoothstep(0.0, w2 + foot, c2.x) : 0.0;
-    float groove = max(g1, g2);
-    slope += c1.yzw * g1 * (1.0 - g1) * 4.0 + c2.yzw * g2 * (1.0 - g2) * 2.6;
+    float rough = off + (n3.x - 0.5) * 0.035 + (n2.x - 0.5) * 0.03;
+    // The break is wide in some places and almost shut in others.
+    float w1 = 0.014 + 0.032 * smoothstep(0.4, 0.75, n1.x);
+    float g1 = (1.0 - smoothstep(0.0, w1 + foot, rough)) * outer;
+    // Finer cracks branch off from it, and end inside the stone.
+    vec4 c2 = cleft(vLocal, nl, 1.25, jag * 1.2 + 31.0);
+    float w2 = (0.01 + 0.018 * n2.x) * (1.0 - smoothstep(0.08, 0.42, off + (n1.x - 0.5) * 0.5));
+    float g2 = w2 > 0.002 ? 1.0 - smoothstep(0.0, w2 + foot, c2.x) : 0.0;
+    float groove = max(g1 * 0.8, g2);
+    slope += c2.yzw * g2 * (1.0 - g2) * 3.0;
     vec3 n = normalize(vTurn * normalize(nl - (slope - nl * dot(slope, nl)) * mix(1.0, 0.5, cut)));
     float grain = 0.5 + 0.5 * n2.x * n3.x + 0.25 * (n4.x - 0.5);
     vec3 v = normalize(cameraPosition - vWorld);
@@ -140,19 +147,14 @@ const stone = /* glsl */ `
     float fresnel = 0.05 + 0.95 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
     vec3 mirror = vec3(0.55, 0.75, 1.0) * 1.5 * smoothstep(0.62, 0.9, m.y) * smoothstep(0.9, 0.2, abs(m.x + 0.2)) + vec3(0.08, 0.3, 1.0) * 1.3 * smoothstep(0.35, 0.95, m.x);
     c += mirror * fresnel * mix(0.1, 1.0, glass) * (0.5 + 0.5 * n2.x) * min(uPower + 0.15, 1.3);
-    // Lava. It is deep in the cracks and nowhere else, and it creeps along.
+    // Lava. It is deep in the breaks and their branches and nowhere else, and it creeps along.
     vec3 creep = vec3(uTime * 0.05, -uTime * 0.09, uTime * 0.03);
     float melt = noised(vLocal * 2.3 + creep).x;
-    // Only the very bottom of a crack glows. On thin ones that is less than a pixel, so it fades instead.
-    float b1 = max(w1 * 0.34, 0.001), b2 = max(w2 * 0.4, 0.001);
-    float deep1 = (1.0 - smoothstep(b1 * 0.4, b1 + foot * 0.6, c1.x)) * min(b1 / (foot * 0.6), 1.0) * some1;
-    float deep2 = (1.0 - smoothstep(b2 * 0.4, b2 + foot * 0.6, c2.x)) * min(b2 / (foot * 0.5), 1.0) * some2;
-    float hot = max(deep1, deep2 * 0.8) * smoothstep(0.28, 0.6, melt);
-    // While the moon is whole, the breaks between its plates are cracks too.
-    vec3 flat3 = cross(dFdx(vLocal), dFdy(vLocal));
-    float outer = smoothstep(0.35, 0.8, abs(dot(flat3, vLocal)) / max(length(flat3) * high, 1e-9));
-    float seam = exp(-max(vEdge, 0.0) * 42.0) * pow(skin, 14.0) * outer * (0.3 + 0.6 * melt) * 0.5 * (1.0 - uOpen);
-    float heat = clamp(max(hot * 0.8, seam), 0.0, 1.0);
+    // Only the bottom of a crack glows. On thin ones that is less than a pixel, so it fades instead.
+    float b1 = w1 * 0.5, b2 = max(w2 * 0.45, 0.001);
+    float deep1 = (1.0 - smoothstep(b1 * 0.3, b1 + foot * 0.6, rough)) * min(b1 / (foot * 0.6), 1.0) * outer;
+    float deep2 = (1.0 - smoothstep(b2 * 0.4, b2 + foot * 0.6, c2.x)) * min(b2 / (foot * 0.5), 1.0) * step(0.002, w2);
+    float heat = clamp(max(deep1, deep2 * 0.85) * (0.25 + 0.75 * smoothstep(0.25, 0.6, melt)) * 0.72, 0.0, 1.0);
     c += (mix(vec3(0.7, 0.004, 0.004), vec3(1.0, 0.02, 0.008), heat) * heat * 1.5 + vec3(1.0, 0.16, 0.03) * pow(heat, 7.0) * 0.5) * uShell * uHeat;
     // A lamp far behind draws a thin edge around the dark side.
     float edge = pow(1.0 - max(dot(n, v), 0.0), 3.0);
@@ -237,7 +239,6 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       uPush: { value: 0 },
       uBurst: { value: 0 },
       uTone: { value: 1 },
-      uOpen: { value: 0 },
       uMoon: { value: new Vector3(...HERO.at) },
       uMouth: { value: MOUTH },
       uLineA: { value: new Vector3(...HERO.from) },
@@ -369,7 +370,6 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     shared.uHeat.value = still ? 1 : (0.1 + 0.9 * ease(s.age, 0.8, 2.2)) * (1 + 0.08 * Math.sin(s.age * 1.3) + s.flash * 0.35 + gather * 0.15)
     // The rocks leave as the plates come apart.
     shared.uBurst.value = still ? 200 : Math.max(s.age - 2.15, 0)
-    shared.uOpen.value = Math.min(s.apart / 0.46, 1)
     shared.uPush.value = Math.max(s.apart - 0.46, 0) * 1.6
 
     // The logo in the hollow: small, turned away and out of order, until someone holds.
