@@ -4,9 +4,10 @@ import { Environment, Lightformer, PerformanceMonitor } from '@react-three/drei'
 import { Bloom, EffectComposer, Noise, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { DepthOfFieldEffect, EffectPass, ToneMappingMode, VignetteEffect } from 'postprocessing'
 import { Color, MathUtils, PerspectiveCamera, Vector2, Vector3, Vector4 } from 'three'
-import { APOLLO, cameraAt, CHAT, darkAt, flashAt, lampAt, liquidAt, PGE, POLES, QUOTE_GAP, quoteWeight, restAt, scroll, SHOP, SPE, waterAt } from '../journey'
+import { APOLLO, cameraAt, CHAT, CLIENT_LINE, CLIENTS, darkAt, HERO, flashAt, lampAt, liquidAt, PGE, POLES, QUOTE_GAP, quoteWeight, restAt, scroll, SHOP, SPE, waterAt } from '../journey'
 import { Apollo } from './Apollo'
 import { Atmosphere } from './Atmosphere'
+import { Clients } from './Clients'
 import { Chat, MOON, MOON_RADIUS, MOONLIGHT } from './Chat'
 import { Contact, Voices } from './Ending'
 import { GuideLine } from './GuideLine'
@@ -27,7 +28,10 @@ const FOCUS: [number, number, Vector3][] = [
   [SPE, 0.1, new Vector3(0, -21, -358)],
   [CHAT, 0.08, new Vector3(4, -25.6, -430.5)],
   [APOLLO, 0.05, new Vector3(5.4, -20, -492)],
+  [CLIENTS, 0, new Vector3(...CLIENT_LINE)],
 ]
+
+const HERO_AT = new Vector3(...HERO.at)
 
 function CameraRig({ still }: { still: boolean }) {
   const sway = useMemo(() => ({ x: 0, y: 0 }), [])
@@ -50,6 +54,8 @@ function CameraRig({ still }: { still: boolean }) {
     ride.look.x += along
     ride.focus.copy(ride.look)
     ride.calm = quoteWeight(ride.u)
+    // The stone in the hero is sharp, and what floats in front of it is not.
+    ride.focus.lerp(HERO_AT, 1 - MathUtils.smoothstep(ride.u, 0.1, 0.5))
     for (const [chapter, from, place] of FOCUS) {
       const t = ride.u - chapter
       const near = MathUtils.smoothstep(t, from, from + 0.1) * (1 - MathUtils.smoothstep(t, 0.76, 0.86))
@@ -74,7 +80,7 @@ function CameraRig({ still }: { still: boolean }) {
       sway.x = MathUtils.damp(sway.x, pointer.x * 0.6, 2.5, dt)
       sway.y = MathUtils.damp(sway.y, pointer.y * 0.35, 2.5, dt)
       // In the hero the mouse moves the camera much further, so the depth of space shows.
-      const wide = 1 + 3.5 * (1 - MathUtils.smoothstep(ride.u, 0, 0.3))
+      const wide = 1 + 1.6 * (1 - MathUtils.smoothstep(ride.u, 0, 0.3))
       camera.position.x += sway.x * wide
       camera.position.y += sway.y * wide
     }
@@ -84,9 +90,9 @@ function CameraRig({ still }: { still: boolean }) {
 
     // Narrow screens see a wider angle, so the objects still fit.
     const lens = camera as PerspectiveCamera
-    // The dive through the surface stretches the view.
+    // The dive through the logo stretches the view.
     const pull = still ? 0 : MathUtils.smoothstep(ride.u, 0.15, 0.6) * (1 - MathUtils.smoothstep(ride.u, 1.05, 1.8))
-    const fov = (ride.narrow ? 68 : 45) + 30 * pull
+    const fov = (ride.narrow ? 68 : 45) + 20 * pull
     if (Math.abs(lens.fov - fov) > 0.01) {
       lens.fov = fov
       lens.updateProjectionMatrix()
@@ -118,11 +124,10 @@ function Effects({ still, small, simple }: { still: boolean; small: boolean; sim
   const vignette = useRef<VignetteEffect>(null)
   const light = useMemo(() => ({ place: new Vector3(), at: new Vector2(0.5, 0.5), color: new Color(), lamp: new Vector4(), lampOn: new Vector2() }), [])
   useFrame(({ clock, camera }) => {
-    // In the hero everything is sharp.
     if (blurring) {
       // In the yard both the screen at the back and the locomotives in front should be sharp.
       const yard = MathUtils.smoothstep(ride.u, 3.2, 3.36) * (1 - MathUtils.smoothstep(ride.u, 3.72, 3.84))
-      blurring.blur.bokehScale = 3.2 * MathUtils.smoothstep(ride.u, 1.6, 2) * (1 - 0.8 * yard)
+      blurring.blur.bokehScale = 3.2 * (1 - 0.8 * yard)
     }
     // The way to the first project keeps its own, stronger streak. Later there are designs to read.
     const most = ride.u < 2 ? 0.2 * (1 - ride.calm) : 0.15 * (1 - ride.calm * 0.7)
@@ -201,6 +206,7 @@ const World = memo(function World({ still, light, simple }: { still: boolean; li
       <Chat still={still} />
       <Apollo still={still} />
       <Voices still={still} light={light} />
+      <Clients still={still} light={light} />
       <Contact />
       <Preload samples={light ? 2 : 4} />
       <Effects still={still} small={light} simple={simple} />

@@ -409,17 +409,17 @@ main {
   height: 0.55em;
   margin-right: 0.45em;
   border-radius: 50%;
-  background: #ff7a4d;
+  background: var(--line);
   animation: here 2.4s ease-out infinite;
 }
 
 @keyframes here {
   from {
-    box-shadow: 0 0 0 0 rgb(255 122 77 / 0.7);
+    box-shadow: 0 0 0 0 rgb(111 214 255 / 0.7);
   }
   70%,
   to {
-    box-shadow: 0 0 0 0.6em rgb(255 122 77 / 0);
+    box-shadow: 0 0 0 0.6em rgb(111 214 255 / 0);
   }
 }
 
@@ -428,7 +428,7 @@ main {
 }
 
 .plus {
-  color: #ff7a4d;
+  color: var(--line);
 }
 
 h1,
@@ -726,7 +726,7 @@ h2 {
 
 /* --- Clients --- */
 
-/* A bright room with one sculpture, and the logos around it. See ClientWall. */
+/* The logos around the sculpture, which is part of the 3D scene. See ClientWall. */
 .page:not(.flat) #clients .copy {
   inset: 0;
   max-width: none;
@@ -742,15 +742,6 @@ h2 {
   inset: 0;
   overflow: hidden;
   visibility: hidden;
-  background: radial-gradient(75% 85% at 50% 42%, rgb(255 255 255 / 0.9), transparent) rgb(var(--room));
-  color: #14141c;
-}
-
-.room canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
 }
 
 .room ul {
@@ -760,35 +751,36 @@ h2 {
   padding: 0;
   list-style: none;
   opacity: var(--shown, 0);
+  filter: blur(calc((1 - var(--shown, 0)) * 14px));
 }
 
-/* Around the sculpture, like the hours of a clock. */
+/* Around the sculpture, clear of the line that runs through its middle. */
 .room li {
   position: absolute;
-  left: 17%;
-  top: 26%;
+  left: 14%;
+  top: 22%;
   transform: translate(-50%, -50%);
 }
 
 .room li:nth-child(even) {
-  left: 81%;
+  left: 82%;
 }
 
 .room li:nth-child(3),
 .room li:nth-child(4) {
-  top: 51%;
+  top: 36%;
 }
 
 .room li:nth-child(3) {
-  left: 13%;
+  left: 22%;
 }
 
 .room li:nth-child(4) {
-  left: 85%;
+  left: 79%;
 }
 
 .room li:nth-child(n + 5) {
-  top: 76%;
+  top: 72%;
 }
 
 .room li a {
@@ -800,12 +792,11 @@ h2 {
   text-shadow: none;
 }
 
-/* The logos are white files. Here they are ink. All have about the same area, whatever their shape. */
+/* All have about the same area, whatever their shape. */
 .room img {
   display: block;
   width: calc(sqrt(var(--ratio)) * clamp(3.6rem, 4.6vw, 6rem));
-  filter: invert(1);
-  opacity: 0.6;
+  opacity: 0.55;
   transition: opacity 0.5s, transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -823,6 +814,7 @@ h2 {
   gap: 0.35rem;
   font-size: 1rem;
   white-space: nowrap;
+  color: var(--line);
   opacity: 0;
   transform: translate(-50%, -0.4rem);
   transition: opacity 0.4s, transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -843,28 +835,6 @@ h2 {
 .room a:hover .visit {
   text-decoration: underline;
   text-underline-offset: 0.2em;
-}
-
-/* What lies over the bright room turns to ink. */
-.brand img,
-.progress {
-  transition: filter 0.3s, background 0.3s;
-}
-
-.page[data-bright] .brand img {
-  filter: invert(1);
-}
-
-.page[data-bright] .progress {
-  background: rgb(20 20 28 / 0.2);
-}
-
-.page[data-bright] .progress-fill {
-  background: #2f5bff;
-}
-
-.page[data-lit] .views::before {
-  opacity: 0;
 }
 
 @media (max-width: 768px) {

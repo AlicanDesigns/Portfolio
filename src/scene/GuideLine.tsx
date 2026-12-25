@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { Billboard, Line } from '@react-three/drei'
+import { Billboard } from '@react-three/drei'
 import { AdditiveBlending, Color, Group, MathUtils, Mesh, PointLight, ShaderMaterial, TubeGeometry, Vector2 } from 'three'
 import { APOLLO, CHAT, line, pointAlong, QUOTE_GAP, QUOTE_LINE, quoteWeight, scroll, SPE, Stretch, tipDistance, VOICES } from '../journey'
 import { ride } from './ride'
@@ -8,23 +8,17 @@ import { ride } from './ride'
 const COLOR = new Color('#2f9dff')
 const INTRO_SECONDS = 2.2
 
-// Pen-tool anchors: which line points get one, and how long its handles are.
-const ANCHORS = [
-  [6, 2],
-  [7, 2.2],
-]
-
 // The line in pieces: [from, to, first and last chapter time it can be seen, thickness, detail].
 const STRETCHES: [string | number, string | number, number, number, number, number][] = [
-  [0, 'about', 0.9, 2.1, 0.024, 900],
+  [0, 'about', -1, 2.1, 0.034, 1100],
   ['about', 'pole4', 0.2, 3.25, 0.032, 700],
   ['pole4', 'mapEnd', 2.5, 4.0, 0.05, 1300],
   ['mapEnd', 'waveIn', 3.3, 5.0, 0.036, 1000],
   ['waveIn', 'stringIn', 4.99, 6.35, 0.028, 1000],
   ['stringIn', 'stringOut', 5.7, 7.1, 0.03, 500],
   ['stringOut', 'quote5', 6.6, 8.2, 0.032, 700],
-  ['quote5', 'clientsIn', 7.6, 8.9, 0.032, 600],
-  ['clientsIn', 'logoIn', 8.4, 10.1, 0.036, 600],
+  ['quote5', 'clientsIn', 7.6, 8.9, 0.036, 600],
+  ['clientsIn', 'logoIn', 7.8, 10.1, 0.045, 700],
   ['logoIn', 'logoOut', 8.6, 10.1, 0.05, 1200],
 ]
 
@@ -34,9 +28,9 @@ const onLine = (index: number) => line.getPoint(index / (line.points.length - 1)
 type Lamp = { at: number[]; color: string; power: number; reach: number }
 const lamp = (at: number[], color: string, power: number, reach: number): Lamp => ({ at, color, power, reach })
 const LAMPS: Lamp[][] = [
-  // The hero: around the glass, never close to it.
+  // The hero's stone brings its own light.
   [lamp([-5, 5, 6], '#5fa8ff', 45, 22), lamp([10, -3, 5], '#ff4f9a', 60, 22), lamp([3, -8, 6], '#8a5cff', 40, 22)],
-  [2, 3.2, 6.4].map((i) => lamp(onLine(i), '#2f9dff', 55, 16)),
+  [5, 7, 8].map((i) => lamp(onLine(i), '#2f9dff', 55, 16)),
   [lamp([-10, -20, -112], '#ffb35c', 160, 30), lamp([12, -20, -114], '#ffb35c', 160, 30), lamp([4, -14, -96], '#9fd0ff', 80, 26)],
   [lamp([13, -18, -246], '#ffd9a0', 300, 40), lamp([-3, -19, -243], '#ffe6c0', 220, 34), lamp([4, -17, -268], '#bcd8ff', 260, 34)],
   [lamp([13, -20, -349], '#ffffff', 560, 44), lamp([-3, -20.5, -350], '#cfe0ff', 420, 44), lamp([-9, -25, -347], '#fff1dc', 200, 34)],
@@ -53,7 +47,10 @@ const bend = /* glsl */ `
   uniform float uWave;
   uniform float uPluck;
   uniform vec2 uVoice;
-  vec3 bend(vec3 p) {
+  uniform vec3 uLead;
+  uniform float uTip;
+  vec3 bend(vec3 p, float along) {
+    p += uLead * smoothstep(9.0, 0.0, uTip - along);
     float speech = 0.55 + 0.45 * sin(uTime * 1.3 + p.x * 0.35) * sin(uTime * 0.7);
     float envelope = smoothstep(14.0, 6.0, p.x) * smoothstep(-13.0, -5.0, p.x);
     p.y += uWave * envelope * speech * (0.5 * sin(p.x * 2.3 + uTime * 3.1) + 0.34 * sin(p.x * 4.1 - uTime * 4.3) + 0.2 * sin(p.x * 7.3 + uTime * 6.0));
@@ -69,6 +66,7 @@ const bend = /* glsl */ `
 `
 function bendTip() {
   const p = ride.tip
+  p.add(ride.lead)
   if (ride.u > CHAT - 0.05 && ride.u < APOLLO - 0.1 && p.z > -429 && p.z < -427) {
     const t = clock.value
     const speech = 0.55 + 0.45 * Math.sin(t * 1.3 + p.x * 0.35) * Math.sin(t * 0.7)
@@ -88,7 +86,7 @@ const vertexShader = /* glsl */ `
   ${bend}
   void main() {
     vAlong = mix(uFrom, uTo, uv.x);
-    vec4 view = modelViewMatrix * vec4(bend(position), 1.0);
+    vec4 view = modelViewMatrix * vec4(bend(position, vAlong), 1.0);
     vDist = -view.z;
     vNormalView = normalize(normalMatrix * normal);
     vView = normalize(-view.xyz);
@@ -146,37 +144,6 @@ const flareShader = /* glsl */ `
   }
 `
 
-function Anchor({ index, reach }: { index: number; reach: number }) {
-  const { center, a, b } = useMemo(() => {
-    const t = index / (line.points.length - 1)
-    const center = line.getPoint(t)
-    const tangent = line.getTangent(t).multiplyScalar(reach)
-    return { center, a: center.clone().add(tangent), b: center.clone().sub(tangent) }
-  }, [index, reach])
-
-  return (
-    <group>
-      <Line points={[a, b]} color="#bfe4ff" lineWidth={1} transparent opacity={0.4} />
-      <Billboard position={center}>
-        <mesh position-z={0.03}>
-          <planeGeometry args={[0.17, 0.17]} />
-          <meshBasicMaterial color={[1.6, 2.2, 2.8]} />
-        </mesh>
-        <mesh position-z={0.04}>
-          <planeGeometry args={[0.12, 0.12]} />
-          <meshBasicMaterial color="#030611" />
-        </mesh>
-      </Billboard>
-      {[a, b].map((end, i) => (
-        <mesh key={i} position={end}>
-          <sphereGeometry args={[0.04, 12, 12]} />
-          <meshBasicMaterial color="#bfe4ff" />
-        </mesh>
-      ))}
-    </group>
-  )
-}
-
 export function GuideLine({ still }: { still: boolean }) {
   const { pieces, flare, uTip, uPluck, uVoice } = useMemo(() => {
     // All pieces share these values, so they always move together.
@@ -196,6 +163,7 @@ export function GuideLine({ still }: { still: boolean }) {
           uTip,
           uTime: clock,
           uColor,
+          uLead: { value: ride.lead },
           uPluck: from === 'stringIn' ? uPluck : { value: 0 },
           uVoice: from === 'stringOut' ? uVoice : { value: new Vector2() },
           uWave: { value: from === 'waveIn' ? 1 : 0 },
@@ -220,11 +188,10 @@ export function GuideLine({ still }: { still: boolean }) {
   const tip = useRef<Group>(null)
   const tipLight = useRef<PointLight>(null)
   const lamps = useRef<Group>(null)
-  const anchors = useRef<Group>(null)
   const intro = useRef(still ? 1 : 0)
 
   useFrame((_, delta) => {
-    if (!tip.current || !tipLight.current || !lamps.current || !anchors.current) return
+    if (!tip.current || !tipLight.current || !lamps.current) return
     // On load the line draws itself down the screen; after that, scroll drives it.
     intro.current = Math.min(1, intro.current + Math.min(delta, 0.2) / INTRO_SECONDS)
     const shown = 1 - (1 - intro.current) ** 3 * 0.75
@@ -235,13 +202,8 @@ export function GuideLine({ still }: { still: boolean }) {
     pointAlong(ride.drawn, ride.tip)
     bendTip()
     tip.current.position.copy(ride.tip)
-    // It only comes to light behind the black hole.
-    const free = MathUtils.smoothstep(ride.u, 1, 1.3)
-    tip.current.scale.setScalar(Math.max(free, 0.001))
-    tipLight.current.intensity = 60 * free
     tipLight.current.position.copy(ride.tip).z += 1.2
     for (const { first, last, core, halo } of pieces) core.visible = halo.visible = ride.u > first && ride.u < last
-    anchors.current.visible = ride.u > 1 && ride.u < 2
 
     // Lamps dim, move and come back while the picture is rippling between chapters.
     const chapter = MathUtils.clamp(Math.floor(ride.u + 0.02), 0, LAMPS.length - 1)
@@ -281,11 +243,6 @@ export function GuideLine({ still }: { still: boolean }) {
         <pointLight />
         <pointLight />
         <pointLight />
-      </group>
-      <group ref={anchors} userData={{ warmUp: true }}>
-        {ANCHORS.map(([index, reach]) => (
-          <Anchor key={index} index={index} reach={reach} />
-        ))}
       </group>
     </>
   )

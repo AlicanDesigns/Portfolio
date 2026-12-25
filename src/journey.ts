@@ -59,6 +59,17 @@ const LOGO_CORNERS = [
 ]
 export const LOGO: Point[] = LOGO_CORNERS.map(([x, y]) => [5.4 + (x - 464) * 0.0155, 17.6 - (y - 494) * 0.0155, -720])
 
+const HERO_AT: Point = [2.7, 1.72, -4]
+const HERO_SCALE = 0.0108
+/** The hero: the logo in pieces. Its middle, size and depth, the end of the line in its opening, and where the line comes from. */
+export const HERO = {
+  at: HERO_AT,
+  scale: HERO_SCALE,
+  deep: 1.5,
+  core: [HERO_AT[0] + 0.18, HERO_AT[1] - 1.05, HERO_AT[2] + 0.3] as Point,
+  from: [-9, 3.4, -9] as Point,
+}
+
 /** Wooden power poles in the PGE scene, by the top of the pole. */
 export const POLES: Point[] = [-26, -12, 2, 16, 30].map((x, i) => [x, -12.2, -119 - i * 3])
 
@@ -107,9 +118,12 @@ function addStraight(list: Point[], corner: number) {
   })
 }
 
-// It starts out of sight, below the surface of the hero.
+// It comes from the dark on the left, swings behind the stone and ends in the opening of the logo.
+add([-46, 15, -30], [-24, 7.5, -17], HERO.from, [-1.5, 0.3, -8.4], [1.4, -0.1, -6.4], HERO.core)
+mark('core')
+// From there it leads down into the valley.
 add(
-  [3.1, 0.7, -0.5], [2.4, 0, -1.6], [1, -1.3, -2.8], [0, -3.2, -4], [-0.1, -5.8, -6], [0.4, -8.4, -10], [2.2, -9.4, -20], [1, -13, -38], [-7, -17.5, -58], [-17, -15.5, -82],
+  [3.3, -0.9, -7], [3.4, -3.6, -14], [2.4, -7.4, -23], [1, -13, -38], [-7, -17.5, -58], [-17, -15.5, -82],
 )
 mark('about')
 POLES.forEach((pole, i) => {
@@ -232,11 +246,11 @@ function smoothKeys(keys: number[][]) {
 
 // [time, camera x y z, looking at x y z]
 const cameraKeys = smoothKeys([
-  // One dive: through the surface of the hero, and out into the valley.
+  // One dive: along the line, through the opening of the logo, and out into the valley.
   [0, 0, 0, 11, 0, 0, 0],
-  [0.3, 1.9, 2.1, 0, 3.7, 0.9, -9],
-  [0.46, 3.3, 1.5, -5.6, 3.9, 0.7, -12],
-  [0.6, 3.9, 0.8, -9, 3.6, -1, -24],
+  [0.28, 2.3, 1.1, 3.4, 3.2, 0.3, -8],
+  [0.46, 3, 1.75, -4, 3.3, -1, -16],
+  [0.6, 3.3, 0.9, -10, 3, -3.6, -26],
   [0.8, 2.6, -3, -20, 1.6, -7, -50],
   [1.15, -0.8, -9, -42, 0.4, -13, -80],
   [1.6, -4.2, -15.6, -72, 1.6, -17, -108],
@@ -300,9 +314,11 @@ const cameraKeys = smoothKeys([
   [7.1, -1, -23.5, -567.5, -5, -23.3, -590],
   [7.18, 0.6, -19.8, -571.4, 0.6, -19.8, -590],
   [7.76, 0.6, -19.8, -571.2, 0.6, -19.8, -590],
-  // Clients: a bright room covers everything, so the camera moves on unseen
-  [8.1, 0, 10, -676, 0, 15, -720],
-  [8.8, -3, 13.5, -682, 0.6, 15.4, -720],
+  // Clients: after the line, to the sculpture that stands on it
+  [7.9, 0.4, -14, -596, -2, -8, -640],
+  [8.12, 0, -1.2, -643.4, 0, -1.9, -660],
+  [8.78, 0, -1.2, -643.6, 0, -1.9, -660],
+  [8.98, 1.6, 9.5, -664, 1, 13.6, -720],
   // Contact
   [9.2, 0, 15.4, -696, 1.2, 15.4, -720],
   [10, 0.4, 16, -699, 1.4, 15.6, -720],
@@ -311,7 +327,7 @@ const cameraKeys = smoothKeys([
 // On upright phones the main object sits above the text, so the camera shifts
 // sideways and aims lower: [time, shift x, aim lower].
 const phoneKeys = smoothKeys([
-  [0, 0, 0], [2, 0, 0],
+  [0, 1.4, 0], [0.25, 1.1, 0], [0.6, 0, 0], [2, 0, 0],
   [2.2, 3.2, 1.6], [2.76, 3.2, 1.6], [2.9, 0, 0], [3.2, 0, 0], [3.38, 6.4, 3], [3.68, 6.4, 3], [3.8, 0, 0],
   [4.1, 0, 0], [4.2, 2.8, 2.6], [4.78, 2.8, 2.6], [4.88, 0, 0], [5.08, 0, 0], [5.22, 4, 2.6], [5.62, 4, 2.6], [5.86, 0, 0], [6.1, 0, 0], [6.32, 3.6, 1.8], [6.6, 3.6, 1.8], [6.8, 0, 0],
   [7.02, 0, 0], [7.18, 0, -3.4], [7.76, 0, -3.4], [8, 0, 0], [8.8, 0, 0], [9.2, 4.1, 3.4], [10, 4.1, 3.4],
@@ -334,12 +350,12 @@ export function cameraAt(u: number, position: Vector3, look: Vector3, narrow: bo
 // --- The bright tip of the line -------------------------------------------
 
 const tipAt = smoothKeys([
-    [0, -0.5], [0.12, 0.1], [0.4, along(5.2)], [0.75, along(7)], [1.15, along('about') - 6], [1.6, along('pole0') + 2], [2.2, along('pole1') - 3], [2.3, along('pole1') - 1],
+    [0, along('core')], [0.06, along('core') + 0.5], [0.4, along('core') + 14], [0.75, along('core') + 42], [1.15, along('about') - 6], [1.6, along('pole0') + 2], [2.2, along('pole1') - 3], [2.3, along('pole1') - 1],
     [2.74, along('pole3') + 3], [2.88, along('pole4') - 1], [2.99, along('pole4')],
     [3.02, along('mapStart') + 30], [3.38, along('mapStart') + 72], [3.68, along('mapStart') + 77], [3.84, along('mapEnd') - 10], [4.04, along('mapEnd') + 34],
     [4.2, along('locoIn') + 1], [4.58, along('locoOut') - 9], [4.8, along('locoOut')], [5.0, along('waveIn') - 4], [5.24, along('waveIn') + 24], [5.8, along('waveOut')],
     [6.0, along('stringIn')], [6.6, along('stringOut') - 20], [6.9, along('stringOut') + 8], [6.99, along('stringOut') + 22], [7.18, along('quote0')], [7.76, along('quote0')],
-    [8.1, along('clientsIn') + 6], [8.8, along('logoIn') - 20],
+    [8.1, along('clientsOut') + 4], [8.78, along('clientsOut') + 8],
     [9.02, along('logoIn')], [9.75, along('logoOut')],
   ])
 const tip: number[] = []
@@ -355,16 +371,16 @@ export function tipDistance(u: number, quote: number) {
 export const quoteWeight = (u: number) => MathUtils.smoothstep(u, VOICES - 0.02, VOICES + 0.12) * (1 - MathUtils.smoothstep(u, VOICES + 0.76, VOICES + 0.98))
 
 /**
- * The page of the clients covers the whole screen: 0 none of it, 1 all of it.
+ * The sculpture of the clients: 0 not there yet, 1 complete.
  * The second number is the same for the way out.
  */
 export const gallery = (u: number): [number, number] => [
-  MathUtils.clamp((u - CLIENTS + 0.16) / 0.26, 0, 1), MathUtils.clamp((u - CLIENTS - 0.8) / 0.3, 0, 1),
+  MathUtils.clamp((u - CLIENTS + 0.12) / 0.26, 0, 1), MathUtils.clamp((u - CLIENTS - 0.76) / 0.2, 0, 1),
 ]
 
 // --- Mood and transitions -------------------------------------------------
 
-/** 0 in the hero's colours, 1 in those behind the monument. */
+/** 0 in the hero's colours, 1 in those of the valley. */
 export const moodAt = (u: number) => MathUtils.smoothstep(u, 0.5, 0.85)
 
 /** Chapter number for colours, blending from one to the next around each border. */
@@ -375,17 +391,17 @@ export function colourAt(u: number) {
 }
 
 // Every place is entered through something that belongs to the one before it:
-// - the monument of the hero: one flies through the light in its opening, into the valley of PGE
+// - the line leads through the logo in the hero, and down into the valley of PGE
 // - lightning from the last tower draws the tracks of the Shop Map
 // - a railway tunnel leads to the locomotive
 // - the headlight of the locomotive becomes the moon over the AI booking sea
 // - under water, the voice becomes a guitar string
 // - the sound hole of the guitar opens onto the quotes
-// - the light goes on over the quotes, and later closes to a point where the logo begins
+// - the line runs from the quotes through the clients' sculpture, and on to where it draws the logo
 
 /** Strength of that ripple. */
 export function liquidAt(u: number) {
-  if (u < 1.4) return 0.6 * MathUtils.smoothstep(u, 0.98, 1.14) * (1 - MathUtils.smoothstep(u, 1.16, 1.5))
+  if (u < 1.4) return 0.6 * MathUtils.smoothstep(u, 0.5, 0.66) * (1 - MathUtils.smoothstep(u, 0.66, 0.95))
   return 0
 }
 /** The lightning. Its bolts reach over the whole picture while all else is dark. */

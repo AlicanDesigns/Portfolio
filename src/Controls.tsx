@@ -33,9 +33,9 @@ uniform vec2 uSize;
 uniform float uUnit;
 uniform float uTime;
 uniform vec2 uMouse;
-const vec3 HOT = vec3(1.0, 0.42, 0.16);
-const vec3 ROSE = vec3(1.0, 0.16, 0.45);
-const vec3 VIOLET = vec3(0.48, 0.2, 1.0);
+const vec3 HOT = vec3(0.3, 0.85, 1.0);
+const vec3 ROSE = vec3(0.18, 0.42, 1.0);
+const vec3 VIOLET = vec3(0.4, 0.3, 1.0);
 const vec3 BLUE = vec3(0.12, 0.5, 1.0);
 
 vec3 flow(float k) {

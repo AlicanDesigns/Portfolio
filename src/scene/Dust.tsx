@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { AdditiveBlending, Color, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Matrix4, Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector3 } from 'three'
+import { AdditiveBlending, Color, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector3 } from 'three'
 import { darkAt, pointAlong } from '../journey'
 import { ride } from './ride'
 
@@ -179,8 +179,7 @@ export function Dust({ count, still, keyColor, glowColor }: { count: number; sti
     shared.uFocus.value = Math.min(Math.max(camera.position.distanceTo(ride.focus), 7), 20)
     shared.uDark.value = still ? 0 : darkAt(ride.u)
     shared.uCalm.value = ride.calm
-    // The hero has stars instead.
-    shared.uShow.value = MathUtils.smoothstep(ride.u, 0.9, 1.4)
+    shared.uShow.value = 1
     shared.uLine.value.forEach((point, i) => pointAlong(ride.drawn - i * GAP, point))
     if (!still) shared.uTime.value += Math.min(delta, 0.1)
   })

@@ -33,7 +33,7 @@ export function Contact() {
     material.emissiveIntensity = fill * 0.6 + 1.6 * fill * (1 - fill)
   })
   return (
-    <Chapter index={CONTACT} before={0.95} after={1}>
+    <Chapter index={CONTACT} before={0.2} after={1}>
       <Glow at={[5.4, 17.6, -730]} size={[46, 34]} color="#3f6bff" strength={0.7} />
       <mesh geometry={geometry} material={material} />
     </Chapter>

@@ -87,7 +87,6 @@ export default function App() {
   const [quote, setQuote] = useState(0)
   const [has3D, setHas3D] = useState(canRun3D)
   const [playing, setPlaying] = useState(false)
-  const [covered, setCovered] = useState(false)
   const [project, setProject] = useState(openProject)
   const [setup] = useState(() => ({
     still: matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -397,7 +396,7 @@ export default function App() {
         <div className="stage" aria-hidden="true">
           <SceneGuard onFail={() => setHas3D(false)}>
             <Suspense fallback={null}>
-              <Scene still={setup.still} light={setup.light} paused={Boolean(project) || covered} />
+              <Scene still={setup.still} light={setup.light} paused={Boolean(project)} />
             </Suspense>
           </SceneGuard>
         </div>
@@ -540,7 +539,7 @@ export default function App() {
         <section id="clients" style={size(CLIENTS)}>
           <div className="copy">
             <h2 className="sr-only">Clients</h2>
-            {has3D ? <ClientWall still={setup.still} light={setup.light} onCovered={setCovered} /> : <ul className="clients">
+            {has3D ? <ClientWall still={setup.still} /> : <ul className="clients">
               {CLIENT_LOGOS.map((client) => (
                 <li key={client.name}>
                   <a href={client.url} target="_blank" rel="noreferrer" aria-label={`${client.name} (opens in a new tab)`}>
