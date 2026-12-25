@@ -50,6 +50,23 @@ const stone = /* glsl */ `
     return vec4(a + k1 * u.x + k2 * u.y + k3 * u.z + k4 * u.x * u.y + k5 * u.y * u.z + k6 * u.z * u.x + k7 * u.x * u.y * u.z,
       du * vec3(k1 + k4 * u.y + k6 * u.z + k7 * u.y * u.z, k2 + k5 * u.z + k4 * u.x + k7 * u.z * u.x, k3 + k6 * u.x + k5 * u.y + k7 * u.x * u.y));
   }
+  /** Gas bubbles in the stone: how deep this spot is in the nearest one, and the way to its rim. */
+  vec4 bubble(vec3 p, float much) {
+    vec3 cell = floor(p - 0.5);
+    vec4 best = vec4(0.0);
+    for (int i = 0; i < 8; i++) {
+      vec3 c = cell + vec3(i & 1, (i >> 1) & 1, (i >> 2) & 1);
+      float luck = hash(c + 3.7);
+      if (luck > much) continue;
+      vec3 d = p - c - 0.5 - (vec3(hash(c + 11.3), hash(c + 23.1), hash(c + 37.9)) - 0.5) * 0.7;
+      // Squeezed by the flow, so none of them is round.
+      d *= vec3(1.0, 1.35, 0.85);
+      float size = 0.16 + 0.34 * fract(luck * 57.3), l = length(d);
+      float deep = 1.0 - l / size;
+      if (deep > best.x) best = vec4(deep, d / max(l, 0.001));
+    }
+    return best;
+  }
   /** A crack through the stone: how far away it is, and which way. */
   vec4 cleft(vec3 p, vec3 up, float size, vec3 bend) {
     vec4 k = noised(p * size + bend);
@@ -85,7 +102,8 @@ const stone = /* glsl */ `
     // The moon: weathered outside, and glassy like obsidian where it broke.
     float high = length(vLocal);
     float skin = mix(1.0, smoothstep(2.85, 3.4, high + (n2.x - 0.5) * 0.16), uShell);
-    float glass = 1.0 - skin;
+    // The broken sides are a little fresher, but just as rough.
+    float glass = (1.0 - skin) * 0.22;
     vec3 slope = n1.yzw * 0.22 + n2.yzw * mix(0.26, 0.17, glass) + n3.yzw * f3 * mix(0.24, 0.06, glass) + n4.yzw * f4 * mix(0.15, 0.02, glass) + n5.yzw * f5 * mix(0.07, 0.012, glass);
     // Breaks in glass run in fine shells.
     float shells = sin(length(vLocal - vec3(1.3, 4.1, 2.2)) * 21.0 + n1.x * 9.0);
@@ -106,6 +124,14 @@ const stone = /* glsl */ `
     float w2 = (0.01 + 0.018 * n2.x) * (1.0 - smoothstep(0.08, 0.42, off + (n1.x - 0.5) * 0.5));
     float g2 = w2 > 0.002 ? 1.0 - smoothstep(0.0, w2 + foot, c2.x) : 0.0;
     float groove = max(g1 * 0.8, g2);
+    // Lava rock is full of holes, in patches: large ones, and many small ones between them.
+    float scale = mix(2.6, 1.0, uSeam + uShell);
+    float patch1 = smoothstep(0.25, 0.7, n1.x);
+    vec4 h1 = bubble(vLocal * 3.6 / scale + n2.yzw * 0.03, 0.3 + 0.45 * patch1), h2 = bubble(vLocal * 9.5 / scale + 17.0, 0.35 + 0.5 * patch1);
+    h2.x *= 1.0 - smoothstep(0.03, 0.09, foot / scale);
+    float hole = max(smoothstep(0.0, 0.4, h1.x), smoothstep(0.0, 0.5, h2.x) * 0.85);
+    // The walls of a hole lean inwards.
+    slope += h1.yzw * smoothstep(0.0, 0.12, h1.x) * (1.0 - smoothstep(0.45, 0.9, h1.x)) * 1.1 + h2.yzw * smoothstep(0.0, 0.15, h2.x) * (1.0 - smoothstep(0.5, 0.95, h2.x)) * 0.8;
     slope += c2.yzw * g2 * (1.0 - g2) * 3.0;
     vec3 n = normalize(vTurn * normalize(nl - (slope - nl * dot(slope, nl)) * mix(1.0, 0.5, cut)));
     float grain = 0.5 + 0.5 * n2.x * n3.x + 0.25 * (n4.x - 0.5);
@@ -117,7 +143,9 @@ const stone = /* glsl */ `
     base *= 0.45 + 0.55 * smoothstep(0.2, 0.6, n1.x);
     base *= mix(vec3(0.62, 0.7, 0.9), vec3(0.36, 0.38, 0.46), glass * uShell) / mix(vec3(0.62, 0.7, 0.9), vec3(1.0), uShell);
 
-    base *= uTone * (1.0 - groove * 0.85);
+    // Burnt: warm charcoal, with rusty patches.
+    base *= mix(vec3(1.25, 1.08, 1.0), vec3(1.75, 0.95, 0.72), smoothstep(0.5, 0.75, n2.x) * smoothstep(0.4, 0.7, n1.x));
+    base *= uTone * (1.0 - groove * 0.85) * (1.0 - hole * 0.8) * mix(1.0, 0.5, (1.0 - skin) * uShell);
 
     // The end of the line, and the rest of it.
     vec3 to = uCore - vWorld;
@@ -132,10 +160,10 @@ const stone = /* glsl */ `
     vec3 c = base * blue * max(dot(n, to), 0.0) * open * uPower * 21.0 / (0.8 + d * d * 0.15);
     vec3 h = normalize(to + v);
     float shine = max(dot(n, h), 0.0);
-    c += (blue + 0.15) * mix(pow(shine, 26.0) * 0.55 + pow(shine, 90.0) * 1.8, pow(shine, 60.0) * 0.9 + pow(shine, 420.0) * 12.0, glass) * open * uPower / (1.0 + d * d * 0.16) * (0.25 + grain);
+    c += (blue + 0.15) * mix(pow(shine, 26.0) * 0.55 + pow(shine, 90.0) * 1.8, pow(shine, 60.0) * 0.9 + pow(shine, 420.0) * 12.0, glass) * open * uPower / (1.0 + d * d * 0.16) * (0.25 + grain) * (1.0 - hole) * 0.6;
     // Grains of mica catch the light one by one.
-    float mica = open * shine > 0.3 ? pow(noised(vLocal * 85.0).x, 16.0) : 0.0;
-    c += (blue + 0.4) * mica * pow(shine, 6.0) * open * uPower * 26.0 / (1.0 + d * d * 0.2);
+    float mica = open * shine > 0.3 && hole < 0.1 ? pow(noised(vLocal * 85.0).x, 16.0) : 0.0;
+    c += (blue + 0.4) * mica * pow(shine, 6.0) * open * uPower * 5.0 / (1.0 + d * d * 0.2);
     vec3 ab = uLineB - uLineA;
     vec3 q = uLineA + ab * clamp(dot(vWorld - uLineA, ab) / dot(ab, ab), 0.0, 1.0) - vWorld;
     float e = length(q);
