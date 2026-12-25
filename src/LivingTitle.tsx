@@ -57,7 +57,7 @@ export function LivingTitle({ still }: { still: boolean }) {
 
   return (
     <span ref={title} className="display">
-      <span className="sr-only">Experiences+Interfaces</span>
+      <span className="sr-only">Experiences + Interfaces</span>
       {LINES.map((line, l) => (
         <span key={line} className="line" aria-hidden="true">
             {[...line].map((letter, i) => (

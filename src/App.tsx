@@ -147,7 +147,7 @@ export default function App() {
     if (project) stopShot.current()
     if (project) lenis.current?.stop()
     else lenis.current?.start()
-    document.title = project ? `${project.name}, Alican Tasdemir` : 'Alican Tasdemir, Sr. Designer of Experiences+Interfaces'
+    document.title = project ? `${project.name}, Alican Tasdemir` : 'Alican Tasdemir, Sr. Designer of Experiences + Interfaces'
     if (project) play('open')
     else if (wasOpen.current) play('close')
     wasOpen.current = Boolean(project)
@@ -480,15 +480,25 @@ export default function App() {
               <p className="pitch">
                 I help transform <b>business and user needs</b> into <b>intuitive digital experiences</b> through creative &amp; empathetic UX design.
               </p>
-              <div className="meta">
-                <p className="now">
-                  <i aria-hidden="true" /> Currently at{' '}
-                  <a href="https://www.hcltech.com/" target="_blank" rel="noreferrer">
-                    HCLTech
-                  </a>
-                </p>
-                {has3D && !setup.still && <p className="gesture">{setup.light ? 'Swipe sideways, tap or hold' : 'Move, click or hold'}</p>}
-              </div>
+              <p className="now">
+                <i aria-hidden="true" /> Currently at{' '}
+                <a href="https://www.hcltech.com/" target="_blank" rel="noreferrer">
+                  HCLTech
+                </a>
+              </p>
+              {has3D && !setup.still && (
+                <ul className="gestures" aria-label="Play with the rocks">
+                  <li>
+                    <b>{setup.light ? 'Swipe' : 'Move'}</b> to look around
+                  </li>
+                  <li>
+                    <b>{setup.light ? 'Tap' : 'Click'}</b> to blast the rocks
+                  </li>
+                  <li>
+                    <b>Hold</b> to build my logo
+                  </li>
+                </ul>
+              )}
             </div>
             {has3D && <p className="hint">{setup.still ? 'Scroll to see my work' : 'Scroll to dive in'}</p>}
           </div>

@@ -7,6 +7,8 @@
 /* Everything grows with the screen, so a large monitor isn't full of tiny text. */
 html {
   font-size: clamp(16px, 0.42vw + 10px, 22px);
+  /* Never sideways. */
+  overflow-x: clip;
 }
 
 * {
@@ -274,8 +276,9 @@ main {
   max-width: none;
   display: grid;
   grid-template-columns: auto auto minmax(2rem, 1fr) minmax(0, 23rem);
+  grid-template-rows: 1fr auto;
   grid-template-areas:
-    'name role . .'
+    'name role . about'
     'display display display about';
   align-items: end;
   column-gap: 0.4rem;
@@ -342,7 +345,8 @@ main {
 }
 
 .display .plus {
-  margin: 0 0.03em;
+  /* One space before the word. */
+  margin: 0 0.25em 0 0.03em;
   font-weight: 300;
   animation-name: plus;
   animation-duration: 1.6s;
@@ -380,23 +384,33 @@ main {
   color: #fffdf8;
 }
 
-.meta {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0.2rem 1.5rem;
-  margin-top: 0.9rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid rgb(160 200 255 / 0.28);
+.copy .about p {
+  margin: 0;
+}
+
+.copy .about .now {
+  margin-top: 0.7rem;
   font-size: 0.875rem;
 }
 
-.copy .gesture {
-  color: rgb(243 240 233 / 0.62);
+/* What one can do with the rocks: the gesture, and below it what happens. */
+.gestures {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0.8rem 0 0;
+  padding: 0.75rem 0 0;
+  border-top: 1px solid rgb(160 200 255 / 0.28);
+  list-style: none;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: rgb(243 240 233 / 0.66);
 }
 
-.copy .about p {
-  margin: 0;
+.gestures b {
+  display: block;
+  font-weight: 600;
+  color: #fffdf8;
 }
 
 /* A small light that breathes: here and now. */
@@ -406,17 +420,17 @@ main {
   height: 0.55em;
   margin-right: 0.45em;
   border-radius: 50%;
-  background: var(--line);
+  background: var(--scarlet);
   animation: here 2.4s ease-out infinite;
 }
 
 @keyframes here {
   from {
-    box-shadow: 0 0 0 0 rgb(111 214 255 / 0.7);
+    box-shadow: 0 0 0 0 rgb(255 43 34 / 0.7);
   }
   70%,
   to {
-    box-shadow: 0 0 0 0.6em rgb(111 214 255 / 0);
+    box-shadow: 0 0 0 0.6em rgb(255 43 34 / 0);
   }
 }
 
