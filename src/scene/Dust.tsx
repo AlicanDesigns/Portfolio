@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { AdditiveBlending, Color, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Matrix4, Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector3 } from 'three'
-import { darkAt, pointAlong } from '../journey'
+import { darkAt, HERO, pointAlong } from '../journey'
 import { ride } from './ride'
 
 // The specks in the air. Each one:
@@ -25,6 +25,7 @@ const vertexShader = /* glsl */ `
   uniform float uDark;
   uniform float uShutter;
   uniform float uHero;
+  uniform vec3 uMoon;
   uniform vec2 uScreen;
   uniform vec3 uEye;
   uniform mat4 uBefore;
@@ -91,7 +92,9 @@ const vertexShader = /* glsl */ `
     // In the hero there is one light, and dust shows only where that light is.
     own *= mix(1.0, 0.1, uHero);
     lit = mix(lit, exp(-near * 0.42) * 2.4 + exp(-near * 1.5) * 9.0, uHero);
-    vec3 color = own * (0.5 + glint * 1.6) + line * lit * (0.55 + glint);
+    // Embers around the lava.
+    float ember = uHero * step(0.55, aLook.x) * exp(-dot(p - uMoon, p - uMoon) * 0.05);
+    vec3 color = vec3(1.0, 0.07, 0.02) * ember * (5.0 + glint * 14.0) + own * (0.5 + glint * 1.6) + line * lit * (0.55 + glint);
     // The same light, spread over a larger disc or a longer trail.
     float spread = speck / radius;
     float alpha = max(spread * spread, 0.026) / (1.0 + vLong * 0.35);
@@ -143,6 +146,7 @@ export function Dust({ count, still, keyColor, glowColor }: { count: number; sti
       uDark: { value: 0 },
       uShutter: { value: 0 },
       uHero: { value: 0 },
+      uMoon: { value: new Vector3(...HERO.at) },
       uScreen: { value: new Vector2(1, 1) },
       uEye: { value: new Vector3() },
       uBefore: { value: new Matrix4() },

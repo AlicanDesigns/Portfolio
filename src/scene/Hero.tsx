@@ -30,12 +30,14 @@ const stone = /* glsl */ `
   uniform float uTime;
   uniform float uSeam;
   uniform float uShell;
+  uniform float uHeat;
   uniform vec3 uLineA;
   uniform vec3 uLineB;
   varying vec3 vWorld;
   varying vec3 vLocal;
   varying vec3 vNormalLocal;
   varying mat3 vTurn;
+  varying float vEdge;
   float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
   /** Noise together with its slope. */
   vec4 noised(vec3 x) {
@@ -95,6 +97,8 @@ const stone = /* glsl */ `
     float open = dot(plain, to) > -0.45 ? seen(vWorld + plain * 0.07) : 0.0;
     // White-hot up close, and bluer the further it has to go.
     vec3 blue = mix(vec3(0.05, 0.24, 1.0), vec3(0.42, 0.72, 1.0), exp(-d * 0.6));
+    // Glowing stone takes less of the blue.
+    blue *= mix(1.0, 0.6, glass * uShell);
     vec3 c = base * blue * max(dot(n, to), 0.0) * open * uPower * 21.0 / (0.8 + d * d * 0.15);
     vec3 h = normalize(to + v);
     float shine = max(dot(n, h), 0.0);
@@ -113,11 +117,26 @@ const stone = /* glsl */ `
     float fresnel = 0.05 + 0.95 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
     vec3 mirror = vec3(0.55, 0.75, 1.0) * 1.5 * smoothstep(0.62, 0.9, m.y) * smoothstep(0.9, 0.2, abs(m.x + 0.2)) + vec3(0.08, 0.3, 1.0) * 1.3 * smoothstep(0.35, 0.95, m.x);
     c += mirror * fresnel * mix(0.1, 1.0, glass) * (0.5 + 0.5 * n2.x) * min(uPower + 0.15, 1.3);
-    // Veins that still hold some of the light, strongest where it is close.
+    // Lava. It fills the breaks, shines out of the cracks and runs through the stone in veins.
+    // It creeps along, and a dark crust floats on it.
+    vec3 creep = vec3(uTime * 0.05, -uTime * 0.09, uTime * 0.03);
+    float melt = noised(vLocal * 2.3 + creep + n1.yzw * 0.12).x * 0.65 + noised(vLocal * 6.1 - creep * 1.6 + n2.yzw * 0.08).x * 0.35;
     float vein = 1.0 - abs(noised(vLocal * 1.55 + n2.yzw * 0.05 + 9.0).x * 2.0 - 1.0);
-    float thin = max(foot * 0.7, 0.006);
-    vein = smoothstep(1.0 - thin * 2.2, 1.0 - thin * 0.4, vein) + smoothstep(0.88, 1.0, vein) * 0.045;
-    c += mix(vec3(0.03, 0.2, 1.0), vec3(0.45, 0.8, 1.0), exp(-d * 0.3)) * vein * uShell * mix(0.25, 1.0, glass) * uPower * 7.0 * exp(-d * 0.62) * smoothstep(0.42, 0.68, n1.x);
+    float thin = max(foot * 0.7, 0.01);
+    float line = smoothstep(1.0 - thin * 2.6, 1.0 - thin * 0.4, vein) * smoothstep(0.42, 0.66, n1.x);
+    // At the rim of a plate the distance can come out below zero, and the glow would explode.
+    float rim = max(vEdge, 0.0);
+    float crack = exp(-rim * 26.0) * skin * skin * skin * mix(0.5 + 0.7 * melt, 1.0, skin * skin * skin);
+    float deep = 1.0 - smoothstep(2.4, 3.5, high);
+    // On the broken faces the lava has a dark skin, torn into a net of fine glowing cracks.
+    float net1 = 1.0 - abs(noised(vLocal * 2.1 + n2.yzw * 0.07 + creep * 0.25).x * 2.0 - 1.0);
+    float net2 = 1.0 - abs(noised(vLocal * 4.7 + n3.yzw * 0.03 - creep * 0.3).x * 2.0 - 1.0);
+    float crust = max(smoothstep(0.88, 0.985, net1), smoothstep(0.9, 0.99, net2) * 0.7) * (0.35 + 0.9 * melt);
+    float halo = smoothstep(0.55, 1.0, net1) * 0.12 + smoothstep(0.6, 1.0, net2) * 0.06;
+    float heat = clamp(max(max(line * 0.6, crack * (0.55 + 0.6 * melt)), glass * crust * (0.7 + 0.3 * deep)), 0.0, 1.0);
+    // The same lava as a soft glow on the stone next to it.
+    float warm = exp(-rim * 6.0) * 0.1 * skin + smoothstep(0.86, 1.0, vein) * 0.045 * smoothstep(0.4, 0.66, n1.x) + glass * (halo * (0.5 + melt) + 0.012);
+    c += (mix(vec3(0.7, 0.004, 0.004), vec3(1.0, 0.02, 0.008), heat) * heat * 2.1 + vec3(1.0, 0.16, 0.03) * pow(heat, 7.0) * 0.9 + vec3(0.8, 0.02, 0.012) * warm) * uShell * uHeat;
     // A lamp far behind draws a thin edge around the dark side.
     float edge = pow(1.0 - max(dot(n, v), 0.0), 3.0);
     c += vec3(0.32, 0.52, 1.0) * edge * max(dot(n, normalize(vec3(0.55, 0.62, -0.56))), 0.0) * 0.9;
@@ -131,8 +150,11 @@ const pieceVertex = /* glsl */ `
   varying vec3 vLocal;
   varying vec3 vNormalLocal;
   varying mat3 vTurn;
+  attribute float aEdge;
+  varying float vEdge;
   uniform vec3 uHome;
   void main() {
+    vEdge = aEdge;
     // The pattern runs on from piece to piece, as in one block.
     vLocal = position + uHome;
     vNormalLocal = normal;
@@ -151,7 +173,9 @@ const splinterVertex = /* glsl */ `
   varying vec3 vLocal;
   varying vec3 vNormalLocal;
   varying mat3 vTurn;
+  varying float vEdge;
   void main() {
+    vEdge = 1.0;
     float luck = fract(aAt.x * 3.71 + aAt.y * 1.93);
     float a = uTime * (0.06 + luck * 0.16) + luck * 60.0, b = a * 0.7 + luck * 9.0;
     mat3 turn = mat3(cos(a), 0.0, -sin(a), 0.0, 1.0, 0.0, sin(a), 0.0, cos(a)) * mat3(cos(b), sin(b), 0.0, -sin(b), cos(b), 0.0, 0.0, 0.0, 1.0);
@@ -175,6 +199,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       uCast: cast,
       uCore: { value: new Vector3(...HERO.core) },
       uPower: { value: 0 },
+      uHeat: { value: 0 },
       uTime: { value: 0 },
       uPush: { value: 0 },
       uLineA: { value: new Vector3(...HERO.from) },
@@ -297,6 +322,8 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
         s.apart = Math.max(s.apart + s.speed * (dt / 2), 0)
       }
     shared.uPower.value = lit * (1 + 0.06 * Math.sin(s.age * 2.1) + s.flash * 1.1 + gather * 0.7)
+    // Embers first, then the cracks light up from inside before the moon breaks.
+    shared.uHeat.value = still ? 1 : (0.1 + 0.9 * ease(s.age, 0.8, 2.2)) * (1 + 0.08 * Math.sin(s.age * 1.3) + s.flash * 0.8 + gather * 0.5)
     shared.uPush.value = Math.max(s.apart - 0.46, 0) * 1.6
 
     // The logo in the hollow: small, turned away and out of order, until someone holds.

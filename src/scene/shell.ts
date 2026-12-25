@@ -57,6 +57,8 @@ export function makeShell(detail: number): Plate[] {
     const shape = (rays: BufferGeometry) => {
       const from = rays.attributes.position
       const out = new Float32Array(from.count * 3)
+      // How far every point is from the nearest break: the lava glows there.
+      const edge = new Float32Array(from.count)
       const d = new Vector3()
       const p = new Vector3()
       for (let i = 0; i < from.count; i++) {
@@ -74,6 +76,7 @@ export function makeShell(detail: number): Plate[] {
         const inside = b * b - c + MOON.hollow ** 2
         if (inside > 0 && b < 0) meet(-b - Math.sqrt(inside))
         p.copy(middle).addScaledVector(d, sum ** (-1 / 18))
+        edge[i] = Math.max(Math.min(...walls.map((wall) => -wall.dot(p) / wall.length())), 0)
         // Neighbours share the same noise, so the broken faces still match.
         const [x, y, z] = [p.x, p.y, p.z]
         const push = (o: number) => noise(x * 0.9 + o, y * 0.9, z * 0.9) * 0.17 + noise(x * 2.6, y * 2.6 + o, z * 2.6) * 0.075 + noise(x * 7, y * 7, z * 7 + o) * 0.024
@@ -81,6 +84,7 @@ export function makeShell(detail: number): Plate[] {
       }
       const g = new BufferGeometry()
       g.setAttribute('position', new BufferAttribute(out, 3))
+      g.setAttribute('aEdge', new BufferAttribute(edge, 1))
       g.setIndex(rays.index)
       g.computeVertexNormals()
       return g
@@ -95,7 +99,10 @@ export function makeShell(detail: number): Plate[] {
       const aside = s.clone().addScaledVector(MOUTH, -s.dot(MOUTH)).normalize()
       away.addScaledVector(aside, open * between(3.2, 5)).z *= 0.55
       // The words are at the bottom.
-      if (away.y < 0) away.y *= 0.45
+      if (away.y < 0) {
+        away.y *= 0.1
+        away.x -= open * 0.9
+      }
     }
     return {
       geometry: shape(fine),
