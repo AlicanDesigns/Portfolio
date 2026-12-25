@@ -9,12 +9,13 @@ import { AXLES, locomotive, type Part, WHEEL } from './locomotiveModel'
 import { ride } from './ride'
 import { Chapter, Float, picture, Screen } from './screens'
 
-// Shop Map: lightning burns the tracks of the real map into the ground. A yard
+// Shop Map: the tracks of the real map grow out of the line, which is one of them. A yard
 // full of locomotives rolls into place under the live map, each with the light of
 // its status around it, and one of them follows the line into the tunnel.
 
-/** Where the lightning strikes: in the middle of the yard. */
-const STRIKE: [number, number] = [3, -250]
+/** The main track, where the line lies: [across, along], from the near end to the far one. */
+const MAIN = [[40, 466], [576, 466], [718, 341], [935, 310.5], [1460, 310.5], [1577, 146], [1774, 146]].map(([x, y]) => [onMap(x, y)[0], onMap(x, y)[2]])
+const MAIN_AT = MAIN.slice(1).map(([x, z], i) => `x = mix(x, mix(${MAIN[i][0].toFixed(3)}, ${x.toFixed(3)}, clamp((${MAIN[i][1].toFixed(3)} - z) / ${(MAIN[i][1] - z).toFixed(3)}, 0.0, 1.0)), step(z, ${MAIN[i][1].toFixed(3)}));`).join('\n    ')
 
 const groundVertex = /* glsl */ `
   varying vec2 vUv;
@@ -47,23 +48,25 @@ const groundFragment = /* glsl */ `
     f = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
   }
+  float mainAt(float z) {
+    float x = ${MAIN[0][0].toFixed(3)};
+    ${MAIN_AT}
+    return x;
+  }
   void main() {
     // Red marks the tracks and spots, green the buildings and labels.
     vec4 map = texture2D(uMap, vUv);
-    // The current races outwards from where the lightning struck.
-    float far = distance(vWorld.xz, vec2(${STRIKE.map((n) => n.toFixed(1)).join(', ')})) + (noise(vWorld.xz * 0.35) - 0.5) * 12.0;
-    float drawn = smoothstep(uReach, uReach - 3.0, far);
-    float front = exp(-pow(abs(far - uReach + 3.0) / 3.5, 2.0));
+    // The current spreads from the main track to both sides, first where the camera looks.
+    float far = abs(vWorld.x - mainAt(vWorld.z)) + max(abs(vWorld.z + 250.0) - 14.0, 0.0) * 0.45 + (noise(vWorld.xz * 0.35) - 0.5) * 2.0;
+    float drawn = smoothstep(uReach, uReach - 5.0, far);
+    float front = exp(-pow(abs(far - uReach + 2.5) / 2.6, 2.0)) * uHeat;
     float near = exp(-pow(distance(vWorld, uTip) / 7.0, 2.0));
-    float flicker = 0.7 + 0.3 * sin(uTime * 41.0 + far * 0.7) * sin(uTime * 23.0 - far * 0.3);
     vec3 gold = vec3(1.0, 0.62, 0.17);
-    vec3 hot = vec3(0.55, 1.0, 2.2) * 2.4 * flicker;
-    vec3 track = mix(gold * 0.66, hot, uHeat) + vec3(0.8, 1.4, 2.6) * front;
+    vec3 cool = vec3(0.32, 0.62, 1.25);
+    vec3 track = mix(gold * 0.66, cool, uHeat) + vec3(0.6, 1.0, 1.7) * front;
     vec3 color = track * map.r + vec3(0.42, 0.5, 0.58) * map.g * (0.42 + front);
     color += vec3(0.1, 0.42, 1.0) * near * (0.05 + (map.r + map.g) * 1.4);
     color *= drawn;
-    // The ground is lit up by it for a moment.
-    color += vec3(0.05, 0.1, 0.2) * exp(-far * 0.05) * uHeat * flicker;
     // Faint grid, as on a drawing board.
     vec2 grid = abs(fract(vWorld.xz / 1.3) - 0.5);
     vec2 soft = max(fwidth(vWorld.xz / 1.3), 0.0001);
@@ -101,7 +104,7 @@ function Floor() {
   useFrame(({ clock }) => {
     if (Math.abs(ride.u - 3.5) > 0.7) return
     const u = material.uniforms
-    u.uReach.value = 5 + 150 * MathUtils.smoothstep(ride.u, 3.0, 3.22)
+    u.uReach.value = 70 * MathUtils.smoothstep(ride.u, 3.02, 3.3) ** 1.3
     u.uHeat.value = 1 - MathUtils.smoothstep(ride.u, 3.06, 3.24)
     u.uTime.value = clock.elapsedTime
   })

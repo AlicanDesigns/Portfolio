@@ -2,9 +2,9 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Environment, Lightformer, PerformanceMonitor } from '@react-three/drei'
 import { Bloom, EffectComposer, Noise, ToneMapping, Vignette } from '@react-three/postprocessing'
-import { DepthOfFieldEffect, EffectPass, ToneMappingMode, VignetteEffect } from 'postprocessing'
+import { DepthOfFieldEffect, EffectPass, ToneMappingMode } from 'postprocessing'
 import { Color, MathUtils, PerspectiveCamera, Vector2, Vector3, Vector4 } from 'three'
-import { APOLLO, cameraAt, CHAT, CLIENT_LINE, CLIENTS, darkAt, HERO, flashAt, lampAt, liquidAt, PGE, POLES, QUOTE_GAP, quoteWeight, restAt, scroll, SHOP, SPE, waterAt } from '../journey'
+import { APOLLO, cameraAt, CHAT, CLIENT_LINE, CLIENTS, darkAt, HERO, lampAt, liquidAt, PGE, QUOTE_GAP, quoteWeight, restAt, scroll, SHOP, SPE, THREAD, threadAt, threadShapes, threadSides, waterAt } from '../journey'
 import { Apollo } from './Apollo'
 import { Atmosphere } from './Atmosphere'
 import { Clients } from './Clients'
@@ -32,6 +32,8 @@ const FOCUS: [number, number, Vector3][] = [
 ]
 
 const HERO_AT = new Vector3(...HERO.at)
+
+const leanAt = (u: number) => Math.sin(u * Math.PI * 2) * MathUtils.lerp(0.07, 0.035, MathUtils.smoothstep(u, 1, 2))
 
 function CameraRig({ still }: { still: boolean }) {
   const sway = useMemo(() => ({ x: 0, y: 0 }), [])
@@ -97,7 +99,7 @@ function CameraRig({ still }: { still: boolean }) {
     }
     camera.lookAt(ride.look)
     // Lean into the ride a little, like a camera on a rail.
-    if (!still) camera.rotateZ(Math.sin(ride.u * Math.PI * 2) * MathUtils.lerp(0.07, 0.035, MathUtils.smoothstep(ride.u, 1, 2)))
+    if (!still) camera.rotateZ(leanAt(ride.u))
 
     // Narrow screens see a wider angle, so the objects still fit.
     const lens = camera as PerspectiveCamera
@@ -132,8 +134,11 @@ function Effects({ still, small, simple }: { still: boolean; small: boolean; sim
     if (blurring) blurring.pass.enabled = !simple
   }, [blurring, simple])
 
-  const vignette = useRef<VignetteEffect>(null)
-  const light = useMemo(() => ({ place: new Vector3(), at: new Vector2(0.5, 0.5), color: new Color(), lamp: new Vector4(), lampOn: new Vector2() }), [])
+  const twin = useMemo(() => {
+    const spots = [0, 1].map(() => Array.from({ length: THREAD }, () => new Vector2()))
+    return { ghost: new PerspectiveCamera(), base: new Vector3(), look: new Vector3(), place: new Vector3(), spots }
+  }, [])
+  const light = useMemo(() => ({ place: new Vector3(), color: new Color(), thread: Array.from({ length: THREAD }, () => new Vector2()), threadOn: new Vector3(), lamp: new Vector4(), lampOn: new Vector2() }), [])
   useFrame(({ clock, camera }) => {
     if (blurring) {
       // In the yard both the screen at the back and the locomotives in front should be sharp.
@@ -143,15 +148,27 @@ function Effects({ still, small, simple }: { still: boolean; small: boolean; sim
     // The way to the first project keeps its own, stronger streak. Later there are designs to read.
     const most = ride.u < 2 ? 0.2 * (1 - ride.calm) : 0.15 * (1 - ride.calm * 0.7)
     const streak = still ? 0 : MathUtils.clamp((ride.speed - 0.03) * 1.7, 0, most)
-    // The lightning sits on the last tower.
-    const flash = still ? null : flashAt(ride.u)
-    if (flash && flash.power > 0) {
-      const { place, at, color } = light
-      if (flash.before) place.set(...POLES[4]).project(camera)
-      else place.set(0, 0, 0)
-      color.set('#9fd4ff')
-      at.set(MathUtils.clamp(place.x, -2, 2) * 0.5 + 0.5, MathUtils.clamp(place.y, -2, 2) * 0.5 + 0.5)
-    }
+    // The line as it looks from both sides of the cut, and on its way from one shape to the other.
+    const thread = still ? null : threadAt(ride.u)
+    if (thread) {
+      const { ghost, base, look, place, spots } = twin
+      ghost.projectionMatrix.copy(camera.projectionMatrix)
+      cameraAt(ride.u, base, look, ride.narrow)
+      const sway = base.subVectors(camera.position, base)
+      threadSides(ride.u).forEach((u, side) => {
+        cameraAt(u, ghost.position, look, ride.narrow)
+        ghost.position.add(sway)
+        ghost.lookAt(look)
+        ghost.rotateZ(leanAt(u))
+        ghost.updateMatrixWorld()
+        threadShapes[side].forEach((point, i) => {
+          place.copy(point).project(ghost)
+          spots[side][i].set(place.x * 0.5 + 0.5, place.y * 0.5 + 0.5)
+        })
+      })
+      light.thread.forEach((spot, i) => spot.lerpVectors(spots[0][i], spots[1][i], thread.swing))
+      light.threadOn.set(thread.on, thread.dark, thread.swing)
+    } else light.threadOn.set(0, 0, 0)
     const lamp = still ? null : lampAt(ride.u)
     if (lamp) {
       const { place, color } = light
@@ -166,18 +183,15 @@ function Effects({ still, small, simple }: { still: boolean; small: boolean; sim
       color.set('#ffe9c4').lerp(MOONLIGHT, MathUtils.smoothstep(ride.u, CHAT - 0.015, CHAT + 0.03))
       light.lampOn.set(lamp.on, lamp.dark)
     } else light.lampOn.set(0, 0)
-    // A light this bright has no dark corners.
-    if (vignette.current) vignette.current.darkness = 0.78 * (1 - MathUtils.smoothstep(flash?.power ?? 0, 0.4, 0.95))
     lens.set({
       liquid: still ? 0 : liquidAt(ride.u),
       water: still ? 0 : waterAt(ride.u),
       ember: MathUtils.smoothstep(ride.u, 5.97, 6.05),
-      flash: flash?.power ?? 0,
-      lightning: !!flash,
+      thread: light.thread,
+      threadOn: light.threadOn,
       lamp: light.lamp,
       lampOn: light.lampOn,
-      flashAt: light.at,
-      flashColor: light.color,
+      lampColor: light.color,
       dark: still ? 0 : darkAt(ride.u),
       streak,
       clock: clock.elapsedTime,
@@ -191,7 +205,7 @@ function Effects({ still, small, simple }: { still: boolean; small: boolean; sim
       <primitive object={lensPass} />
       <Bloom mipmapBlur intensity={0.95} luminanceThreshold={1} luminanceSmoothing={0.3} radius={0.86} />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-      <Vignette ref={vignette} offset={0.22} darkness={0.78} />
+      <Vignette offset={0.22} darkness={0.78} />
       <Noise premultiply opacity={0.14} />
     </EffectComposer>
   )

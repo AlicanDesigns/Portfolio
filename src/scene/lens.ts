@@ -1,11 +1,12 @@
 import { Effect, EffectAttribute } from 'postprocessing'
-import { Color, Uniform, Vector2, Vector4 } from 'three'
+import { Color, Uniform, Vector2, Vector3, Vector4 } from 'three'
+import { THREAD } from '../journey'
 
 // Everything the "camera lens" does to the finished picture:
 // - streaks outwards when the ride is fast
 // - splits colours slightly towards the edges
 // - bends the image like liquid as the camera falls into the black hole
-// - throws lightning over it, and hides the change of place in the dark behind
+// - darkens all but the line, which swings round from a power line into a rail
 // - darkens all but the headlight, which becomes the moon
 // - lets water rise and fall over it
 // - darkens all but the line inside the guitar
@@ -13,8 +14,9 @@ const shader = /* glsl */ `
   uniform float uLiquid;
   uniform float uClock;
   uniform float uStreak;
-  uniform vec4 uFlash;
-  uniform vec3 uFlashColor;
+  uniform vec2 uThread[THREAD];
+  uniform vec3 uThreadOn;
+  uniform vec3 uLampColor;
   uniform vec4 uLamp;
   uniform vec2 uLampOn;
   uniform vec2 uWater;
@@ -121,35 +123,26 @@ const shader = /* glsl */ `
     float bright = max(sum.r, max(sum.g, sum.b));
     sum *= mix(1.0, 0.06 + smoothstep(0.35, 1.7, bright), uDark);
     if (uWater.x > 0.001) sum = mix(sum, below(uv, surface, sum), under) + rim(uv, surface);
-    if (uFlash.z > 0.001) {
-      vec2 at = (uv - uFlash.xy) * vec2(aspect, 1.0);
-      float p = uFlash.z;
-      // At its strongest the light fills the middle of the picture, so nothing jumps at the cut.
-      at = mix(at, (uv - 0.5) * vec2(aspect, 1.0), smoothstep(0.55, 0.9, p));
-      float far = length(at);
-      // The light starts as a point and throws a flat streak.
-      // The sky goes black behind the bolts. That hides the cut, and no white screen hurts the eyes.
-      sum *= 1.0 - 0.985 * smoothstep(0.45, 0.88, p);
-      float reach = 0.015 + p * p * 0.075;
-      float glow = p * (exp(-far / reach) * 5.0 + exp(-abs(at.y) / (0.004 + p * p * 0.012)) * exp(-abs(at.x) * (1.6 - p)) * 1.6);
-      sum += uFlashColor * glow;
-      if (uFlash.w > 0.5) {
-        // Bolts that shoot out of the tower and split on their way.
-        float strike = floor(uClock * 9.0);
-        for (int i = 0; i < 7; i++) {
-          float n = float(i);
-          float dir = n * 0.897 + hash1(vec2(n, strike)) * 0.7;
-          vec2 q = mat2(cos(dir), -sin(dir), sin(dir), cos(dir)) * at;
-          float jag = (hash1(vec2(floor(q.x * 9.0), n + strike)) - 0.5) * (1.0 - fract(q.x * 9.0)) + (hash1(vec2(floor(q.x * 9.0) + 1.0, n + strike)) - 0.5) * fract(q.x * 9.0);
-          float fine = (hash1(vec2(floor(q.x * 37.0), n * 3.0 + strike)) - 0.5) * (1.0 - fract(q.x * 37.0)) + (hash1(vec2(floor(q.x * 37.0) + 1.0, n * 3.0 + strike)) - 0.5) * fract(q.x * 37.0);
-          float off = abs(q.y - (jag * 0.16 + fine * 0.035) * smoothstep(0.0, 0.12, q.x));
-          // Thinner and fainter towards the end, so nothing stops abruptly.
-          float reach2 = p * 1.7;
-          float tip = smoothstep(reach2, reach2 * 0.35, q.x) * smoothstep(-0.02, 0.02, q.x);
-          float bolt = tip * (0.0024 / (off + 0.0007) * smoothstep(0.12, 0.0, off) + exp(-off * 34.0) * 0.4 * tip);
-          sum += uFlashColor * bolt * smoothstep(0.05, 0.3, p) * 1.5;
-        }
+    if (uThreadOn.x + uThreadOn.y > 0.001) {
+      // How far it is to the line, and where along it that is.
+      float far = 9.0, along = 0.0;
+      vec2 p = uv * vec2(aspect, 1.0);
+      for (int i = 0; i < THREAD - 1; i++) {
+        vec2 a = uThread[i] * vec2(aspect, 1.0), b = uThread[i + 1] * vec2(aspect, 1.0) - a;
+        float k = clamp(dot(p - a, b) / max(dot(b, b), 1e-8), 0.0, 1.0);
+        float d = length(p - a - b * k);
+        if (d < far) { far = d; along = (float(i) + k) / float(THREAD - 1); }
       }
+      // The dark closes in on the line, and later opens from it.
+      float open = mix(2.4, 0.05, 1.0 - pow(1.0 - uThreadOn.y, 2.2));
+      sum *= 1.0 - smoothstep(open * 0.2, open, far) * smoothstep(0.0, 0.25, uThreadOn.y);
+      sum *= 1.0 - smoothstep(0.7, 0.97, uThreadOn.y);
+      // One surge of current runs along it while it turns.
+      float head = mix(-0.15, 1.15, uThreadOn.z);
+      float surge = exp(-pow((along - head) / 0.09, 2.0)) * smoothstep(0.0, 0.1, uThreadOn.z) * smoothstep(1.0, 0.9, uThreadOn.z);
+      float core = smoothstep(mix(0.0046, 0.0029, uThreadOn.z), mix(0.0022, 0.0012, uThreadOn.z), far);
+      float air = exp(-far * 95.0) * 0.42 + exp(-far * 17.0) * (0.075 + surge * 0.12);
+      sum += (vec3(0.75, 0.92, 1.15) * core * (2.0 + surge * 3.0) + vec3(0.12, 0.42, 1.0) * air * (1.0 + surge)) * uThreadOn.x;
     }
     if (uLampOn.x + uLampOn.y > 0.001) {
       vec2 at = (uv - uLamp.xy) * vec2(aspect, 1.0);
@@ -163,8 +156,8 @@ const shader = /* glsl */ `
       float halo = exp(-outside / (r * 0.7)) * 0.42 + exp(-outside / (r * 3.0)) * 0.1;
       // The flat streak belongs to the headlight only.
       float flare = exp(-abs(at.y) / 0.0035) * exp(-abs(at.x) * 3.2) * uLamp.w;
-      sum = mix(sum, uFlashColor * (1.5 - 0.35 * far / r), disc * uLampOn.x);
-      sum += uFlashColor * (halo * (1.0 - disc) + flare * 0.9) * uLampOn.x;
+      sum = mix(sum, uLampColor * (1.5 - 0.35 * far / r), disc * uLampOn.x);
+      sum += uLampColor * (halo * (1.0 - disc) + flare * 0.9) * uLampOn.x;
     }
     // Fully opaque, or the untouched picture would show through.
     outputColor = vec4(sum, 1.0);
@@ -180,11 +173,10 @@ type LensState = {
   /** How high the water stands, and how far it has turned from green to red. */
   water: number
   ember: number
-  /** Strength of the light, and where on the picture it is, from 0 to 1. */
-  flash: number
-  lightning: boolean
-  flashAt: Vector2
-  flashColor: Color
+  /** The line between the towers and the tracks: its shape on the picture, how clear it is, how dark the rest, how far it has turned. */
+  thread: Vector2[]
+  threadOn: Vector3
+  lampColor: Color
   /** The headlight that becomes the moon: its place, size and streak, how clear it is, and how dark the rest. */
   lamp: Vector4
   lampOn: Vector2
@@ -194,9 +186,11 @@ export class LensEffect extends Effect {
   constructor() {
     super('LensEffect', shader, {
       attributes: EffectAttribute.CONVOLUTION,
+      defines: new Map([['THREAD', String(THREAD)]]),
       uniforms: new Map<string, Uniform>([
-        ['uFlash', new Uniform(new Vector4())],
-        ['uFlashColor', new Uniform(new Color())],
+        ['uThread', new Uniform(Array.from({ length: THREAD }, () => new Vector2()))],
+        ['uThreadOn', new Uniform(new Vector3())],
+        ['uLampColor', new Uniform(new Color())],
         ['uLamp', new Uniform(new Vector4())],
         ['uLampOn', new Uniform(new Vector2())],
         ['uWater', new Uniform(new Vector2())],
@@ -209,12 +203,13 @@ export class LensEffect extends Effect {
     })
   }
 
-  set({ liquid, dark, streak, clock, heading, water, ember, flash, lightning, flashAt, flashColor, lamp, lampOn }: LensState) {
+  set({ liquid, dark, streak, clock, heading, water, ember, thread, threadOn, lampColor, lamp, lampOn }: LensState) {
     this.uniforms.get('uLamp')!.value.copy(lamp)
     this.uniforms.get('uLampOn')!.value.copy(lampOn)
     this.uniforms.get('uWater')!.value.set(water, ember)
-    this.uniforms.get('uFlash')!.value.set(flashAt.x, flashAt.y, flash, lightning ? 1 : 0)
-    this.uniforms.get('uFlashColor')!.value.copy(flashColor)
+    this.uniforms.get('uThread')!.value = thread
+    this.uniforms.get('uThreadOn')!.value.copy(threadOn)
+    this.uniforms.get('uLampColor')!.value.copy(lampColor)
     this.uniforms.get('uDark')!.value = dark
     this.uniforms.get('uHeading')!.value.copy(heading)
     this.uniforms.get('uLiquid')!.value = liquid

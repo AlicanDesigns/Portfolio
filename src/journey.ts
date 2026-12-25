@@ -36,7 +36,7 @@ export const CHAPTERS = [
  * to the next, like a shot in a film: [moment, seconds it takes to get there].
  */
 export const STATIONS: [number, number][] = [
-  [0, 0], [LANDING, 2.7], [2.74, 2.6], [3.42, 3.6], [3.66, 1.3], [4.24, 3.6], [4.54, 1.7], [4.76, 1.7],
+  [0, 0], [LANDING, 2.7], [2.74, 2.6], [3.42, 4.6], [3.66, 1.3], [4.24, 3.6], [4.54, 1.7], [4.76, 1.7],
   [5.28, 3.4], [5.58, 1.4], [6.42, 3.6], [7.42, 3.6], [8.45, 2.6], [9.95, 4.2],
 ]
 
@@ -259,11 +259,11 @@ const cameraKeys = smoothKeys([
   [2.2, -5.6, -17.6, -87.6, 1.9, -17.4, -112],
   [2.3, -4.4, -17.9, -88.4, 1.8, -17.7, -112],
   [2.74, 0, -17.8, -90.5, 1.8, -17.8, -112],
-  // After the current, up to the last tower. The lightning there covers a cut.
+  // After the current, up to the last tower. There the line covers a cut.
   [2.88, 14, -14.6, -106, 27, -12.6, -131],
   [2.97, 24.5, -11.6, -118, 30, -12.2, -131],
   [2.992, 26, -11.5, -120, 30, -12.2, -131],
-  // Shop Map: high above the tracks that the lightning has drawn, then down into the yard
+  // Shop Map: high above the tracks that grow out of the line, then down into the yard
   [3.008, 2, 22, -242, 2, -26, -249],
   [3.08, 2.4, 14, -240, 2.6, -26, -250],
   [3.24, 4, -13, -229, 4, -25, -252],
@@ -392,7 +392,7 @@ export function colourAt(u: number) {
 
 // Every place is entered through something that belongs to the one before it:
 // - the line leads through the logo in the hero, and down into the valley of PGE
-// - lightning from the last tower draws the tracks of the Shop Map
+// - the city goes dark until only the line is left, which swings round and becomes the first rail of the Shop Map
 // - a railway tunnel leads to the locomotive
 // - the headlight of the locomotive becomes the moon over the AI booking sea
 // - under water, the voice becomes a guitar string
@@ -404,14 +404,29 @@ export function liquidAt(u: number) {
   if (u < 1.4) return 0.6 * MathUtils.smoothstep(u, 0.5, 0.66) * (1 - MathUtils.smoothstep(u, 0.66, 0.95))
   return 0
 }
-/** The lightning. Its bolts reach over the whole picture while all else is dark. */
-export function flashAt(u: number): { power: number; before: boolean } | null {
-  if (Math.abs(u - SHOP) < 0.16) {
-    const t = u - SHOP
-    return { power: MathUtils.smoothstep(t, -0.11, -0.012) * (1 - MathUtils.smoothstep(t, 0.012, 0.1)), before: t < 0 }
+/**
+ * A cut from the power line to the railway: all falls dark but the line, it swings
+ * round, and where it comes to rest it is a rail.
+ */
+export function threadAt(u: number) {
+  const t = u - SHOP
+  if (Math.abs(t) > 0.2) return null
+  return {
+    /** How much of the line is drawn over the picture. */
+    on: MathUtils.smoothstep(t, -0.1, -0.06) * (1 - MathUtils.smoothstep(t, 0.07, 0.15)),
+    dark: MathUtils.smoothstep(t, -0.12, -0.03) * (1 - MathUtils.smoothstep(t, 0.022, 0.17)),
+    /** 0 on the towers, 1 on the ground. */
+    swing: MathUtils.smootherstep(t, -0.04, 0.034),
   }
-  return null
 }
+/** The two shapes it takes: the last stretch of the wire, and the main track from the near end to the far one. */
+export const THREAD = 32
+export const threadShapes = (() => {
+  const shape = (from: number, to: number) => Array.from({ length: THREAD }, (_, i) => pointAlong(MathUtils.lerp(from, to, i / (THREAD - 1)), new Vector3()))
+  return [shape(along('pole3'), along('pole4')), shape(along('mapStart') + 12, along('mapStart') + 88)]
+})()
+/** The camera on either side of the cut. */
+export const threadSides = (u: number): [number, number] => [Math.min(u, SHOP - 0.008), Math.max(u, SHOP + 0.008)]
 /**
  * A cut from one round light to another: all falls dark around the headlight of
  * the locomotive, until only its disc is left, and that disc is the moon.

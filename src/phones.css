@@ -99,7 +99,8 @@
 }
 
 [data-night='both'] .ph-edge {
-  visibility: visible;
+  /* Hidden together with its phone. */
+  visibility: inherit;
   position: absolute;
   inset: 0;
   background: linear-gradient(90deg, #6fd0ff00, #9fe3ff 45%, #fff 50%, #9fe3ff 55%, #6fd0ff00);
