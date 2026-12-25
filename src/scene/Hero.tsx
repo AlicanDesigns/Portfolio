@@ -4,6 +4,8 @@ import { type CubeTexture, Euler, Group, InstancedBufferAttribute, InstancedBuff
 import { HERO } from '../journey'
 import { play } from '../sound'
 import { touch } from '../touch'
+import { cracks } from './cracks'
+import { makeSmoke } from './smoke'
 import { Beams } from './beams'
 import { makeShell, MOUTH } from './shell'
 import { makePieces, makeSplinters } from './fragments'
@@ -40,35 +42,13 @@ const stone = /* glsl */ `
   varying mat3 vTurn;
   varying float vEdge;
   varying vec3 vWay;
-  /** How far down the lava is. */
-  const float DEEP = 0.34;
-  float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-  /** Noise together with its slope. */
-  vec4 noised(vec3 x) {
-    vec3 i = floor(x), w = fract(x);
-    vec3 u = w * w * w * (w * (w * 6.0 - 15.0) + 10.0), du = 30.0 * w * w * (w * (w - 2.0) + 1.0);
-    float a = hash(i), b = hash(i + vec3(1, 0, 0)), c = hash(i + vec3(0, 1, 0)), d = hash(i + vec3(1, 1, 0));
-    float e = hash(i + vec3(0, 0, 1)), f = hash(i + vec3(1, 0, 1)), g = hash(i + vec3(0, 1, 1)), h = hash(i + vec3(1, 1, 1));
-    float k1 = b - a, k2 = c - a, k3 = e - a, k4 = a - b - c + d, k5 = a - c - e + g, k6 = a - b - e + f, k7 = -a + b + c - d + e - f - g + h;
-    return vec4(a + k1 * u.x + k2 * u.y + k3 * u.z + k4 * u.x * u.y + k5 * u.y * u.z + k6 * u.z * u.x + k7 * u.x * u.y * u.z,
-      du * vec3(k1 + k4 * u.y + k6 * u.z + k7 * u.y * u.z, k2 + k5 * u.z + k4 * u.x + k7 * u.z * u.x, k3 + k6 * u.x + k5 * u.y + k7 * u.x * u.y));
-  }
-  /** How far down the eye gets into a crack before it meets a wall: 0 at the top, 1 at the bottom. The walls lean in. */
+  uniform float uSeal;
+${cracks}  /** How far down the eye gets into a crack before it meets a wall: 0 at the top, 1 at the bottom. The walls lean in. */
   float fall(float side, float drift, float wide) {
     float lean = wide * 0.6 / DEEP, t = DEEP;
     if (lean + drift > 0.0) t = min(t, (wide - side) / (lean + drift));
     if (lean - drift > 0.0) t = min(t, (wide + side) / (lean - drift));
     return clamp(t / DEEP, 0.0, 1.0);
-  }
-  /** A crack through the stone: how far away it is, and which way. */
-  vec4 cleft(vec3 p, vec3 up, float size, vec3 bend) {
-    vec4 k = noised(p * size + bend);
-    float side = k.x * 2.0 - 1.0;
-    vec3 way = k.yzw * 2.0 * size * sign(side);
-    // Measured along the surface. Where a crack would run flat under it, there is none.
-    way -= up * dot(way, up);
-    float steep = length(way) / size;
-    return vec4(abs(side) / (max(steep, 0.01) * size) + (1.0 - smoothstep(0.15, 0.5, steep)) * 0.2, way / (max(steep, 0.55) * size));
   }
   /** How much of the light gets here: many looks at the shadow picture, for a soft edge. */
   float seen(vec3 p) {
@@ -113,11 +93,13 @@ const stone = /* glsl */ `
     vec3 rise = (vWay - nl * dot(vWay, nl)) * uShell;
     // The break is wide in some places and almost shut in others.
     float w1 = 0.055 + 0.085 * smoothstep(0.35, 0.75, n1.x);
-    float g1 = (1.0 - smoothstep(w1 * 0.45, w1 + foot, rough)) * outer;
+    // Once the pieces have come apart it is no crack any more, but an edge: the lava there goes out.
+    w1 *= uSeal;
+    float g1 = (1.0 - smoothstep(w1 * 0.75, w1 + foot, rough)) * outer * smoothstep(0.0, 0.3, uSeal);
     // Finer cracks branch off from it, and end inside the stone.
-    vec4 c2 = cleft(vLocal, nl, 1.25, jag * 1.2 + 31.0);
-    float w2 = (0.03 + 0.046 * n2.x) * (1.0 - smoothstep(0.08, 0.45, off + (n1.x - 0.5) * 0.5));
-    float g2 = w2 > 0.004 ? 1.0 - smoothstep(w2 * 0.45, w2 + foot, c2.x) : 0.0;
+    vec4 c2 = branch(vLocal, nl, jag);
+    float w2 = branchWidth(off, n1.x, n2.x) * outer;
+    float g2 = w2 > 0.004 ? 1.0 - smoothstep(w2 * 0.75, w2 + foot, c2.x) : 0.0;
     float groove = max(g1, g2);
     // The walls of a crack fall away steeply.
     slope += c2.yzw * g2 * (1.0 - g2) * 2.6 + rise * g1 * (1.0 - g1) * 2.4;
@@ -164,12 +146,10 @@ const stone = /* glsl */ `
     // Lava. It is at the bottom of the breaks and their branches and nowhere else. The near wall hides a part of it.
     float down = max(-dot(sight, nl), 0.35);
     float depth = max(g1 > 0.0 ? fall(min(rough, w1), dot(rise, sight) / down, w1) : 0.0, g2 > 0.0 ? fall(min(c2.x, w2), dot(c2.yzw, sight) / down, w2) : 0.0);
-    // It flows: slowly in large tongues, faster in small ones, and now and then it swells.
-    vec3 flow = vec3(uTime * 0.16, -uTime * 0.26, uTime * 0.1);
-    float melt = noised(floor3 * 2.1 + flow).x * 0.62 + noised(floor3 * 6.3 + flow * 2.3 + 9.0).x * 0.38;
+    // It flows, and now and then it swells.
     float swell = 0.78 + 0.22 * sin(uTime * 0.85 + n1.x * 11.0 + vLocal.y * 1.3);
     // Dark crust drifts on it. Only where it is torn open is the lava bright.
-    float torn = smoothstep(0.4, 0.66, melt) * swell;
+    float torn = tornAt(floor3, uTime) * swell;
     float pool = smoothstep(0.86, 1.0, depth) * groove;
     float heat = clamp(pool * (0.16 + 0.8 * torn), 0.0, 1.0);
     c += mix(vec3(0.42, 0.006, 0.003), vec3(1.0, 0.1, 0.014), heat * heat) * heat * 1.05 * uShell * uHeat;
@@ -265,6 +245,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       uPush: { value: 0 },
       uBurst: { value: 0 },
       uTone: { value: 1 },
+      uSeal: { value: 1 },
       uMoon: { value: new Vector3(...HERO.at) },
       uMouth: { value: MOUTH },
       uLineA: { value: new Vector3(...HERO.from) },
@@ -275,7 +256,8 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       return { ...piece, mesh, shove: new Vector3() }
     })
     const plates = makeShell(few ? 12 : 20).map((plate) => {
-      const mesh = new Mesh(plate.geometry, new ShaderMaterial({ uniforms: { ...shared, uHome: { value: plate.home }, uSeam: { value: 0 }, uShell: { value: 1 } }, vertexShader: pieceVertex, fragmentShader: stone }))
+      const mesh = new Mesh(plate.geometry, new ShaderMaterial({ uniforms: { ...shared, uHome: { value: plate.home }, uSeam: { value: 0 }, uShell: { value: 1 }, uSeal: { value: 1 } }, vertexShader: pieceVertex, fragmentShader: stone }))
+      mesh.add(makeSmoke(plate, shared, few ? 10 : 20))
       return { ...plate, mesh, shove: new Vector3() }
     })
     // Larger splinters, and many small rocks.
@@ -406,6 +388,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     plates.forEach(({ mesh, home, away, axis, turn, shove }, i) => {
       const out = (s.apart / 0.46) * (1 + whole * 1.5)
       mesh.position.set(...HERO.at).add(home).addScaledVector(away, out)
+      ;(mesh.material as ShaderMaterial).uniforms.uSeal.value = 1 - ease(away.length() * out + whole * 2, 0.12, 0.6)
       // Held open, every plate leaves room for what is inside.
       mesh.position.addScaledVector(tools.way.copy(home).setZ(home.z * 0.4).normalize(), whole * 2.1)
       mesh.position.y += Math.sin(s.age * 0.4 + i * 1.7) * 0.05 * Math.min(s.apart, 1)
