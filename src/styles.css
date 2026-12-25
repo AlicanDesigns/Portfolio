@@ -1,6 +1,7 @@
 :root {
   --edge: clamp(1.25rem, 2.6vw, 2.5rem);
   --line: #6fd6ff;
+  --scarlet: #ff2b22;
 }
 
 /* Everything grows with the screen, so a large monitor isn't full of tiny text. */
@@ -319,6 +320,7 @@ main {
   font-size: clamp(2.75rem, 4.7vw, 7rem);
   line-height: 0.98;
   letter-spacing: -0.045em;
+  color: var(--scarlet);
 }
 
 .line {
@@ -420,10 +422,6 @@ main {
 
 #intro .copy > .hint {
   display: none;
-}
-
-.plus {
-  color: var(--line);
 }
 
 h1,
