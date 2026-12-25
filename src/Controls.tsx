@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { isMuted, loudness, onMuted, play, setMuted, wakeSound } from './sound'
 
-// The two controls at the top hold real 3D objects, each drawn by a small shader.
-// - The version toggle: for Magic a glass sphere with light flowing inside and a skin of
-//   points; for Classic a flat white tile with the same points in a grid. In between it
-//   is a liquid that pours itself from one side to the other.
-// - The sound switch: a drop of magnetic liquid metal. It grows spikes with every sound
-//   the site really makes. Muted, it melts into a still puddle.
+// The two controls at the top.
+// - The version toggle: one thread of light, like the line that runs through the site. For
+//   Magic it is a knot that turns in space, for Classic a flat square. Switching pulls the
+//   thread from one to the other, and an edge of light wipes the new version in. Both
+//   versions live in the same page, so nothing has to load again.
+// - The sound switch: a drop of magnetic liquid metal, drawn by a small shader. It grows
+//   spikes with every sound the site really makes. Muted, it melts into a still puddle.
 
 const VERSIONS = [
   { name: 'Magic', tip: 'The full 3D experience.' },
@@ -18,15 +20,7 @@ const ease = (t: number) => t * t * (3 - 2 * t)
 const clamp = (n: number) => Math.min(Math.max(n, 0), 1)
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
-/** From the hot light of the hero to its blue. */
-const HUES = [[255, 146, 84], [255, 84, 128], [168, 104, 255], [96, 160, 255]]
-function hue(t: number, pale = 0) {
-  const k = clamp(t) * 2.999
-  const i = Math.floor(k)
-  return HUES[i].map((c, j) => Math.round(mix(mix(c, HUES[i + 1][j], k - i), [243, 240, 233][j], pale))).join(' ')
-}
-
-/** What both objects share: noise-free flowing colours, a studio to reflect, and the march. */
+/** Noise-free flowing colours, a studio to reflect, and the march. */
 const head = /* glsl */ `
 precision highp float;
 uniform vec2 uSize;
@@ -59,105 +53,6 @@ vec3 studio(vec3 d) {
   return c;
 }
 `
-
-const swarm = /* glsl */ `
-uniform float uM;
-uniform float uLure;
-uniform float uSpin;
-const float AX = -1.12;
-const float BX = 1.12;
-
-float map(vec3 p) {
-  float leave = smoothstep(0.05, 0.62, uM), land = smoothstep(0.42, 0.95, uM);
-  float breath = 1.0 + 0.02 * sin(uTime * 1.6);
-  float ra = (1.0 - leave) * breath, rb = land;
-  float d = 9.0;
-  if (ra > 0.03) d = length(p - vec3(AX, 0.0, 0.0)) - ra;
-  if (rb > 0.03) {
-    vec3 q = p - vec3(BX, 0.0, 0.0);
-    q.xz *= turn(uMouse.x * 0.45 + sin(uTime * 0.8) * 0.12);
-    q.yz *= turn(-uMouse.y * 0.4);
-    vec3 b = abs(q) - vec3(0.62, 0.62, 0.1) * rb;
-    d = melt(d, length(max(b, 0.0)) + min(max(b.x, max(b.y, b.z)), 0.0) - 0.14 * rb, 0.5 * (1.0 - land) + 0.01);
-  }
-  // What pours over, and what already leans that way when the mouse is on the other name.
-  float over = sin(3.14159 * clamp((uM - 0.02) / 0.96, 0.0, 1.0));
-  if (over > 0.05) d = melt(d, length((p - vec3(mix(AX, BX, smoothstep(0.1, 0.8, uM)), 0.16 * over * sin(uTime * 9.0), 0.0)) * vec3(0.72, 1.0, 1.0)) - 0.62 * over, 0.7);
-  if (uLure > 0.05) {
-    float side = uM < 0.5 ? 1.0 : -1.0;
-    d = melt(d, length(p - vec3((uM < 0.5 ? AX : BX) + side * (0.55 + 0.62 * uLure), 0.07 * sin(uTime * 6.0), 0.0)) - 0.3 * uLure, 0.6);
-  }
-  return d;
-}
-
-/** Points of light on the skin of the sphere. */
-float skin(vec3 n) {
-  float band = floor(asin(clamp(n.y, -1.0, 1.0)) * 5.1 + 0.5);
-  float lat = band / 5.1;
-  float many = max(floor(cos(lat) * 32.0 * 0.62), 1.0);
-  float lon = atan(n.z, n.x) / 6.28318 * many + band * 0.37;
-  vec2 cell = vec2((fract(lon) - 0.5) / many * 6.28318 * cos(lat), asin(clamp(n.y, -1.0, 1.0)) - lat);
-  float twinkle = 0.55 + 0.45 * sin(floor(lon) * 4.7 + band * 2.3 + uTime * 2.6);
-  return smoothstep(0.062, 0.02, length(cell)) * twinkle;
-}
-
-void main() {
-  vec2 uv = (gl_FragCoord.xy - uSize * 0.5) / uUnit;
-  vec3 ro = vec3(uv, 3.0), rd = vec3(0.0, 0.0, -1.0);
-  float t = 1.6, near = 9.0;
-  bool hit = false;
-  for (int i = 0; i < 56; i++) {
-    float d = map(ro + rd * t);
-    near = min(near, d);
-    if (d < 0.002) { hit = true; break; }
-    t += d * 0.8;
-    if (t > 4.6) break;
-  }
-  // The light it throws on the glass around it.
-  float classic = smoothstep(-0.7, 0.7, uv.x + (uM - 0.5) * 1.2);
-  vec3 aura = mix(flow(uTime * 0.05 + 0.3 + uv.x * 0.08), vec3(0.75, 0.8, 1.0), classic);
-  float haze = exp(-max(near, 0.0) * 4.2) * mix(0.62, 0.2, classic) * frame();
-  vec4 result = vec4(aura * haze, haze * 0.75);
-  if (hit) {
-    vec3 p = ro + rd * t;
-    vec2 e = vec2(0.004, 0.0);
-    vec3 n = normalize(vec3(map(p + e.xyy) - map(p - e.xyy), map(p + e.yxy) - map(p - e.yxy), map(p + e.yyx) - map(p - e.yyx)));
-    float rim = pow(1.0 - max(n.z, 0.0), 2.6);
-    vec3 mirror = studio(reflect(rd, n));
-
-    // Magic: light that flows through glass, seen in five layers.
-    vec3 q = p - vec3(AX, 0.0, 0.0);
-    vec3 inward = refract(rd, n, 0.72);
-    vec3 glass = vec3(0.0);
-    for (int i = 0; i < 5; i++) {
-      vec3 s = q + inward * (0.12 + float(i) * 0.3);
-      s.xz *= turn(uSpin * 0.5);
-      for (int j = 1; j < 4; j++) s += sin(s.yzx * (1.3 + float(j) * 0.9) + uTime * 0.55 + float(j)) * 0.42;
-      float vein = pow(0.5 + 0.5 * sin(s.x * 2.4 + s.y * 1.7), 5.0);
-      glass += flow(s.y * 0.16 + s.z * 0.1 + uTime * 0.04) * (0.1 + vein * 1.25) * exp(-float(i) * 0.32);
-    }
-    glass *= 0.62;
-    vec3 s = normalize(q);
-    s.yz *= turn(0.42);
-    s.xz *= turn(uSpin);
-    glass += vec3(1.0, 0.95, 0.9) * skin(s) * 0.95 * smoothstep(-0.1, 0.5, n.z);
-    glass += mirror * (0.16 + rim * 0.9) + flow(0.45 + n.x * 0.2) * rim * 0.8;
-
-    // Classic: a matt white tile with a grid of points.
-    vec3 g = p - vec3(BX, 0.0, 0.0);
-    vec2 cell = abs(fract(g.xy * 3.7 + 0.5) - 0.5) / 3.7;
-    float scan = exp(-pow((g.x + g.y) * 1.6 - (fract(uTime * 0.22) * 7.0 - 3.5), 2.0) * 3.0);
-    float point = smoothstep(0.066, 0.05, length(cell)) * step(max(abs(g.x), abs(g.y)), 0.68) * smoothstep(0.6, 0.9, n.z);
-    vec3 tile = vec3(0.95, 0.94, 0.91) * (0.36 + 0.7 * max(dot(n, normalize(vec3(-0.35, 0.6, 0.75))), 0.0)) + mirror * 0.07;
-    tile = mix(tile, mix(vec3(0.07, 0.08, 0.14), flow(0.35 + g.x * 0.2), scan), point);
-
-    vec3 c = mix(glass, tile, smoothstep(0.35, 0.65, classic));
-    c = c / (1.0 + max(max(c.r, c.g), c.b) * 0.28) * 1.16;
-    float edge = smoothstep(0.0, 0.1, n.z);
-    result = mix(result, vec4(c, 1.0), edge);
-  }
-  gl_FragColor = result;
-}`
 
 const metal = /* glsl */ `
 uniform float uOn;
@@ -300,98 +195,186 @@ function useObject(code: string, unit: number, step: (dt: number, still: boolean
 
 // --- Magic or Classic -----------------------------------------------------
 
-/** The page turns into blocks, starting at the toggle, and then the other version opens. */
-function dissolve(x: number, y: number, classic: boolean, done: () => void) {
-  const canvas = document.createElement('canvas')
-  canvas.className = 'dissolve'
-  canvas.width = innerWidth
-  canvas.height = innerHeight
-  document.body.append(canvas)
-  const ink = canvas.getContext('2d')!
-  const size = Math.max(26, Math.round(innerWidth / 44))
-  const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))
-  const cells: [number, number, number, number][] = []
-  for (let cy = size / 2; cy < innerHeight + size; cy += size)
-    for (let cx = size / 2; cx < innerWidth + size; cx += size) cells.push([cx, cy, (Math.hypot(cx - x, cy - y) / far) * 0.62 + Math.random() * 0.14, Math.random()])
-  const start = performance.now()
-  let left = false
-  const run = (now: number) => {
-    const t = (now - start) / 760
-    ink.clearRect(0, 0, canvas.width, canvas.height)
-    for (const [cx, cy, late, luck] of cells) {
-      const k = clamp((t - late) / 0.24)
-      if (!k) continue
-      const s = (size + 1) * ease(k)
-      // The front glows, and cools down to the colour of the page that comes next.
-      const heat = 1 - clamp((t - late - 0.05) / 0.26)
-      ink.fillStyle = classic ? `rgb(${8 + luck * 5} ${11 + luck * 6} ${30 + luck * 14})` : `rgb(${2 + luck * 6} ${8 + luck * 14} ${60 + luck * 70})`
-      ink.fillRect(cx - s / 2, cy - s / 2, s, s)
-      if (heat > 0) {
-        ink.fillStyle = `rgb(${hue(1 - heat * 0.9)} / ${heat * (0.35 + luck * 0.5)})`
-        ink.fillRect(cx - s / 2, cy - s / 2, s, s)
-      }
-    }
-    if (t > 1.02 && !left) {
-      left = true
-      done()
-    }
-    // It keeps the page covered until the next one is there.
-    if (t < 1.4) requestAnimationFrame(run)
-  }
-  requestAnimationFrame(run)
+/** The new version is wiped in by an edge of light, in the direction the thread runs. */
+const SWEEP = 460
+function sweep(right: boolean, change: () => void) {
+  if (!document.startViewTransition || calm()) return change()
+  const edge = document.createElement('i')
+  edge.className = 'sweep'
+  const shift = document.startViewTransition(() => {
+    change()
+    document.body.append(edge)
+  })
+  shift.ready
+    .then(() => {
+      const timing = { duration: SWEEP, easing: 'cubic-bezier(0.5, 0, 0.2, 1)', fill: 'both' as const }
+      const root = document.documentElement
+      root.animate({ clipPath: [right ? 'inset(0 100% 0 0)' : 'inset(0 0 0 100%)', 'inset(0)'] }, { ...timing, pseudoElement: '::view-transition-new(root)' })
+      root.animate({ translate: right ? ['0', '100vw'] : ['100vw', '0'] }, { ...timing, pseudoElement: '::view-transition-group(sweep)' })
+    })
+    .catch(() => {})
+  shift.finished.finally(() => edge.remove())
 }
 
-export function VersionToggle({ magic }: { magic: boolean }) {
-  const current = magic ? 0 : 1
-  const [on, setOn] = useState(current)
+const POINTS = 150
+/** Where point `s` (0 to 1) of the thread is in each version: a knot in space, or a square on paper. */
+function knot(s: number, turn: number, tilt: number): [number, number, number] {
+  const a = s * Math.PI * 2
+  const r = 2 + Math.cos(3 * a)
+  const [x, y, z] = [(r * Math.cos(2 * a)) / 3, (r * Math.sin(2 * a)) / 3, Math.sin(3 * a) / 2.4]
+  const [c, d] = [Math.cos(turn), Math.sin(turn)]
+  const [X, Z] = [x * c - z * d, x * d + z * c]
+  const [e, f] = [Math.cos(tilt), Math.sin(tilt)]
+  return [X, y * e - Z * f, y * f + Z * e]
+}
+function square(s: number): [number, number, number] {
+  const side = Math.floor(s * 4) % 4
+  const t = (s * 4) % 1
+  const along = t * 2 - 1
+  const [x, y] = [[along, -1], [1, along], [-along, 1], [-1, -along]][side]
+  return [x * 0.66, y * 0.66, 0]
+}
+
+type ToggleProps = {
+  magic: boolean
+  /** False where 3D doesn't work. Then Magic is only a link. */
+  able: boolean
+  /** Someone may go to Magic soon: get it ready. */
+  onReady: () => void
+  onChange: (magic: boolean) => void
+}
+
+export function VersionToggle({ magic, able, onReady, onChange }: ToggleProps) {
+  const on = magic ? 0 : 1
   const [lure, setLure] = useState(-1)
-  const busy = useRef(false)
-  const state = useRef({ m: current, lure: 0, spin: 0 })
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const now = useRef({ on, lure })
+  now.current = { on, lure }
+  const redraw = useRef(() => {})
 
   useEffect(() => {
-    setOn(current)
-    // Coming back with the browser's back button shows this page as it was left.
-    const back = (event: PageTransitionEvent) => {
-      if (!event.persisted) return
-      busy.current = false
-      setOn(current)
-      document.querySelectorAll('.dissolve').forEach((canvas) => canvas.remove())
+    const surface = canvas.current!
+    const ink = surface.getContext('2d')!
+    const still = calm()
+    const s = { m: now.current.on as number, lure: 0, turn: 0.5, x: 0, y: 0, goalX: 0, goalY: 0 }
+    const look = (event: PointerEvent) => {
+      s.goalX = (event.clientX / innerWidth) * 2 - 1
+      s.goalY = (event.clientY / innerHeight) * 2 - 1
     }
-    window.addEventListener('pageshow', back)
-    return () => window.removeEventListener('pageshow', back)
-  }, [current])
+    let frame = 0
+    let last = performance.now()
+    const run = (time: number) => {
+      const dt = Math.min((time - last) / 1000, 0.05)
+      last = time
+      const { on, lure } = now.current
+      if (still) s.m = on
+      else s.m += Math.sign(on - s.m) * Math.min(dt / 0.62, Math.abs(on - s.m))
+      s.lure += ((lure >= 0 && lure !== on && !still ? 1 : 0) - s.lure) * Math.min(dt * 7, 1)
+      s.x += (s.goalX - s.x) * Math.min(dt * 5, 1)
+      s.y += (s.goalY - s.y) * Math.min(dt * 5, 1)
+      const under = Math.sin(Math.PI * s.m)
+      if (!still) s.turn += dt * (0.7 + s.lure * 2.2 + under * 5)
 
-  const canvas = useObject(
-    swarm,
-    0.355,
-    (dt, still) => {
-      const s = state.current
-      // The liquid takes a steady time to pour over.
-      s.m = still ? on : clamp(s.m + Math.sign(on - s.m) * Math.min(dt / 0.72, Math.abs(on - s.m)))
-      s.lure += ((lure >= 0 && lure !== on && !still ? 1 : 0) - s.lure) * Math.min(dt * 6, 1)
-      const pouring = Math.sin(Math.PI * s.m)
-      s.spin += still ? 0 : dt * (0.55 + s.lure * 1.6 + pouring * 6)
-      return { uM: s.m, uLure: s.lure, uSpin: s.spin }
-    },
-    on,
-  )
+      const sharp = Math.min(Math.max(devicePixelRatio, 1), 3)
+      const [w, h] = [surface.clientWidth, surface.clientHeight]
+      if (surface.width !== Math.round(w * sharp)) {
+        surface.width = Math.round(w * sharp)
+        surface.height = Math.round(h * sharp)
+      }
+      ink.setTransform(sharp, 0, 0, sharp, 0, 0)
+      ink.clearRect(0, 0, w, h)
+      ink.lineCap = 'round'
+      const size = h * 0.3
+      const [ax, bx, mid] = [w * 0.27, w * 0.73, h / 2]
 
+      // Where the thread could go: a faint trace of the other form.
+      const ghost = (form: (s: number) => [number, number, number], x: number, much: number) => {
+        if (much < 0.02) return
+        ink.strokeStyle = `rgb(170 205 255 / ${0.6 * much})`
+        ink.lineWidth = 1
+        ink.setLineDash([1.5, 2.5])
+        ink.beginPath()
+        for (let i = 0; i <= POINTS; i++) {
+          const p = form((i % POINTS) / POINTS)
+          ink.lineTo(x + p[0] * size, mid + p[1] * size)
+        }
+        ink.stroke()
+        ink.setLineDash([])
+      }
+      ghost((t) => square(t), bx, 1 - s.m)
+      ghost((t) => [Math.cos(t * 6.2832) * 0.8, Math.sin(t * 6.2832) * 0.8, 0], ax, s.m)
+
+      // The thread. One end leaves first and the rest follows, so it is pulled across.
+      const points: [number, number, number, number][] = []
+      for (let i = 0; i <= POINTS; i++) {
+        const t = (i % POINTS) / POINTS
+        // Both ends of the loop stay together.
+        const late = 1 - Math.abs(t * 2 - 1)
+        let k = ease(clamp(s.m * 1.7 - late * 0.7))
+        const reach = s.lure * 0.42 * clamp((s.m < 0.5 ? 0.3 - late : late - 0.7) / 0.3) ** 1.5
+        k = clamp(k + (s.m < 0.5 ? reach : -reach))
+        const p = knot(t, s.turn + s.x * 0.6, 0.35 + s.y * 0.5)
+        const q = square(t)
+        const loose = 4 * k * (1 - k)
+        const sway = still ? 0 : Math.sin(t * 19 + time * 0.009) * 0.22 * loose
+        points.push([ax + p[0] * size + (bx + q[0] * size - ax - p[0] * size) * k, mid + (p[1] + (q[1] - p[1]) * k) * size * (1 - loose * 0.55) + sway * size, p[2] * (1 - k), k])
+      }
+      // The far side first, so the near side of the knot lies over it.
+      const parts = points.slice(1).map((p, i) => ({ a: points[i], b: p, z: (points[i][2] + p[2]) / 2 }))
+      parts.sort((a, b) => a.z - b.z)
+      for (const glow of [true, false]) {
+        ink.globalCompositeOperation = glow ? 'lighter' : 'source-over'
+        for (const { a, b, z } of parts) {
+          const k = b[3]
+          const near = clamp(0.5 + z * 0.62)
+          ink.beginPath()
+          ink.moveTo(a[0], a[1])
+          ink.lineTo(b[0], b[1])
+          if (glow) {
+            ink.lineWidth = 5.5
+            ink.strokeStyle = `rgb(47 130 255 / ${0.2 * (0.35 + near) * (1 - k * 0.8)})`
+          } else {
+            const dim = mix(0.3 + 0.7 * near, 1, k)
+            ink.lineWidth = mix(0.9 + near * 1.1, 1.6, k)
+            ink.strokeStyle = `rgb(${mix(mix(60, 225, near), 243, k)} ${mix(mix(130, 242, near), 240, k)} ${mix(255, 233, k)} / ${dim})`
+          }
+          ink.stroke()
+        }
+      }
+      ink.globalCompositeOperation = 'source-over'
+      if (!still) frame = requestAnimationFrame(run)
+    }
+    frame = requestAnimationFrame(run)
+    if (!still) window.addEventListener('pointermove', look)
+    redraw.current = () => {
+      if (still) requestAnimationFrame(run)
+    }
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('pointermove', look)
+    }
+  }, [])
+  useEffect(() => redraw.current(), [on])
+
+  const address = (i: number) => (i ? '?simple' : location.pathname)
   const go = (event: MouseEvent, to: number) => {
-    if (event.metaKey || event.ctrlKey || event.shiftKey) return
+    if (event.metaKey || event.ctrlKey || event.shiftKey || (!to && !able)) return
     event.preventDefault()
-    if (to === current || busy.current) return
-    busy.current = true
-    const open = () => location.assign(to ? '?simple' : location.pathname)
-    setOn(to)
-    if (calm()) return open()
-    const box = canvas.current!.getBoundingClientRect()
-    setTimeout(() => play(to ? 'close' : 'open'), 430)
-    setTimeout(() => dissolve(box.x + box.width * (to ? 0.71 : 0.29), box.y + box.height / 2, to === 1, open), 700)
+    if (to === on) return
+    play(to ? 'close' : 'open')
+    sweep(to === 1, () => {
+      history.pushState(null, '', location.pathname + (to ? '?simple' : ''))
+      flushSync(() => onChange(!to))
+    })
+  }
+  const lean = (i: number) => {
+    setLure(i)
+    if (i === 0 && able) onReady()
   }
 
   const option = (i: number) => (
-    <span className="option" onPointerEnter={() => setLure(i)} onPointerLeave={() => setLure(-1)}>
-      <a href={i ? '?simple' : location.pathname} aria-current={i === current ? 'true' : undefined} aria-describedby={`tip-${i}`} onClick={(event) => go(event, i)}>
+    <span className="option" onPointerEnter={() => lean(i)} onPointerLeave={() => setLure(-1)}>
+      <a href={address(i)} aria-current={i === on ? 'true' : undefined} aria-describedby={`tip-${i}`} onFocus={() => lean(i)} onBlur={() => setLure(-1)} onClick={(event) => go(event, i)}>
         {VERSIONS[i].name}
       </a>
       <span className="tip" id={`tip-${i}`} role="tooltip">
@@ -404,7 +387,7 @@ export function VersionToggle({ magic }: { magic: boolean }) {
     <span className="control toggle" role="group" aria-label="Version of this site" data-on={on}>
       {option(0)}
       {/* The names on both sides do the same for the keyboard and for screen readers. */}
-      <canvas ref={canvas} className="swarm" aria-hidden="true" onClick={(event) => go(event, 1 - current)} onPointerEnter={() => setLure(1 - current)} onPointerLeave={() => setLure(-1)} />
+      <canvas ref={canvas} className="thread" aria-hidden="true" onClick={(event) => go(event, 1 - on)} onPointerEnter={() => lean(1 - on)} onPointerLeave={() => setLure(-1)} />
       {option(1)}
     </span>
   )

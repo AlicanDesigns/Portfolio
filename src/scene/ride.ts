@@ -8,6 +8,8 @@ export const ride = {
   heading: new Vector2(),
   /** How fast the camera is travelling. */
   speed: 0,
+  /** Coming from the Classic version: the hero skips its slow entrance. */
+  hurry: false,
   /** True on upright screens such as phones. */
   narrow: false,
   /** How far along the line its bright end is, in world units. */

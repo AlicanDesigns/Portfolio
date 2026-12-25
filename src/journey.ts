@@ -59,8 +59,8 @@ const LOGO_CORNERS = [
 ]
 export const LOGO: Point[] = LOGO_CORNERS.map(([x, y]) => [5.4 + (x - 464) * 0.0155, 17.6 - (y - 494) * 0.0155, -720])
 
-const HERO_AT: Point = [2.7, 1.72, -4]
-const HERO_SCALE = 0.0108
+const HERO_AT: Point = [2.7, 1.42, -4]
+const HERO_SCALE = 0.0117
 /** The hero: the logo in pieces. Its middle, size and depth, the end of the line in its opening, and where the line comes from. */
 export const HERO = {
   at: HERO_AT,

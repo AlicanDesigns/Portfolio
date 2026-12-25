@@ -7,6 +7,8 @@ import logo from './assets/logo.svg'
 import { CaseStudy, Shot } from './CaseStudy'
 import { SoundSwitch, VersionToggle } from './Controls'
 import { ClientWall } from './ClientWall'
+import { LivingTitle } from './LivingTitle'
+import { ride } from './scene/ride'
 import { LivePhones } from './LivePhones'
 import { LivingQuote } from './LivingQuote'
 import { CLIENT_LOGOS, LINKEDIN, pictureUrl, PROJECTS, QUOTES } from './content'
@@ -17,16 +19,18 @@ import { touch } from './touch'
 
 gsap.registerPlugin(ScrollTrigger, useGSAP)
 
-const Scene = lazy(() => import('./scene/Scene'))
+const loadScene = () => import('./scene/Scene')
+const Scene = lazy(loadScene)
 
-function canRun3D() {
-  if (new URLSearchParams(location.search).has('simple')) return false
+const capable = (() => {
   try {
     return Boolean(document.createElement('canvas').getContext('webgl2'))
   } catch {
     return false
   }
-}
+})()
+/** The address says which version it is: ?simple is Classic. */
+const wants3D = () => capable && !new URLSearchParams(location.search).has('simple')
 
 /** If the 3D fails, the Classic version takes over. */
 class SceneGuard extends Component<{ children: ReactNode; onFail: () => void }, { failed: boolean }> {
@@ -85,7 +89,12 @@ export default function App() {
   const stopShot = useRef(() => {})
   const [active, setActive] = useState(0)
   const [quote, setQuote] = useState(0)
-  const [has3D, setHas3D] = useState(canRun3D)
+  const [has3D, setHas3D] = useState(wants3D)
+  // Once it exists, the 3D scene stays, asleep while Classic is on. So going back takes no time.
+  const [scene, setScene] = useState(has3D)
+  const [failed, setFailed] = useState(false)
+  /** The chapter to stay at when the version changes. */
+  const stay = useRef(-1)
   const [playing, setPlaying] = useState(false)
   const [project, setProject] = useState(openProject)
   const [setup] = useState(() => ({
@@ -114,6 +123,24 @@ export default function App() {
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
+
+  const show = useCallback((magic: boolean) => {
+    stay.current = pageAt(scroll.u + 0.06)
+    if (magic) {
+      // Coming from Classic, nobody wants to wait for an entrance.
+      ride.hurry = true
+      setScene(true)
+    }
+    setHas3D(magic)
+  }, [])
+  // The back button of the browser.
+  useEffect(() => {
+    const onBack = () => {
+      if (wants3D() !== has3D && !failed) show(!has3D)
+    }
+    window.addEventListener('popstate', onBack)
+    return () => window.removeEventListener('popstate', onBack)
+  }, [has3D, failed, show])
 
   const wasOpen = useRef(Boolean(project))
   useEffect(() => {
@@ -232,10 +259,20 @@ export default function App() {
         })
       }
 
+      if (!has3D) {
+        // What the ride has set on the texts has no place in Classic.
+        pages.forEach(({ copy }) => {
+          copy.removeAttribute('style')
+          copy.classList.remove('settled')
+        })
+        root.current!.style.removeProperty('--shade')
+      }
+
       // The page is drawn after loading, so jump to a linked chapter by hand.
       const linked = CHAPTERS.findIndex((chapter) => location.hash === `#${chapter.id}`)
       const fromProject = PROJECTS.findIndex((p) => location.hash === `#work/${p.id}`)
-      if (linked > 0) goTo(linked, true)
+      if (stay.current >= 0) goTo(stay.current, true)
+      else if (linked > 0) goTo(linked, true)
       else if (fromProject >= 0) goTo(PGE + fromProject, true)
 
       ScrollTrigger.create({ trigger: root.current, start: 'top top', end: 'bottom bottom', onUpdate: update, onRefresh: update })
@@ -392,11 +429,16 @@ export default function App() {
 
   return (
     <div ref={root} className={has3D ? 'page' : 'page flat'} onClick={onLink}>
-      {has3D && (
+      {scene && !failed && (
         <div className="stage" aria-hidden="true">
-          <SceneGuard onFail={() => setHas3D(false)}>
+          <SceneGuard
+            onFail={() => {
+              setFailed(true)
+              setHas3D(false)
+            }}
+          >
             <Suspense fallback={null}>
-              <Scene still={setup.still} light={setup.light} paused={Boolean(project)} />
+              <Scene still={setup.still} light={setup.light} paused={Boolean(project) || !has3D} />
             </Suspense>
           </SceneGuard>
         </div>
@@ -407,7 +449,7 @@ export default function App() {
           <img src={logo} alt="Alican Tasdemir, back to the start" width="30" height="30" />
         </a>
         <p className="views">
-          <VersionToggle magic={has3D} />
+          <VersionToggle magic={has3D} able={capable && !failed} onReady={() => setScene(true)} onChange={show} />
           <SoundSwitch />
         </p>
       </header>
@@ -432,30 +474,21 @@ export default function App() {
           <div className="copy">
             <h1>
               <span className="name">Alican Tasdemir</span> <span className="role">Sr. Designer of</span>{' '}
-              <span className="display" aria-label="Experiences+Interfaces">
-                {[...'Experiences+Interfaces'].map((letter, i) => (
-                  <Fragment key={i}>
-                    <span className={i < 11 ? 'thin' : i > 11 ? 'bold' : 'plus'} style={{ '--n': i } as CSSProperties} aria-hidden="true">
-                      {letter}
-                    </span>
-                    {i === 11 && <wbr />}
-                  </Fragment>
-                ))}
-              </span>
+              <LivingTitle still={setup.still} />
             </h1>
-            {has3D && !setup.still && (
-              <p className="gesture">{setup.light ? 'Swipe sideways, tap or hold' : 'Move, click or hold'}</p>
-            )}
             <div className="about">
               <p className="pitch">
                 I help transform <b>business and user needs</b> into <b>intuitive digital experiences</b> through creative &amp; empathetic UX design.
               </p>
-              <p className="now">
-                <i aria-hidden="true" /> Currently at{' '}
-                <a href="https://www.hcltech.com/" target="_blank" rel="noreferrer">
-                  HCLTech
-                </a>
-              </p>
+              <div className="meta">
+                <p className="now">
+                  <i aria-hidden="true" /> Currently at{' '}
+                  <a href="https://www.hcltech.com/" target="_blank" rel="noreferrer">
+                    HCLTech
+                  </a>
+                </p>
+                {has3D && !setup.still && <p className="gesture">{setup.light ? 'Swipe sideways, tap or hold' : 'Move, click or hold'}</p>}
+              </div>
             </div>
             {has3D && <p className="hint">{setup.still ? 'Scroll to see my work' : 'Scroll to dive in'}</p>}
           </div>

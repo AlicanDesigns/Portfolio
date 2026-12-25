@@ -198,6 +198,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     root.current.visible = still ? u < 0.5 : u < 1.3
     if (!root.current.visible) return
     const dt = Math.min(delta, 0.05)
+    if (ride.hurry && s.age < 1.6) s.age = 1.6
     s.age = still ? 20 : s.age + dt
     s.idle += dt
     shared.uTime.value = s.age

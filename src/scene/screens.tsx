@@ -90,7 +90,7 @@ export function Preload({ samples }: { samples: number }) {
       draw()
       // The browser stutters once at the very first scroll of a page. A small scroll there and
       // back takes care of that now, while the picture is still dark.
-      if (scrollY === 0 && !location.hash) {
+      if (scrollY === 0 && !location.hash && !document.querySelector('.flat')) {
         window.scrollTo(0, 12)
         await pause(120)
         if (stopped) return
