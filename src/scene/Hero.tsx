@@ -39,6 +39,8 @@ const stone = /* glsl */ `
   varying vec3 vNormalLocal;
   varying mat3 vTurn;
   varying float vEdge;
+  /** How far down the lava is. */
+  const float DEEP = 0.13;
   float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
   /** Noise together with its slope. */
   vec4 noised(vec3 x) {
@@ -116,14 +118,20 @@ const stone = /* glsl */ `
     float off = length(vec2(max(vEdge, 0.0), under)) + (1.0 - uShell) * 9.0;
     vec3 jag = n2.yzw * 0.06 + n3.yzw * 0.035;
     float rough = off + (n3.x - 0.5) * 0.035 + (n2.x - 0.5) * 0.03;
+    // Where the eye ends up at the bottom of a crack: further along, the more it looks from the side.
+    vec3 sight = -normalize(cameraPosition - vWorld) * vTurn;
+    vec3 floor3 = vLocal + sight * (DEEP / max(-dot(sight, nl), 0.4));
+    vec3 dx = dFdx(vLocal), dy = dFdy(vLocal);
+    vec3 rise = (cross(dy, flat3) * dFdx(vEdge) + cross(flat3, dx) * dFdy(vEdge)) / max(dot(flat3, flat3), 1e-12);
+    rise *= min(1.0, 1.5 / max(length(rise), 0.001));
     // The break is wide in some places and almost shut in others.
-    float w1 = 0.014 + 0.032 * smoothstep(0.4, 0.75, n1.x);
-    float g1 = (1.0 - smoothstep(0.0, w1 + foot, rough)) * outer;
+    float w1 = 0.05 + 0.075 * smoothstep(0.35, 0.75, n1.x);
+    float g1 = (1.0 - smoothstep(w1 * 0.45, w1 + foot, rough)) * outer;
     // Finer cracks branch off from it, and end inside the stone.
     vec4 c2 = cleft(vLocal, nl, 1.25, jag * 1.2 + 31.0);
-    float w2 = (0.01 + 0.018 * n2.x) * (1.0 - smoothstep(0.08, 0.42, off + (n1.x - 0.5) * 0.5));
-    float g2 = w2 > 0.002 ? 1.0 - smoothstep(0.0, w2 + foot, c2.x) : 0.0;
-    float groove = max(g1 * 0.8, g2);
+    float w2 = (0.028 + 0.05 * n2.x) * (1.0 - smoothstep(0.08, 0.45, off + (n1.x - 0.5) * 0.5));
+    float g2 = w2 > 0.004 ? 1.0 - smoothstep(w2 * 0.45, w2 + foot, c2.x) : 0.0;
+    float groove = max(g1, g2);
     // Lava rock is full of holes, in patches: large ones, and many small ones between them.
     float scale = mix(2.6, 1.0, uSeam + uShell);
     float patch1 = smoothstep(0.25, 0.7, n1.x);
@@ -132,7 +140,8 @@ const stone = /* glsl */ `
     float hole = max(smoothstep(0.0, 0.4, h1.x), smoothstep(0.0, 0.5, h2.x) * 0.85);
     // The walls of a hole lean inwards.
     slope += h1.yzw * smoothstep(0.0, 0.12, h1.x) * (1.0 - smoothstep(0.45, 0.9, h1.x)) * 1.1 + h2.yzw * smoothstep(0.0, 0.15, h2.x) * (1.0 - smoothstep(0.5, 0.95, h2.x)) * 0.8;
-    slope += c2.yzw * g2 * (1.0 - g2) * 3.0;
+    // The walls of a crack fall away steeply.
+    slope += c2.yzw * g2 * (1.0 - g2) * 2.6 + rise * g1 * (1.0 - g1) * 2.4;
     vec3 n = normalize(vTurn * normalize(nl - (slope - nl * dot(slope, nl)) * mix(1.0, 0.5, cut)));
     float grain = 0.5 + 0.5 * n2.x * n3.x + 0.25 * (n4.x - 0.5);
     vec3 v = normalize(cameraPosition - vWorld);
@@ -145,7 +154,7 @@ const stone = /* glsl */ `
 
     // Burnt: warm charcoal, with rusty patches.
     base *= mix(vec3(1.25, 1.08, 1.0), vec3(1.75, 0.95, 0.72), smoothstep(0.5, 0.75, n2.x) * smoothstep(0.4, 0.7, n1.x));
-    base *= uTone * (1.0 - groove * 0.85) * (1.0 - hole * 0.8) * mix(1.0, 0.5, (1.0 - skin) * uShell);
+    base *= uTone * (1.0 - hole * 0.8) * mix(1.0, 0.5, (1.0 - skin) * uShell);
 
     // The end of the line, and the rest of it.
     vec3 to = uCore - vWorld;
@@ -175,17 +184,24 @@ const stone = /* glsl */ `
     float fresnel = 0.05 + 0.95 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
     vec3 mirror = vec3(0.55, 0.75, 1.0) * 1.5 * smoothstep(0.62, 0.9, m.y) * smoothstep(0.9, 0.2, abs(m.x + 0.2)) + vec3(0.08, 0.3, 1.0) * 1.3 * smoothstep(0.35, 0.95, m.x);
     c += mirror * fresnel * mix(0.1, 1.0, glass) * (0.5 + 0.5 * n2.x) * min(uPower + 0.15, 1.3);
-    // Lava. It is deep in the breaks and their branches and nowhere else, and it creeps along.
+    // No light from outside gets down into a crack.
+    c *= 1.0 - groove * 0.96;
+    // Lava. It is at the bottom of the breaks and their branches and nowhere else, and it creeps along.
     vec3 creep = vec3(uTime * 0.05, -uTime * 0.09, uTime * 0.03);
-    float melt = noised(vLocal * 2.3 + creep).x;
-    // Only the bottom of a crack glows. On thin ones that is less than a pixel, so it fades instead.
-    float b1 = w1 * 0.5, b2 = max(w2 * 0.45, 0.001);
-    float deep1 = (1.0 - smoothstep(b1 * 0.3, b1 + foot * 0.6, rough)) * min(b1 / (foot * 0.6), 1.0) * outer;
-    float deep2 = (1.0 - smoothstep(b2 * 0.4, b2 + foot * 0.6, c2.x)) * min(b2 / (foot * 0.5), 1.0) * step(0.002, w2);
-    float heat = clamp(max(deep1, deep2 * 0.85) * (0.25 + 0.75 * smoothstep(0.25, 0.6, melt)) * 0.72, 0.0, 1.0);
-    c += (mix(vec3(0.7, 0.004, 0.004), vec3(1.0, 0.02, 0.008), heat) * heat * 1.5 + vec3(1.0, 0.16, 0.03) * pow(heat, 7.0) * 0.5) * uShell * uHeat;
+    float melt = noised(floor3 * 2.3 + creep).x;
+    // Seen through the opening, so the near wall hides a part of it.
+    float bed1 = abs(vEdge + dot(rise, floor3 - vLocal) + rough - off), bed2 = w2 > 0.004 ? cleft(floor3, nl, 1.25, jag * 1.2 + 31.0).x : 1.0;
+    float b1 = w1 * 0.36, b2 = w2 * 0.42;
+    float pool = max((1.0 - smoothstep(b1 * 0.3, b1 + foot * 0.6, bed1)) * g1, (1.0 - smoothstep(b2 * 0.3, b2 + foot * 0.6, bed2)) * g2);
+    // Dark crust drifts on it. Only where it is torn open is the lava bright.
+    float torn = smoothstep(0.38, 0.74, melt * 0.75 + n4.x * 0.25);
+    float heat = clamp(pool * (0.2 + 0.7 * torn), 0.0, 1.0);
+    c += mix(vec3(0.42, 0.006, 0.003), vec3(1.0, 0.085, 0.012), heat * heat) * heat * 0.95 * uShell * uHeat;
+    // It lights the lower part of the walls, and that is all.
+    float wall = max(exp(-bed1 / w1 * 1.6) * g1, w2 > 0.004 ? exp(-bed2 / w2 * 1.6) * g2 : 0.0) * (1.0 - pool);
+    c += vec3(0.17, 0.007, 0.002) * wall * (0.35 + 0.65 * torn) * (0.5 + n3.x) * uShell * uHeat;
     // A lamp far behind draws a thin edge around the dark side.
-    float edge = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+    float edge = pow(1.0 - max(dot(n, v), 0.0), 3.0) * (1.0 - groove * 0.9);
     c += vec3(0.32, 0.52, 1.0) * edge * max(dot(n, normalize(vec3(0.55, 0.62, -0.56))), 0.0) * 0.9;
     c += vec3(0.02, 0.07, 0.3) * edge * 0.35;
     c = mix(c, vec3(0.0012, 0.003, 0.012), smoothstep(18.0, 44.0, distance(cameraPosition, vWorld)));
