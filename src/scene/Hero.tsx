@@ -40,7 +40,7 @@ const stone = /* glsl */ `
   varying mat3 vTurn;
   varying float vEdge;
   /** How far down the lava is. */
-  const float DEEP = 0.13;
+  const float DEEP = 0.34;
   float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
   /** Noise together with its slope. */
   vec4 noised(vec3 x) {
@@ -52,22 +52,12 @@ const stone = /* glsl */ `
     return vec4(a + k1 * u.x + k2 * u.y + k3 * u.z + k4 * u.x * u.y + k5 * u.y * u.z + k6 * u.z * u.x + k7 * u.x * u.y * u.z,
       du * vec3(k1 + k4 * u.y + k6 * u.z + k7 * u.y * u.z, k2 + k5 * u.z + k4 * u.x + k7 * u.z * u.x, k3 + k6 * u.x + k5 * u.y + k7 * u.x * u.y));
   }
-  /** Gas bubbles in the stone: how deep this spot is in the nearest one, and the way to its rim. */
-  vec4 bubble(vec3 p, float much) {
-    vec3 cell = floor(p - 0.5);
-    vec4 best = vec4(0.0);
-    for (int i = 0; i < 8; i++) {
-      vec3 c = cell + vec3(i & 1, (i >> 1) & 1, (i >> 2) & 1);
-      float luck = hash(c + 3.7);
-      if (luck > much) continue;
-      vec3 d = p - c - 0.5 - (vec3(hash(c + 11.3), hash(c + 23.1), hash(c + 37.9)) - 0.5) * 0.7;
-      // Squeezed by the flow, so none of them is round.
-      d *= vec3(1.0, 1.35, 0.85);
-      float size = 0.16 + 0.34 * fract(luck * 57.3), l = length(d);
-      float deep = 1.0 - l / size;
-      if (deep > best.x) best = vec4(deep, d / max(l, 0.001));
-    }
-    return best;
+  /** How far down the eye gets into a crack before it meets a wall: 0 at the top, 1 at the bottom. The walls lean in. */
+  float fall(float side, float drift, float wide) {
+    float lean = wide * 0.6 / DEEP, t = DEEP;
+    if (lean + drift > 0.0) t = min(t, (wide - side) / (lean + drift));
+    if (lean - drift > 0.0) t = min(t, (wide + side) / (lean - drift));
+    return clamp(t / DEEP, 0.0, 1.0);
   }
   /** A crack through the stone: how far away it is, and which way. */
   vec4 cleft(vec3 p, vec3 up, float size, vec3 bend) {
@@ -104,8 +94,8 @@ const stone = /* glsl */ `
     // The moon: weathered outside, and glassy like obsidian where it broke.
     float high = length(vLocal);
     float skin = mix(1.0, smoothstep(2.85, 3.4, high + (n2.x - 0.5) * 0.16), uShell);
-    // The broken sides are a little fresher, but just as rough.
-    float glass = (1.0 - skin) * 0.22;
+    // Black glass everywhere: satin where it cooled in the air, polished where it broke.
+    float glass = mix(0.8, 0.42, skin);
     vec3 slope = n1.yzw * 0.22 + n2.yzw * mix(0.26, 0.17, glass) + n3.yzw * f3 * mix(0.24, 0.06, glass) + n4.yzw * f4 * mix(0.15, 0.02, glass) + n5.yzw * f5 * mix(0.07, 0.012, glass);
     // Breaks in glass run in fine shells.
     float shells = sin(length(vLocal - vec3(1.3, 4.1, 2.2)) * 21.0 + n1.x * 9.0);
@@ -120,26 +110,25 @@ const stone = /* glsl */ `
     float rough = off + (n3.x - 0.5) * 0.035 + (n2.x - 0.5) * 0.03;
     // Where the eye ends up at the bottom of a crack: further along, the more it looks from the side.
     vec3 sight = -normalize(cameraPosition - vWorld) * vTurn;
-    vec3 floor3 = vLocal + sight * (DEEP / max(-dot(sight, nl), 0.4));
+    vec3 floor3 = vLocal + sight * (DEEP / max(-dot(sight, nl), 0.35));
     vec3 dx = dFdx(vLocal), dy = dFdy(vLocal);
     vec3 rise = (cross(dy, flat3) * dFdx(vEdge) + cross(flat3, dx) * dFdy(vEdge)) / max(dot(flat3, flat3), 1e-12);
     rise *= min(1.0, 1.5 / max(length(rise), 0.001));
     // The break is wide in some places and almost shut in others.
-    float w1 = 0.05 + 0.075 * smoothstep(0.35, 0.75, n1.x);
+    float w1 = 0.065 + 0.095 * smoothstep(0.35, 0.75, n1.x);
     float g1 = (1.0 - smoothstep(w1 * 0.45, w1 + foot, rough)) * outer;
     // Finer cracks branch off from it, and end inside the stone.
     vec4 c2 = cleft(vLocal, nl, 1.25, jag * 1.2 + 31.0);
-    float w2 = (0.028 + 0.05 * n2.x) * (1.0 - smoothstep(0.08, 0.45, off + (n1.x - 0.5) * 0.5));
+    float w2 = (0.036 + 0.062 * n2.x) * (1.0 - smoothstep(0.08, 0.45, off + (n1.x - 0.5) * 0.5));
     float g2 = w2 > 0.004 ? 1.0 - smoothstep(w2 * 0.45, w2 + foot, c2.x) : 0.0;
     float groove = max(g1, g2);
-    // Lava rock is full of holes, in patches: large ones, and many small ones between them.
-    float scale = mix(2.6, 1.0, uSeam + uShell);
-    float patch1 = smoothstep(0.25, 0.7, n1.x);
-    vec4 h1 = bubble(vLocal * 3.6 / scale + n2.yzw * 0.03, 0.3 + 0.45 * patch1), h2 = bubble(vLocal * 9.5 / scale + 17.0, 0.35 + 0.5 * patch1);
-    h2.x *= 1.0 - smoothstep(0.03, 0.09, foot / scale);
-    float hole = max(smoothstep(0.0, 0.4, h1.x), smoothstep(0.0, 0.5, h2.x) * 0.85);
-    // The walls of a hole lean inwards.
-    slope += h1.yzw * smoothstep(0.0, 0.12, h1.x) * (1.0 - smoothstep(0.45, 0.9, h1.x)) * 1.1 + h2.yzw * smoothstep(0.0, 0.15, h2.x) * (1.0 - smoothstep(0.5, 0.95, h2.x)) * 0.8;
+    // The skin of lava that was still moving when it set: it is pushed together into ropes.
+    float folds = dot(vLocal, vec3(3.6, 7.4, 2.4)) + n1.x * 7.5 + n2.x * 1.5;
+    vec3 across = vec3(3.6, 7.4, 2.4) + n1.yzw * 12.75 + n2.yzw * 7.65;
+    float pushed = skin * smoothstep(0.22, 0.6, n2.x * 0.4 + n1.x * 0.6) * (1.0 - smoothstep(0.35, 1.1, foot * length(across)));
+    float rope = abs(sin(folds)), strand = abs(sin(folds * 3.0 + n3.x * 2.2));
+    slope += across * (sign(sin(folds)) * cos(folds) * 0.055 + sign(sin(folds * 3.0 + n3.x * 2.2)) * cos(folds * 3.0 + n3.x * 2.2) * 0.022 * f3) * pushed;
+    float hole = pushed * (pow(1.0 - rope, 3.0) * 0.8 + pow(1.0 - strand, 4.0) * 0.25);
     // The walls of a crack fall away steeply.
     slope += c2.yzw * g2 * (1.0 - g2) * 2.6 + rise * g1 * (1.0 - g1) * 2.4;
     vec3 n = normalize(vTurn * normalize(nl - (slope - nl * dot(slope, nl)) * mix(1.0, 0.5, cut)));
@@ -152,8 +141,8 @@ const stone = /* glsl */ `
     base *= 0.45 + 0.55 * smoothstep(0.2, 0.6, n1.x);
     base *= mix(vec3(0.62, 0.7, 0.9), vec3(0.36, 0.38, 0.46), glass * uShell) / mix(vec3(0.62, 0.7, 0.9), vec3(1.0), uShell);
 
-    // Burnt: warm charcoal, with rusty patches.
-    base *= mix(vec3(1.25, 1.08, 1.0), vec3(1.75, 0.95, 0.72), smoothstep(0.5, 0.75, n2.x) * smoothstep(0.4, 0.7, n1.x));
+    // Nearly black, so the light lives in the sheen.
+    base *= vec3(0.62, 0.6, 0.66);
     base *= uTone * (1.0 - hole * 0.8) * mix(1.0, 0.5, (1.0 - skin) * uShell);
 
     // The end of the line, and the rest of it.
@@ -171,7 +160,7 @@ const stone = /* glsl */ `
     float shine = max(dot(n, h), 0.0);
     c += (blue + 0.15) * mix(pow(shine, 26.0) * 0.55 + pow(shine, 90.0) * 1.8, pow(shine, 60.0) * 0.9 + pow(shine, 420.0) * 12.0, glass) * open * uPower / (1.0 + d * d * 0.16) * (0.25 + grain) * (1.0 - hole) * 0.6;
     // Grains of mica catch the light one by one.
-    float mica = open * shine > 0.3 && hole < 0.1 ? pow(noised(vLocal * 85.0).x, 16.0) : 0.0;
+    float mica = open * shine > 0.3 && skin < 0.5 ? pow(noised(vLocal * 85.0).x, 16.0) : 0.0;
     c += (blue + 0.4) * mica * pow(shine, 6.0) * open * uPower * 5.0 / (1.0 + d * d * 0.2);
     vec3 ab = uLineB - uLineA;
     vec3 q = uLineA + ab * clamp(dot(vWorld - uLineA, ab) / dot(ab, ab), 0.0, 1.0) - vWorld;
@@ -183,23 +172,28 @@ const stone = /* glsl */ `
     vec3 m = reflect(-v, n);
     float fresnel = 0.05 + 0.95 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
     vec3 mirror = vec3(0.55, 0.75, 1.0) * 1.5 * smoothstep(0.62, 0.9, m.y) * smoothstep(0.9, 0.2, abs(m.x + 0.2)) + vec3(0.08, 0.3, 1.0) * 1.3 * smoothstep(0.35, 0.95, m.x);
-    c += mirror * fresnel * mix(0.1, 1.0, glass) * (0.5 + 0.5 * n2.x) * min(uPower + 0.15, 1.3);
+    c += mirror * fresnel * mix(0.1, 1.0, glass) * mix(1.0, 0.55, skin) * (0.5 + 0.5 * n2.x) * min(uPower + 0.15, 1.3);
+    // Fresh lava has a thin film on it that shimmers from steel blue to violet and bronze.
+    float film = 0.5 + 0.5 * sin(dot(n, v) * 7.0 + n1.x * 5.0 + folds * 0.12);
+    c += mix(mix(vec3(0.05, 0.16, 0.42), vec3(0.2, 0.09, 0.34), film), vec3(0.34, 0.17, 0.09), smoothstep(0.72, 1.0, film) * 0.7) * pow(1.0 - max(dot(n, v), 0.0), 2.0) * skin * (1.0 - hole) * 0.2 * (0.35 + 0.65 * min(uPower, 1.0));
     // No light from outside gets down into a crack.
-    c *= 1.0 - groove * 0.96;
-    // Lava. It is at the bottom of the breaks and their branches and nowhere else, and it creeps along.
-    vec3 creep = vec3(uTime * 0.05, -uTime * 0.09, uTime * 0.03);
-    float melt = noised(floor3 * 2.3 + creep).x;
-    // Seen through the opening, so the near wall hides a part of it.
-    float bed1 = abs(vEdge + dot(rise, floor3 - vLocal) + rough - off), bed2 = w2 > 0.004 ? cleft(floor3, nl, 1.25, jag * 1.2 + 31.0).x : 1.0;
-    float b1 = w1 * 0.36, b2 = w2 * 0.42;
-    float pool = max((1.0 - smoothstep(b1 * 0.3, b1 + foot * 0.6, bed1)) * g1, (1.0 - smoothstep(b2 * 0.3, b2 + foot * 0.6, bed2)) * g2);
+    c *= 1.0 - groove;
+    // Lava. It is at the bottom of the breaks and their branches and nowhere else. The near wall hides a part of it.
+    float down = max(-dot(sight, nl), 0.35);
+    float depth = max(g1 > 0.0 ? fall(min(rough, w1), dot(rise, sight) / down, w1) : 0.0, g2 > 0.0 ? fall(min(c2.x, w2), dot(c2.yzw, sight) / down, w2) : 0.0);
+    // It flows: slowly in large tongues, faster in small ones, and now and then it swells.
+    vec3 flow = vec3(uTime * 0.16, -uTime * 0.26, uTime * 0.1);
+    float melt = noised(floor3 * 2.1 + flow).x * 0.62 + noised(floor3 * 6.3 + flow * 2.3 + 9.0).x * 0.38;
+    float swell = 0.78 + 0.22 * sin(uTime * 0.85 + n1.x * 11.0 + vLocal.y * 1.3);
     // Dark crust drifts on it. Only where it is torn open is the lava bright.
-    float torn = smoothstep(0.38, 0.74, melt * 0.75 + n4.x * 0.25);
-    float heat = clamp(pool * (0.2 + 0.7 * torn), 0.0, 1.0);
-    c += mix(vec3(0.42, 0.006, 0.003), vec3(1.0, 0.085, 0.012), heat * heat) * heat * 0.95 * uShell * uHeat;
-    // It lights the lower part of the walls, and that is all.
-    float wall = max(exp(-bed1 / w1 * 1.6) * g1, w2 > 0.004 ? exp(-bed2 / w2 * 1.6) * g2 : 0.0) * (1.0 - pool);
-    c += vec3(0.17, 0.007, 0.002) * wall * (0.35 + 0.65 * torn) * (0.5 + n3.x) * uShell * uHeat;
+    float torn = smoothstep(0.4, 0.66, melt) * swell;
+    float pool = smoothstep(0.86, 1.0, depth) * groove;
+    float heat = clamp(pool * (0.16 + 0.8 * torn), 0.0, 1.0);
+    c += mix(vec3(0.42, 0.006, 0.003), vec3(1.0, 0.1, 0.014), heat * heat) * heat * 1.05 * uShell * uHeat;
+    // It lights the lower part of the walls. Layers of older lava show in them.
+    float layers = 0.55 + 0.45 * sin(depth * 26.0 + n2.x * 9.0);
+    c += vec3(0.3, 0.012, 0.004) * exp((depth - 1.0) * 4.2) * (1.0 - pool) * groove * layers * (0.25 + 0.75 * torn) * uShell * uHeat;
+    c += vec3(0.006, 0.009, 0.018) * pow(1.0 - depth, 2.0) * groove * layers;
     // A lamp far behind draws a thin edge around the dark side.
     float edge = pow(1.0 - max(dot(n, v), 0.0), 3.0) * (1.0 - groove * 0.9);
     c += vec3(0.32, 0.52, 1.0) * edge * max(dot(n, normalize(vec3(0.55, 0.62, -0.56))), 0.0) * 0.9;
