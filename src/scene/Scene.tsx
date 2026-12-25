@@ -235,7 +235,7 @@ export default memo(function Scene({ still, light, paused }: { still: boolean; l
     <Canvas
       camera={{ position: [0, 0, 11], fov: 45, near: 0.1, far: 480 }}
       frameloop={paused ? 'never' : 'always'}
-      dpr={slow ? 1 : light ? [1, 1.25] : [1, 1.5]}
+      dpr={slow ? 1 : light ? [1, 1.25] : [1, 2]}
       gl={{ antialias: false, powerPreference: 'high-performance' }}
       eventSource={document.getElementById('root')!}
       eventPrefix="client"

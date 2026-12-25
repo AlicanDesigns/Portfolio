@@ -1,19 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { type CubeTexture, Group, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Mesh, Quaternion, ShaderMaterial, Vector2, Vector3, type PerspectiveCamera } from 'three'
+import { type CubeTexture, Euler, Group, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Mesh, Quaternion, ShaderMaterial, Vector2, Vector3, type PerspectiveCamera } from 'three'
 import { HERO } from '../journey'
 import { play } from '../sound'
 import { touch } from '../touch'
 import { Beams } from './beams'
+import { makeShell } from './shell'
 import { makePieces, makeSplinters } from './fragments'
 import { ride } from './ride'
 import { Glow } from './screens'
 
 // The hero: where the line of light begins.
-// - Alican's logo, as dark stone, floats in nine heavy pieces. The only light comes from
-//   the line that runs through the middle of it.
+// - A moon of dark stone, broken open from the inside: the only light is the end of the
+//   line, which has gone in from behind.
+// - In its hollow float nine more pieces, turned away and out of order. They are Alican's
+//   logo, for those who find it.
 // - The end of the line follows the mouse, and its light travels over the stone.
-// - A click drives the pieces apart. Press and hold, and they close to the whole logo.
+// - A click drives the plates apart. Press and hold, and the moon opens and the pieces
+//   inside come together as the logo.
 // - Scrolling follows the line through the opening, down to the first project. At the very
 //   end of the site the same line draws the logo again.
 
@@ -25,6 +29,7 @@ const stone = /* glsl */ `
   uniform float uPower;
   uniform float uTime;
   uniform float uSeam;
+  uniform float uShell;
   uniform vec3 uLineA;
   uniform vec3 uLineB;
   varying vec3 vWorld;
@@ -60,8 +65,18 @@ const stone = /* glsl */ `
     // Broken stone on the sides, a calmer cut on the front.
     vec3 nl = normalize(vNormalLocal);
     float cut = smoothstep(0.8, 0.97, abs(nl.z)) * uSeam;
-    vec4 n1 = noised(vLocal * 1.7), n2 = noised(vLocal * 5.1 + 3.0), n3 = noised(vLocal * 14.0), n4 = noised(vLocal * 37.0);
-    vec3 slope = n1.yzw * 0.22 + n2.yzw * 0.26 + n3.yzw * 0.2 + n4.yzw * 0.11;
+    // Detail finer than a pixel would only flicker.
+    float foot = length(fwidth(vLocal));
+    float f3 = 1.0 - smoothstep(0.03, 0.09, foot), f4 = 1.0 - smoothstep(0.011, 0.034, foot), f5 = 1.0 - smoothstep(0.004, 0.012, foot);
+    vec4 n1 = noised(vLocal * 1.7), n2 = noised(vLocal * 5.1 + 3.0), n3 = noised(vLocal * 14.0), n4 = noised(vLocal * 37.0), n5 = noised(vLocal * 96.0);
+    // The moon: weathered outside, and glassy like obsidian where it broke.
+    float high = length(vLocal);
+    float skin = mix(1.0, smoothstep(2.85, 3.4, high + (n2.x - 0.5) * 0.16), uShell);
+    float glass = 1.0 - skin;
+    vec3 slope = n1.yzw * 0.22 + n2.yzw * mix(0.26, 0.17, glass) + n3.yzw * f3 * mix(0.24, 0.06, glass) + n4.yzw * f4 * mix(0.15, 0.02, glass) + n5.yzw * f5 * mix(0.07, 0.012, glass);
+    // Breaks in glass run in fine shells.
+    float shells = sin(length(vLocal - vec3(1.3, 4.1, 2.2)) * 21.0 + n1.x * 9.0);
+    slope += normalize(vLocal - vec3(1.3, 4.1, 2.2)) * shells * 0.16 * glass * smoothstep(0.35, 0.7, n2.x);
     vec3 n = normalize(vTurn * normalize(nl - (slope - nl * dot(slope, nl)) * mix(1.0, 0.5, cut)));
     float grain = 0.5 + 0.5 * n2.x * n3.x + 0.25 * (n4.x - 0.5);
     vec3 v = normalize(cameraPosition - vWorld);
@@ -70,6 +85,7 @@ const stone = /* glsl */ `
     float worn = smoothstep(0.12, 0.45, abs(nl.z)) * (1.0 - smoothstep(0.8, 0.96, abs(nl.z))) * smoothstep(0.35, 0.65, n3.x) * uSeam;
     vec3 base = mix(vec3(0.028, 0.03, 0.036), vec3(0.13, 0.135, 0.15), grain * grain * 1.5) * mix(1.0, 0.8, cut) + worn * 0.09;
     base *= 0.45 + 0.55 * smoothstep(0.2, 0.6, n1.x);
+    base *= mix(vec3(0.62, 0.7, 0.9), vec3(0.36, 0.38, 0.46), glass * uShell) / mix(vec3(0.62, 0.7, 0.9), vec3(1.0), uShell);
 
     // The end of the line, and the rest of it.
     vec3 to = uCore - vWorld;
@@ -78,11 +94,11 @@ const stone = /* glsl */ `
     // Turned away from the light it is dark anyway.
     float open = dot(plain, to) > -0.45 ? seen(vWorld + plain * 0.07) : 0.0;
     // White-hot up close, and bluer the further it has to go.
-    vec3 blue = mix(vec3(0.05, 0.24, 1.0), vec3(0.42, 0.72, 1.0), exp(-d * 0.34));
-    vec3 c = base * blue * max(dot(n, to), 0.0) * open * uPower * 62.0 / (1.0 + d * d * 0.3);
+    vec3 blue = mix(vec3(0.05, 0.24, 1.0), vec3(0.42, 0.72, 1.0), exp(-d * 0.6));
+    vec3 c = base * blue * max(dot(n, to), 0.0) * open * uPower * 21.0 / (0.8 + d * d * 0.15);
     vec3 h = normalize(to + v);
     float shine = max(dot(n, h), 0.0);
-    c += (blue + 0.15) * (pow(shine, 26.0) * 0.55 + pow(shine, 110.0) * 2.6) * open * uPower / (1.0 + d * d * 0.16) * (0.25 + grain);
+    c += (blue + 0.15) * mix(pow(shine, 26.0) * 0.55 + pow(shine, 90.0) * 1.8, pow(shine, 60.0) * 0.9 + pow(shine, 420.0) * 12.0, glass) * open * uPower / (1.0 + d * d * 0.16) * (0.25 + grain);
     // Grains of mica catch the light one by one.
     float mica = open * shine > 0.3 ? pow(noised(vLocal * 85.0).x, 16.0) : 0.0;
     c += (blue + 0.4) * mica * pow(shine, 6.0) * open * uPower * 26.0 / (1.0 + d * d * 0.2);
@@ -92,6 +108,16 @@ const stone = /* glsl */ `
     c += base * blue * max(dot(n, q / e), 0.0) * uPower * 5.0 / (1.0 + e * e * 0.4);
     // A cold, faint light from above shows the weight of the rest.
     c += base * vec3(0.5, 0.6, 0.85) * (max(dot(n, normalize(vec3(-0.5, 0.75, 0.55))), 0.0) * 0.32 + 0.03);
+    // The glass mirrors a long lamp above and a pale one behind.
+    vec3 m = reflect(-v, n);
+    float fresnel = 0.05 + 0.95 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+    vec3 mirror = vec3(0.55, 0.75, 1.0) * 1.5 * smoothstep(0.62, 0.9, m.y) * smoothstep(0.9, 0.2, abs(m.x + 0.2)) + vec3(0.08, 0.3, 1.0) * 1.3 * smoothstep(0.35, 0.95, m.x);
+    c += mirror * fresnel * mix(0.1, 1.0, glass) * (0.5 + 0.5 * n2.x) * min(uPower + 0.15, 1.3);
+    // Veins that still hold some of the light, strongest where it is close.
+    float vein = 1.0 - abs(noised(vLocal * 1.55 + n2.yzw * 0.05 + 9.0).x * 2.0 - 1.0);
+    float thin = max(foot * 0.7, 0.006);
+    vein = smoothstep(1.0 - thin * 2.2, 1.0 - thin * 0.4, vein) + smoothstep(0.88, 1.0, vein) * 0.045;
+    c += mix(vec3(0.03, 0.2, 1.0), vec3(0.45, 0.8, 1.0), exp(-d * 0.3)) * vein * uShell * mix(0.25, 1.0, glass) * uPower * 7.0 * exp(-d * 0.62) * smoothstep(0.42, 0.68, n1.x);
     // A lamp far behind draws a thin edge around the dark side.
     float edge = pow(1.0 - max(dot(n, v), 0.0), 3.0);
     c += vec3(0.32, 0.52, 1.0) * edge * max(dot(n, normalize(vec3(0.55, 0.62, -0.56))), 0.0) * 0.9;
@@ -155,23 +181,27 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       uLineB: { value: new Vector3(...HERO.core) },
     }
     const pieces = makePieces(few ? 0.3 : 0.17).map((piece) => {
-      const mesh = new Mesh(piece.geometry, new ShaderMaterial({ uniforms: { ...shared, uHome: { value: piece.home }, uSeam: { value: 1 } }, vertexShader: pieceVertex, fragmentShader: stone }))
+      const mesh = new Mesh(piece.geometry, new ShaderMaterial({ uniforms: { ...shared, uHome: { value: piece.home }, uSeam: { value: 1 }, uShell: { value: 0 } }, vertexShader: pieceVertex, fragmentShader: stone }))
       return { ...piece, mesh, shove: new Vector3() }
+    })
+    const plates = makeShell(few ? 12 : 20).map((plate) => {
+      const mesh = new Mesh(plate.geometry, new ShaderMaterial({ uniforms: { ...shared, uHome: { value: plate.home }, uSeam: { value: 0 }, uShell: { value: 1 } }, vertexShader: pieceVertex, fragmentShader: stone }))
+      return { ...plate, mesh, shove: new Vector3() }
     })
     const { geometry, places } = makeSplinters(few ? 60 : 190)
     const many = new InstancedBufferGeometry()
     for (const key of ['position', 'normal']) many.setAttribute(key, geometry.attributes[key])
     many.setAttribute('aAt', new InstancedBufferAttribute(places, 4))
     many.instanceCount = places.length / 4
-    const splinters = new Mesh(many, new ShaderMaterial({ uniforms: { ...shared, uSeam: { value: 0 } }, vertexShader: splinterVertex, fragmentShader: stone }))
+    const splinters = new Mesh(many, new ShaderMaterial({ uniforms: { ...shared, uSeam: { value: 0 }, uShell: { value: 0 } }, vertexShader: splinterVertex, fragmentShader: stone }))
     splinters.frustumCulled = false
-    const beams = new Beams(pieces.map((piece) => piece.mesh), few ? 0.34 : 0.5, few ? 14 : 24)
+    const beams = new Beams([...plates, ...pieces], few ? 0.34 : 0.5, few ? 14 : 24)
     cast.value = beams.cast.texture
-    return { shared, pieces, splinters, beams }
+    return { shared, plates, pieces, splinters, beams }
   }, [few])
   useEffect(() => () => things.beams.dispose(), [things])
-  const state = useRef({ age: 0, idle: 99, down: false, held: 0, apart: 0, speed: 0, flash: 0, start: new Vector2() })
-  const tools = useMemo(() => ({ pointer: new Vector2(), goal: new Vector3(), spot: new Vector3(), way: new Vector3(), turn: new Quaternion() }), [])
+  const state = useRef({ age: 0, idle: 99, down: false, held: 0, gather: 0, apart: 0, speed: 0, flash: 0, start: new Vector2() })
+  const tools = useMemo(() => ({ pointer: new Vector2(), goal: new Vector3(), spot: new Vector3(), way: new Vector3(), hub: new Quaternion(), euler: new Euler() }), [])
 
   useEffect(() => {
     if (still) return
@@ -226,7 +256,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
 
   useFrame(({ camera }, delta) => {
     if (!root.current) return
-    const { shared, pieces } = things
+    const { shared, plates, pieces } = things
     const s = state.current
     const u = ride.u
     root.current.visible = still ? u < 0.5 : u < 1.3
@@ -247,7 +277,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       tools.way.set(tools.pointer.x * tall * lens.aspect, tools.pointer.y * tall, -1).applyQuaternion(camera.quaternion)
       tools.spot.copy(tools.way).multiplyScalar((HERO.core[2] - camera.position.z) / tools.way.z).add(camera.position)
       tools.goal.copy(tools.spot).sub(tools.way.set(...HERO.core))
-      tools.goal.setLength(Math.min(tools.goal.length() * 0.34, 1.7)).z = 0.5
+      tools.goal.setLength(Math.min(tools.goal.length() * 0.3, 1.15)).z = 0.3
     } else tools.goal.set(Math.sin(s.age * 0.5) * 0.35, Math.cos(s.age * 0.37) * 0.3, Math.sin(s.age * 0.29) * 0.6)
     tools.goal.multiplyScalar(still ? 0 : stay)
     ride.lead.lerp(tools.goal, 1 - Math.exp(-3.4 * dt))
@@ -256,8 +286,9 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     // The line arrives, the stone lights up, and then it breaks.
     const lit = still ? 1 : ease(s.age, 1.1, 2.6)
     s.flash = MathUtils.damp(s.flash, 0, 2.6, dt)
-    const gather = s.down ? Math.min(s.held / 0.9, 1) : 0
-    const rest = still ? 0.46 : ease(s.age, 1.9, 3.4) * (0.46 + 0.07 * Math.sin(s.age * 0.6)) * (1 - gather) + ease(u, 0.05, 0.5) * 0.9
+    s.gather = MathUtils.damp(s.gather, s.down && s.held > 0.15 ? 1 : 0, s.down ? 3.2 : 2.2, dt)
+    const gather = s.gather
+    const rest = still ? 0.46 : ease(s.age, 1.9, 3.4) * (0.46 + 0.07 * Math.sin(s.age * 0.6)) + ease(u, 0.05, 0.5) * 0.9
     if (still) s.apart = rest
     else
       for (let i = 0; i < 2; i++) {
@@ -268,16 +299,37 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     shared.uPower.value = lit * (1 + 0.06 * Math.sin(s.age * 2.1) + s.flash * 1.1 + gather * 0.7)
     shared.uPush.value = Math.max(s.apart - 0.46, 0) * 1.6
 
+    // The logo in the hollow: small, turned away and out of order, until someone holds.
+    const whole = ease(gather, 0, 1)
+    tools.hub.setFromEuler(tools.euler.set((1 - whole) * 0.5, (1 - whole) * (-0.95 + Math.sin(s.age * 0.12) * 0.3), (1 - whole) * 0.7))
+    const small = MathUtils.lerp(0.5, 0.92, whole)
+
+    plates.forEach(({ mesh, home, away, axis, turn, shove }, i) => {
+      const out = (s.apart / 0.46) * (1 + whole * 1.5)
+      mesh.position.set(...HERO.at).add(home).addScaledVector(away, out)
+      // Held open, every plate leaves room for what is inside.
+      mesh.position.addScaledVector(tools.way.copy(home).setZ(home.z * 0.4).normalize(), whole * 2.1)
+      mesh.position.y += Math.sin(s.age * 0.4 + i * 1.7) * 0.05 * Math.min(s.apart, 1)
+      tools.way.copy(mesh.position).sub(tools.spot).setZ(0)
+      const near = awake && !s.down ? Math.exp(-tools.way.lengthSq() * 0.4) * 0.4 * stay : 0
+      tools.way.setLength(near).z = 0
+      shove.lerp(tools.way, 1 - Math.exp(-4 * dt))
+      mesh.position.add(shove)
+      mesh.quaternion.setFromAxisAngle(axis, turn * out * (1 + 0.2 * Math.sin(s.age * 0.27 + i)) + shove.length() * 0.3)
+    })
+
     pieces.forEach(({ mesh, home, away, axis, turn, shove }, i) => {
-      mesh.position.set(...HERO.at).add(home).addScaledVector(away, s.apart * 1.15)
+      const loose = s.apart * 1.7 * (1 - whole)
+      mesh.position.copy(home).addScaledVector(away, loose).multiplyScalar(small).applyQuaternion(tools.hub).add(tools.way.set(...HERO.at))
+      mesh.scale.setScalar(small)
       mesh.position.y += Math.sin(s.age * 0.5 + i * 1.7) * 0.07 * Math.min(s.apart, 1)
       // Stone near the mouse gives way.
       tools.way.copy(mesh.position).sub(tools.spot).setZ(0)
-      const near = awake && !s.down ? Math.exp(-tools.way.lengthSq() * 0.3) * 0.55 * stay : 0
+      const near = awake && !s.down ? Math.exp(-tools.way.lengthSq() * 0.3) * 0.3 * stay : 0
       tools.way.setLength(near).z = -near * 0.9
       shove.lerp(tools.way, 1 - Math.exp(-4 * dt))
       mesh.position.add(shove)
-      mesh.quaternion.setFromAxisAngle(axis, turn * s.apart * (1 + 0.25 * Math.sin(s.age * 0.33 + i)) + shove.length() * 0.35)
+      mesh.quaternion.setFromAxisAngle(axis, turn * loose * 3 * (1 + 0.25 * Math.sin(s.age * 0.33 + i)) + shove.length() * 0.35).premultiply(tools.hub)
     })
     // In the dive the camera passes through the light, so the haze thins out.
     // A computer that turns out to be slow gets softer beams.
@@ -288,6 +340,9 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
   return (
     <group ref={root} userData={{ warmUp: true }}>
       <Glow at={[HERO.at[0], HERO.at[1], -22]} size={[56, 38]} color="#1a49e0" strength={0.05} hide={[0.25, 0.65]} />
+      {things.plates.map(({ mesh }, i) => (
+        <primitive key={i} object={mesh} />
+      ))}
       {things.pieces.map(({ mesh }, i) => (
         <primitive key={i} object={mesh} />
       ))}

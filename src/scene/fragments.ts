@@ -22,7 +22,7 @@ const hash = (x: number, y: number, z: number) => {
   return n - Math.floor(n)
 }
 /** Smooth noise from -1 to 1. */
-function noise(x: number, y: number, z: number) {
+export function noise(x: number, y: number, z: number) {
   const [i, j, k] = [Math.floor(x), Math.floor(y), Math.floor(z)]
   const s = (t: number) => t * t * (3 - 2 * t)
   const [u, v, w] = [s(x - i), s(y - j), s(z - k)]

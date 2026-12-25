@@ -61,7 +61,7 @@ const marchFragment = /* glsl */ `
       float smoke = noise(q) * 0.62 + noise(q * 2.7 + 5.0) * 0.38;
       float thick = 0.1 + 2.0 * smoothstep(0.4, 0.8, smoke);
       // Clear air between the camera and the stone, so the dark side of it stays dark.
-      thick *= mix(1.0, 0.1, smoothstep(0.2, 2.2, p.z - uCore.z));
+      thick *= mix(1.0, 0.1, smoothstep(0.6, 3.4, p.z - uCore.z));
       // Close to the light the air is almost white, further out it turns to deep blue.
       sum += mix(vec3(0.02, 0.09, 0.62), vec3(0.2, 0.52, 1.0), exp(-r * 0.62)) * open * thick * exp(-r * 0.09);
     }
@@ -99,15 +99,15 @@ export class Beams {
   private size = new Vector2()
   private pairs: [Mesh, Mesh][]
 
-  constructor(pieces: Mesh[], public share: number, steps: number) {
+  constructor(pieces: { mesh: Mesh; rough?: BufferGeometry }[], public share: number, steps: number) {
     this.cast = new WebGLCubeRenderTarget(steps > 16 ? 384 : 256, { type: HalfFloatType })
     this.around = new CubeCamera(0.45, 60, this.cast)
     const material = new ShaderMaterial({ uniforms: { uEye: this.eye }, vertexShader: distanceVertex, fragmentShader: distanceFragment })
-    this.pairs = pieces.map((piece) => {
-      const twin = new Mesh(piece.geometry, material)
+    this.pairs = pieces.map(({ mesh, rough }) => {
+      const twin = new Mesh(rough ?? mesh.geometry, material)
       twin.matrixAutoUpdate = false
       this.stones.add(twin)
-      return [piece, twin]
+      return [mesh, twin]
     })
     this.march = new Mesh(
       plane(),
