@@ -93,8 +93,8 @@ const vertexShader = /* glsl */ `
     own *= mix(1.0, 0.1, uHero);
     lit = mix(lit, exp(-near * 0.42) * 2.4 + exp(-near * 1.5) * 9.0, uHero);
     // Embers around the lava.
-    float ember = uHero * step(0.55, aLook.x) * exp(-dot(p - uMoon, p - uMoon) * 0.05);
-    vec3 color = vec3(1.0, 0.07, 0.02) * ember * (5.0 + glint * 14.0) + own * (0.5 + glint * 1.6) + line * lit * (0.55 + glint);
+    float ember = uHero * step(0.86, aLook.x) * exp(-dot(p - uMoon, p - uMoon) * 0.05);
+    vec3 color = vec3(1.0, 0.07, 0.02) * ember * (3.0 + glint * 8.0) + own * (0.5 + glint * 1.6) + line * lit * (0.55 + glint);
     // The same light, spread over a larger disc or a longer trail.
     float spread = speck / radius;
     float alpha = max(spread * spread, 0.026) / (1.0 + vLong * 0.35);

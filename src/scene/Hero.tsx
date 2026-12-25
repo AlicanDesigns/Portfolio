@@ -126,16 +126,21 @@ const stone = /* glsl */ `
     float line = smoothstep(1.0 - thin * 2.6, 1.0 - thin * 0.4, vein) * smoothstep(0.42, 0.66, n1.x);
     // At the rim of a plate the distance can come out below zero, and the glow would explode.
     float rim = max(vEdge, 0.0);
-    float crack = exp(-rim * 26.0) * skin * skin * skin * mix(0.5 + 0.7 * melt, 1.0, skin * skin * skin);
+    // Only the outside of the moon glows along its rims. The sides of a plate get the fine cracks.
+    vec3 flat3 = cross(dFdx(vLocal), dFdy(vLocal));
+    float outer = smoothstep(0.35, 0.8, abs(dot(flat3, vLocal)) / max(length(flat3) * high, 1e-9));
+    float crack = exp(-rim * 42.0) * pow(skin, 14.0) * outer;
     float deep = 1.0 - smoothstep(2.4, 3.5, high);
     // On the broken faces the lava has a dark skin, torn into a net of fine glowing cracks.
     float net1 = 1.0 - abs(noised(vLocal * 2.1 + n2.yzw * 0.07 + creep * 0.25).x * 2.0 - 1.0);
     float net2 = 1.0 - abs(noised(vLocal * 4.7 + n3.yzw * 0.03 - creep * 0.3).x * 2.0 - 1.0);
     float crust = max(smoothstep(0.88, 0.985, net1), smoothstep(0.9, 0.99, net2) * 0.7) * (0.35 + 0.9 * melt);
     float halo = smoothstep(0.55, 1.0, net1) * 0.12 + smoothstep(0.6, 1.0, net2) * 0.06;
-    float heat = clamp(max(max(line * 0.6, crack * (0.55 + 0.6 * melt)), glass * crust * (0.7 + 0.3 * deep)), 0.0, 1.0);
+    // Most of the stone has gone cold. Only here and there is it still molten.
+    float alive = smoothstep(0.5, 0.72, noised(vLocal * 0.62 + 21.0).x);
+    float heat = clamp(max(crack * (0.3 + 0.6 * melt) * mix(0.2, 1.0, alive), max(line * 0.35 * outer, max(glass, 1.0 - outer) * crust * 0.6) * alive), 0.0, 1.0);
     // The same lava as a soft glow on the stone next to it.
-    float warm = exp(-rim * 6.0) * 0.1 * skin + smoothstep(0.86, 1.0, vein) * 0.045 * smoothstep(0.4, 0.66, n1.x) + glass * (halo * (0.5 + melt) + 0.012);
+    float warm = (exp(-rim * 9.0) * 0.05 * pow(skin, 14.0) * outer + max(glass, 1.0 - outer) * halo * 0.5) * alive;
     c += (mix(vec3(0.7, 0.004, 0.004), vec3(1.0, 0.02, 0.008), heat) * heat * 2.1 + vec3(1.0, 0.16, 0.03) * pow(heat, 7.0) * 0.9 + vec3(0.8, 0.02, 0.012) * warm) * uShell * uHeat;
     // A lamp far behind draws a thin edge around the dark side.
     float edge = pow(1.0 - max(dot(n, v), 0.0), 3.0);
@@ -323,7 +328,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       }
     shared.uPower.value = lit * (1 + 0.06 * Math.sin(s.age * 2.1) + s.flash * 1.1 + gather * 0.7)
     // Embers first, then the cracks light up from inside before the moon breaks.
-    shared.uHeat.value = still ? 1 : (0.1 + 0.9 * ease(s.age, 0.8, 2.2)) * (1 + 0.08 * Math.sin(s.age * 1.3) + s.flash * 0.8 + gather * 0.5)
+    shared.uHeat.value = still ? 1 : (0.1 + 0.9 * ease(s.age, 0.8, 2.2)) * (1 + 0.08 * Math.sin(s.age * 1.3) + s.flash * 0.35 + gather * 0.15)
     shared.uPush.value = Math.max(s.apart - 0.46, 0) * 1.6
 
     // The logo in the hollow: small, turned away and out of order, until someone holds.
