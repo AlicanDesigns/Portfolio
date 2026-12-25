@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { AdditiveBlending, Color, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector3 } from 'three'
+import { AdditiveBlending, Color, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Matrix4, Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector3 } from 'three'
 import { darkAt, pointAlong } from '../journey'
 import { ride } from './ride'
 
@@ -24,6 +24,7 @@ const vertexShader = /* glsl */ `
   uniform float uShow;
   uniform float uDark;
   uniform float uShutter;
+  uniform float uHero;
   uniform vec2 uScreen;
   uniform vec3 uEye;
   uniform mat4 uBefore;
@@ -62,7 +63,7 @@ const vertexShader = /* glsl */ `
     // Sizes in pixels: the speck itself, plus the blur of the lens.
     float pixels = projectionMatrix[1][1] * uScreen.y * 0.5 / dist;
     float speck = max(aSeed.w * pixels, 0.75);
-    float blur = min(abs(dist - uFocus) / uFocus * 0.034 * pixels * 2.2, uScreen.y * 0.02);
+    float blur = min(abs(dist - uFocus) / uFocus * 0.034 * pixels * 2.2, uScreen.y * mix(0.02, 0.011, uHero));
     bool sharp = blur < 1.6;
     if (sharp != (uSharp > 0.5)) return;
     float radius = speck + blur;
@@ -87,6 +88,9 @@ const vertexShader = /* glsl */ `
     float glint = pow(0.5 + 0.5 * sin(t * 1.9 + aLook.y * 60.0), 14.0);
     vec3 line = mix(vec3(0.16, 0.5, 1.0), vec3(0.75, 0.9, 1.0), aLook.z);
     vec3 own = mix(uKey, uGlow * 3.0 + uKey * 0.25, step(0.6, aLook.z));
+    // In the hero there is one light, and dust shows only where that light is.
+    own *= mix(1.0, 0.1, uHero);
+    lit = mix(lit, exp(-near * 0.42) * 2.4 + exp(-near * 1.5) * 9.0, uHero);
     vec3 color = own * (0.5 + glint * 1.6) + line * lit * (0.55 + glint);
     // The same light, spread over a larger disc or a longer trail.
     float spread = speck / radius;
@@ -138,6 +142,7 @@ export function Dust({ count, still, keyColor, glowColor }: { count: number; sti
       uShow: { value: 0 },
       uDark: { value: 0 },
       uShutter: { value: 0 },
+      uHero: { value: 0 },
       uScreen: { value: new Vector2(1, 1) },
       uEye: { value: new Vector3() },
       uBefore: { value: new Matrix4() },
@@ -179,6 +184,7 @@ export function Dust({ count, still, keyColor, glowColor }: { count: number; sti
     shared.uFocus.value = Math.min(Math.max(camera.position.distanceTo(ride.focus), 7), 20)
     shared.uDark.value = still ? 0 : darkAt(ride.u)
     shared.uCalm.value = ride.calm
+    shared.uHero.value = 1 - MathUtils.smoothstep(ride.u, 0.4, 1.4)
     shared.uShow.value = 1
     shared.uLine.value.forEach((point, i) => pointAlong(ride.drawn - i * GAP, point))
     if (!still) shared.uTime.value += Math.min(delta, 0.1)

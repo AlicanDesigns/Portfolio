@@ -38,8 +38,9 @@ function CameraRig({ still }: { still: boolean }) {
   const last = useMemo(() => new Vector3(0, 0, 11), [])
   const heading = useMemo(() => new Vector3(), [])
   const started = useRef(false)
+  const age = useRef(0)
 
-  useFrame(({ camera, pointer, size }, delta) => {
+  useFrame(({ camera, clock, pointer, size }, delta) => {
     const dt = Math.min(delta, 0.05)
     // Reduced motion: no ride, just one calm view per chapter.
     // A link to a chapter further on also starts there, without flying past everything.
@@ -83,6 +84,16 @@ function CameraRig({ still }: { still: boolean }) {
       const wide = 1 + 1.6 * (1 - MathUtils.smoothstep(ride.u, 0, 0.3))
       camera.position.x += sway.x * wide
       camera.position.y += sway.y * wide
+    }
+    if (!still) {
+      // The opening shot: a slow push towards the stone, then the camera never quite stands still.
+      age.current = ride.hurry ? 99 : age.current + dt
+      const hero = 1 - MathUtils.smoothstep(ride.u, 0, 0.35)
+      const t = clock.elapsedTime
+      const left = Math.max(1 - age.current / 6.5, 0) ** 3
+      camera.position.x += (Math.sin(t * 0.19) * 0.32 - left * 2.6) * hero
+      camera.position.y += (Math.sin(t * 0.143 + 1) * 0.2 - left * 1.3) * hero
+      camera.position.z += (Math.sin(t * 0.11) * 0.3 + left * 5.5) * hero
     }
     camera.lookAt(ride.look)
     // Lean into the ride a little, like a camera on a rail.

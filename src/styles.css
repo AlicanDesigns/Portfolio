@@ -1087,8 +1087,13 @@ html:has(.case[open]) {
   cursor: pointer;
 }
 
+/* Two lines of type that share their last letters. The light comes in from the left. */
 .views .toggle {
-  gap: 0.1rem;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  padding-left: 1.5rem;
+  font-size: 0.875rem;
 }
 
 /* The drop is taller than its line of text. */
@@ -1098,8 +1103,12 @@ html:has(.case[open]) {
   height: 3.5rem;
 }
 
-.thread {
-  width: 7rem;
+.control .thread {
+  position: absolute;
+  inset: -0.6rem -0.8rem -0.6rem 0;
+  width: calc(100% + 0.8rem);
+  height: calc(100% + 1.2rem);
+  pointer-events: none;
 }
 
 .sound canvas {
@@ -1136,27 +1145,30 @@ html:has(.case[open]) {
   opacity: 0.75;
 }
 
-.option {
-  position: relative;
-}
-
+/* The letters stand in front of the light. */
 .option a {
+  position: relative;
+  z-index: 1;
   display: block;
-  padding: 0.55rem 0;
+  padding-left: 1.5rem;
+  margin-left: -1.5rem;
+  line-height: 1.1rem;
+  text-align: right;
   text-decoration: none;
-  opacity: 0.66;
-  transition: opacity 0.3s;
+  letter-spacing: 0.01em;
+  color: rgb(243 240 233 / 0.6);
+  font-weight: 300;
+  text-shadow: 0 0 2px rgb(1 2 7), 0 0 2px rgb(1 2 7 / 0.8);
+  transition: color 0.3s, font-weight 0.45s;
 }
 
 .option a:hover,
-.toggle[data-on='0'] .option:first-child a,
-.toggle[data-on='1'] .option:last-child a {
-  opacity: 1;
+.option a[aria-current] {
+  color: #fffdf8;
 }
 
-.toggle[data-on='0'] .option:first-child a,
-.toggle[data-on='1'] .option:last-child a {
-  font-weight: 650;
+.option a[aria-current] {
+  font-weight: 700;
 }
 
 /* Changing the version: the new one is wiped in behind an edge of light. The controls stay on top. */
@@ -1404,10 +1416,6 @@ html:has(.case[open]) {
 
   .views {
     gap: 0.5rem;
-  }
-
-  .thread {
-    width: 5.4rem;
   }
 
   .sound canvas {

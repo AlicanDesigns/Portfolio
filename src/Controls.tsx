@@ -3,10 +3,11 @@ import { flushSync } from 'react-dom'
 import { isMuted, loudness, onMuted, play, setMuted, wakeSound } from './sound'
 
 // The two controls at the top.
-// - The version toggle: one thread of light, like the line that runs through the site. For
-//   Magic it is a knot that turns in space, for Classic a flat square. Switching pulls the
-//   thread from one to the other, and an edge of light wipes the new version in. Both
-//   versions live in the same page, so nothing has to load again.
+// - The version toggle: Magic and Classic end in the same two letters, so they stand on two
+//   lines with the i in one column. The i has no dot of its own. The dot is the end of the
+//   line of light that runs through the site: it goes under the chosen word and up through
+//   the i. Switching makes it jump to the other word, and an edge of light wipes the new
+//   version in. Both versions live in the same page, so nothing has to load again.
 // - The sound switch: a drop of magnetic liquid metal, drawn by a small shader. It grows
 //   spikes with every sound the site really makes. Muted, it melts into a still puddle.
 
@@ -216,25 +217,6 @@ function sweep(right: boolean, change: () => void) {
   shift.finished.finally(() => edge.remove())
 }
 
-const POINTS = 150
-/** Where point `s` (0 to 1) of the thread is in each version: a knot in space, or a square on paper. */
-function knot(s: number, turn: number, tilt: number): [number, number, number] {
-  const a = s * Math.PI * 2
-  const r = 2 + Math.cos(3 * a)
-  const [x, y, z] = [(r * Math.cos(2 * a)) / 3, (r * Math.sin(2 * a)) / 3, Math.sin(3 * a) / 2.4]
-  const [c, d] = [Math.cos(turn), Math.sin(turn)]
-  const [X, Z] = [x * c - z * d, x * d + z * c]
-  const [e, f] = [Math.cos(tilt), Math.sin(tilt)]
-  return [X, y * e - Z * f, y * f + Z * e]
-}
-function square(s: number): [number, number, number] {
-  const side = Math.floor(s * 4) % 4
-  const t = (s * 4) % 1
-  const along = t * 2 - 1
-  const [x, y] = [[along, -1], [1, along], [-along, 1], [-1, -along]][side]
-  return [x * 0.66, y * 0.66, 0]
-}
-
 type ToggleProps = {
   magic: boolean
   /** False where 3D doesn't work. Then Magic is only a link. */
@@ -256,108 +238,138 @@ export function VersionToggle({ magic, able, onReady, onChange }: ToggleProps) {
     const surface = canvas.current!
     const ink = surface.getContext('2d')!
     const still = calm()
-    const s = { m: now.current.on as number, lure: 0, turn: 0.5, x: 0, y: 0, goalX: 0, goalY: 0 }
-    const look = (event: PointerEvent) => {
-      s.goalX = (event.clientX / innerWidth) * 2 - 1
-      s.goalY = (event.clientY / innerHeight) * 2 - 1
-    }
+    const stems = [...surface.parentElement!.querySelectorAll<HTMLElement>('.stem')]
+    const words = [...surface.parentElement!.querySelectorAll<HTMLElement>('.word')]
+    const s = { m: now.current.on as number, lure: 0, spark: 0, was: now.current.on }
     let frame = 0
     let last = performance.now()
     const run = (time: number) => {
       const dt = Math.min((time - last) / 1000, 0.05)
       last = time
       const { on, lure } = now.current
+      if (on !== s.was && !still) s.spark = 1
+      s.was = on
       if (still) s.m = on
-      else s.m += Math.sign(on - s.m) * Math.min(dt / 0.62, Math.abs(on - s.m))
-      s.lure += ((lure >= 0 && lure !== on && !still ? 1 : 0) - s.lure) * Math.min(dt * 7, 1)
-      s.x += (s.goalX - s.x) * Math.min(dt * 5, 1)
-      s.y += (s.goalY - s.y) * Math.min(dt * 5, 1)
-      const under = Math.sin(Math.PI * s.m)
-      if (!still) s.turn += dt * (0.7 + s.lure * 2.2 + under * 5)
+      else s.m += Math.sign(on - s.m) * Math.min(dt / 0.55, Math.abs(on - s.m))
+      s.lure += ((lure >= 0 && lure !== on && !still ? 1 : 0) - s.lure) * Math.min(dt * 8, 1)
+      s.spark = s.m !== on ? s.spark : Math.max(s.spark - dt * 2.4, 0)
 
       const sharp = Math.min(Math.max(devicePixelRatio, 1), 3)
-      const [w, h] = [surface.clientWidth, surface.clientHeight]
+      const box = surface.getBoundingClientRect()
+      const [w, h] = [box.width, box.height]
       if (surface.width !== Math.round(w * sharp)) {
         surface.width = Math.round(w * sharp)
         surface.height = Math.round(h * sharp)
       }
       ink.setTransform(sharp, 0, 0, sharp, 0, 0)
       ink.clearRect(0, 0, w, h)
-      ink.lineCap = 'round'
-      const size = h * 0.3
-      const [ax, bx, mid] = [w * 0.27, w * 0.73, h / 2]
+      ink.lineCap = ink.lineJoin = 'round'
 
-      // Where the thread could go: a faint trace of the other form.
-      const ghost = (form: (s: number) => [number, number, number], x: number, much: number) => {
-        if (much < 0.02) return
-        ink.strokeStyle = `rgb(170 205 255 / ${0.6 * much})`
-        ink.lineWidth = 1
-        ink.setLineDash([1.5, 2.5])
-        ink.beginPath()
-        for (let i = 0; i <= POINTS; i++) {
-          const p = form((i % POINTS) / POINTS)
-          ink.lineTo(x + p[0] * size, mid + p[1] * size)
+      // Where the letters are: the stem of each i, the line under each word, the spot for the dot.
+      const rows = stems.map((stem, r) => {
+        const b = stem.getBoundingClientRect()
+        const size = parseFloat(getComputedStyle(stem).fontSize)
+        const base = b.top - box.top + b.height / 2 + size * 0.349
+        return { x: b.left - box.left + b.width / 2, left: words[r].getBoundingClientRect().left - box.left, under: base + size * 0.15, top: base - size * 0.5, dot: base - size * 0.665 }
+      })
+      const start = h / 2
+      /** The way of the light along one word: in from the side, under the letters, up through the i, to its dot. */
+      const way = (r: number, t: number): [number, number] => {
+        const { x, left, under, top, dot } = rows[r]
+        if (t < 0.34) {
+          const k = t / 0.34
+          return [k * left, mix(start, under, ease(k))]
         }
-        ink.stroke()
-        ink.setLineDash([])
+        if (t < 0.74) return [mix(left, x - 1.5, (t - 0.34) / 0.4), under]
+        if (t < 0.8) {
+          const k = (t - 0.74) / 0.06
+          return [x - 1.5 * (1 - k) ** 2, under - 1.5 * k * k]
+        }
+        return t < 0.94 ? [x, mix(under - 1.5, top, (t - 0.8) / 0.14)] : [x, mix(top, dot, (t - 0.94) / 0.06)]
       }
-      ghost((t) => square(t), bx, 1 - s.m)
-      ghost((t) => [Math.cos(t * 6.2832) * 0.8, Math.sin(t * 6.2832) * 0.8, 0], ax, s.m)
-
-      // The thread. One end leaves first and the rest follows, so it is pulled across.
-      const points: [number, number, number, number][] = []
-      for (let i = 0; i <= POINTS; i++) {
-        const t = (i % POINTS) / POINTS
-        // Both ends of the loop stay together.
-        const late = 1 - Math.abs(t * 2 - 1)
-        let k = ease(clamp(s.m * 1.7 - late * 0.7))
-        const reach = s.lure * 0.42 * clamp((s.m < 0.5 ? 0.3 - late : late - 0.7) / 0.3) ** 1.5
-        k = clamp(k + (s.m < 0.5 ? reach : -reach))
-        const p = knot(t, s.turn + s.x * 0.6, 0.35 + s.y * 0.5)
-        const q = square(t)
+      const magic = 1 - s.m
+      const points: [number, number][] = []
+      const N = 72
+      for (let n = 0; n <= N; n++) {
+        const t = n / N
+        // The end of the light jumps first and pulls the rest behind it.
+        const go = on ? s.m : 1 - s.m
+        const k0 = ease(clamp(go * 1.7 - (1 - t) * 0.7))
+        let k = on ? k0 : 1 - k0
+        k = clamp(k + (on ? -1 : 1) * s.lure * 0.3 * clamp((t - 0.8) / 0.2) ** 2)
+        const [ax, ay] = way(0, t)
+        const [bx, by] = way(1, t)
         const loose = 4 * k * (1 - k)
-        const sway = still ? 0 : Math.sin(t * 19 + time * 0.009) * 0.22 * loose
-        points.push([ax + p[0] * size + (bx + q[0] * size - ax - p[0] * size) * k, mid + (p[1] + (q[1] - p[1]) * k) * size * (1 - loose * 0.55) + sway * size, p[2] * (1 - k), k])
+        const alive = still ? 0 : magic * (1 - loose) * Math.sin(t * 24 - time * 0.005) * 0.7 * clamp(t / 0.2) * clamp((0.74 - t) / 0.1)
+        points.push([mix(ax, bx, k) + loose * 9 * clamp((t - 0.5) * 2), mix(ay, by, k) + alive])
       }
-      // The far side first, so the near side of the knot lies over it.
-      const parts = points.slice(1).map((p, i) => ({ a: points[i], b: p, z: (points[i][2] + p[2]) / 2 }))
-      parts.sort((a, b) => a.z - b.z)
-      for (const glow of [true, false]) {
-        ink.globalCompositeOperation = glow ? 'lighter' : 'source-over'
-        for (const { a, b, z } of parts) {
-          const k = b[3]
-          const near = clamp(0.5 + z * 0.62)
-          ink.beginPath()
-          ink.moveTo(a[0], a[1])
-          ink.lineTo(b[0], b[1])
-          if (glow) {
-            ink.lineWidth = 5.5
-            ink.strokeStyle = `rgb(47 130 255 / ${0.2 * (0.35 + near) * (1 - k * 0.8)})`
-          } else {
-            const dim = mix(0.3 + 0.7 * near, 1, k)
-            ink.lineWidth = mix(0.9 + near * 1.1, 1.6, k)
-            ink.strokeStyle = `rgb(${mix(mix(60, 225, near), 243, k)} ${mix(mix(130, 242, near), 240, k)} ${mix(255, 233, k)} / ${dim})`
-          }
-          ink.stroke()
-        }
+      const [tx, ty] = points[N]
+      const stop = s.m === on && s.lure < 0.05 ? Math.floor(N * 0.93) : N
+      const trace = (width: number, color: string, alpha: number) => {
+        const fade = ink.createLinearGradient(0, 0, Math.max(rows[1].left, 1) + 6, 0)
+        fade.addColorStop(0, `rgb(${color} / 0)`)
+        fade.addColorStop(1, `rgb(${color} / ${alpha})`)
+        ink.strokeStyle = fade
+        ink.lineWidth = width
+        ink.beginPath()
+        for (let n = 0; n <= stop; n++) ink.lineTo(...points[n])
+        ink.stroke()
+      }
+      ink.globalCompositeOperation = 'lighter'
+      const glow = magic * 0.85 + s.spark * 0.5
+      if (glow > 0.02) {
+        trace(7, '30 110 255', 0.16 * glow)
+        trace(3.4, '60 160 255', 0.34 * glow)
       }
       ink.globalCompositeOperation = 'source-over'
+      trace(1.15, '236 246 255', 0.95)
+      // A pulse of light runs along it to the dot.
+      if (!still && magic > 0.5 && s.m === on) {
+        const t = ((time * 0.00042) % 1.6) * 1.05
+        const n = Math.floor(t * N)
+        if (n > 4 && n < stop) {
+          ink.fillStyle = 'rgb(190 232 255)'
+          ink.beginPath()
+          ink.arc(...points[n], 1.35, 0, 7)
+          ink.fill()
+        }
+      }
+      // The dots: a faint one waits over the other i.
+      rows.forEach(({ x, dot }) => {
+        const near = clamp(Math.hypot(tx - x, ty - dot) / 6)
+        ink.fillStyle = `rgb(243 240 233 / ${0.55 * near})`
+        ink.beginPath()
+        ink.arc(x, dot, 1.05, 0, 7)
+        ink.fill()
+      })
+      const beat = still ? 0.5 : 0.5 + 0.5 * Math.sin(time * 0.0032)
+      const reach = 5 + beat * 1.6 * magic + s.spark * 9
+      const halo = ink.createRadialGradient(tx, ty, 0, tx, ty, reach)
+      halo.addColorStop(0, `rgb(120 205 255 / ${0.2 + 0.7 * Math.max(magic, s.spark)})`)
+      halo.addColorStop(1, 'rgb(30 110 255 / 0)')
+      ink.globalCompositeOperation = 'lighter'
+      ink.fillStyle = halo
+      ink.fillRect(tx - reach, ty - reach, reach * 2, reach * 2)
+      ink.globalCompositeOperation = 'source-over'
+      ink.fillStyle = '#fff'
+      ink.beginPath()
+      ink.arc(tx, ty, 1.55 + s.spark * 0.8, 0, 7)
+      ink.fill()
       if (!still) frame = requestAnimationFrame(run)
     }
     frame = requestAnimationFrame(run)
-    if (!still) window.addEventListener('pointermove', look)
     redraw.current = () => {
       if (still) requestAnimationFrame(run)
     }
-    return () => {
-      cancelAnimationFrame(frame)
-      window.removeEventListener('pointermove', look)
-    }
+    if (still) document.fonts.ready.then(redraw.current)
+    return () => cancelAnimationFrame(frame)
   }, [])
   useEffect(() => redraw.current(), [on])
 
   const address = (i: number) => (i ? '?simple' : location.pathname)
   const go = (event: MouseEvent, to: number) => {
+    // For a finger the two words are too close together: a tap anywhere changes the version.
+    if ((event.nativeEvent as PointerEvent).pointerType === 'touch') to = 1 - on
     if (event.metaKey || event.ctrlKey || event.shiftKey || (!to && !able)) return
     event.preventDefault()
     if (to === on) return
@@ -372,23 +384,23 @@ export function VersionToggle({ magic, able, onReady, onChange }: ToggleProps) {
     if (i === 0 && able) onReady()
   }
 
-  const option = (i: number) => (
-    <span className="option" onPointerEnter={() => lean(i)} onPointerLeave={() => setLure(-1)}>
-      <a href={address(i)} aria-current={i === on ? 'true' : undefined} aria-describedby={`tip-${i}`} onFocus={() => lean(i)} onBlur={() => setLure(-1)} onClick={(event) => go(event, i)}>
-        {VERSIONS[i].name}
-      </a>
-      <span className="tip" id={`tip-${i}`} role="tooltip">
-        {VERSIONS[i].tip}
-      </span>
-    </span>
-  )
-
   return (
     <span className="control toggle" role="group" aria-label="Version of this site" data-on={on}>
-      {option(0)}
-      {/* The names on both sides do the same for the keyboard and for screen readers. */}
-      <canvas ref={canvas} className="thread" aria-hidden="true" onClick={(event) => go(event, 1 - on)} onPointerEnter={() => lean(1 - on)} onPointerLeave={() => setLure(-1)} />
-      {option(1)}
+      {VERSIONS.map(({ name, tip }, i) => (
+        <span key={name} className="option" onPointerEnter={() => lean(i)} onPointerLeave={() => setLure(-1)}>
+          <a href={address(i)} aria-label={name} aria-current={i === on ? 'true' : undefined} aria-describedby={`tip-${i}`} onFocus={() => lean(i)} onBlur={() => setLure(-1)} onClick={(event) => go(event, i)}>
+            {/* An i without its dot: the light is the dot. */}
+            <span className="word" aria-hidden="true">
+              {name.slice(0, -2)}
+              <span className="stem">ı</span>c
+            </span>
+          </a>
+          <span className="tip" id={`tip-${i}`} role="tooltip">
+            {tip}
+          </span>
+        </span>
+      ))}
+      <canvas ref={canvas} className="thread" aria-hidden="true" />
     </span>
   )
 }
