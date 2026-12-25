@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { AdditiveBlending, Color, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Matrix4, Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector3 } from 'three'
-import { darkAt, HERO, pointAlong } from '../journey'
+import { darkAt, pointAlong } from '../journey'
 import { ride } from './ride'
 
 // The specks in the air. Each one:
@@ -25,7 +25,6 @@ const vertexShader = /* glsl */ `
   uniform float uDark;
   uniform float uShutter;
   uniform float uHero;
-  uniform vec3 uMoon;
   uniform vec2 uScreen;
   uniform vec3 uEye;
   uniform mat4 uBefore;
@@ -51,7 +50,7 @@ const vertexShader = /* glsl */ `
 
   void main() {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-    if (uShow < 0.01) return;
+    if (uShow * (1.0 - uHero) < 0.01) return;
     vec3 p = aSeed.xyz * BOX;
     float t = uTime * (0.5 + aLook.x);
     p += vec3(sin(t * 0.31 + aSeed.y * 40.0), cos(t * 0.27 + aSeed.x * 40.0) + sin(t * 0.13 + aSeed.z * 30.0), cos(t * 0.23 + aSeed.x * 30.0)) * 0.7;
@@ -89,19 +88,15 @@ const vertexShader = /* glsl */ `
     float glint = pow(0.5 + 0.5 * sin(t * 1.9 + aLook.y * 60.0), 14.0);
     vec3 line = mix(vec3(0.16, 0.5, 1.0), vec3(0.75, 0.9, 1.0), aLook.z);
     vec3 own = mix(uKey, uGlow * 3.0 + uKey * 0.25, step(0.6, aLook.z));
-    // In the hero there is one light, and dust shows only where that light is.
-    own *= mix(1.0, 0.1, uHero);
-    lit = mix(lit, exp(-near * 0.42) * 2.4 + exp(-near * 1.5) * 9.0, uHero);
-    // Embers around the lava.
-    float ember = uHero * step(0.86, aLook.x) * exp(-dot(p - uMoon, p - uMoon) * 0.05);
-    vec3 color = vec3(1.0, 0.07, 0.02) * ember * (3.0 + glint * 8.0) + own * (0.5 + glint * 1.6) + line * lit * (0.55 + glint);
+    vec3 color = own * (0.5 + glint * 1.6) + line * lit * (0.55 + glint);
     // The same light, spread over a larger disc or a longer trail.
     float spread = speck / radius;
     float alpha = max(spread * spread, 0.026) / (1.0 + vLong * 0.35);
     alpha *= smoothstep(0.7, 2.6, dist) * (1.0 - smoothstep(20.0, 31.0, dist));
     // Keeps the view clear between the camera and the screens.
     alpha *= 1.0 - uCalm * 0.85 * (1.0 - smoothstep(uFocus * 0.8, uFocus * 1.05, dist));
-    vColor = vec4(color, alpha * uShow);
+    // In the hero the air holds ash instead, see Ash.tsx.
+    vColor = vec4(color, alpha * uShow * (1.0 - uHero));
   }
 `
 
@@ -146,7 +141,6 @@ export function Dust({ count, still, keyColor, glowColor }: { count: number; sti
       uDark: { value: 0 },
       uShutter: { value: 0 },
       uHero: { value: 0 },
-      uMoon: { value: new Vector3(...HERO.at) },
       uScreen: { value: new Vector2(1, 1) },
       uEye: { value: new Vector3() },
       uBefore: { value: new Matrix4() },
