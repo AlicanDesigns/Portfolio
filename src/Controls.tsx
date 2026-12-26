@@ -8,7 +8,7 @@ import { bands, isMuted, loudness, onMuted, play, setMuted, wakeSound } from './
 //   Classic it rolls along the line, loses its depth, and the orbit turns to face the viewer:
 //   what arrives is a plain radio button. An edge of light wipes the new version in. Both
 //   versions live in the same page, so nothing has to load again.
-// - The sound switch: five columns of basalt. They are an equalizer of what the site really
+// - The sound switch: three columns of basalt. They are an equalizer of what the site really
 //   plays. Muted, they sink into the ground and their light goes out.
 
 const VERSIONS = [
@@ -147,17 +147,17 @@ const basalt = /* glsl */ `
 uniform float uOn;
 uniform float uLevel;
 uniform float uSpin;
-uniform float uTall[5];
+uniform float uTall[3];
 
-const float WIDE = 0.185;
+const float WIDE = 0.24;
 /** They stand in a row, like the bars of an equalizer. */
-vec2 place(int i) { return vec2((float(i) - 2.0) * 0.43, 0.0); }
+vec2 place(int i) { return vec2((float(i) - 1.0) * 0.6, 0.0); }
 float hex(vec2 p) { p = abs(p); return max(p.x * 0.5 + p.y * 0.8660254, p.x); }
 
 /** Distance, then the height of the top, then which column. */
 vec3 map(vec3 p) {
   vec3 best = vec3(9.0, 0.0, 0.0);
-  for (int i = 0; i < 5; i++) {
+  for (int i = 0; i < 3; i++) {
     vec2 q = p.xz - place(i);
     float top = uTall[i] - 0.6;
     vec2 d = vec2(hex(q) - WIDE + 0.02, p.y - top + 0.02);
@@ -169,9 +169,9 @@ vec3 map(vec3 p) {
 }
 
 vec4 look(vec2 uv) {
-  vec3 ro = vec3(uv, 4.0), rd = vec3(0.0, 0.0, -1.0);
+  vec3 ro = vec3(uv - vec2(0.0, 0.1), 4.0), rd = vec3(0.0, 0.0, -1.0);
   // v * turn(a) looks down when a is below 0.
-  mat2 down = turn(-0.5 + uMouse.y * 0.12), round_ = turn(0.2 + uMouse.x * 0.35);
+  mat2 down = turn(-0.5 + uMouse.y * 0.12), round_ = turn(uMouse.x * 0.3);
   ro.yz = ro.yz * down; rd.yz = rd.yz * down;
   ro.xz *= round_; rd.xz *= round_;
   float t = 2.0, near = 9.0;
@@ -393,7 +393,7 @@ export function VersionToggle({ magic, able, onReady, onChange }: ToggleProps) {
 
 export function SoundSwitch() {
   const quiet = useSyncExternalStore(onMuted, isMuted)
-  const s = useRef({ level: 0, on: quiet ? 0 : 1, speed: 0, spin: 0.4, tall: new Float32Array(5) }).current
+  const s = useRef({ level: 0, on: quiet ? 0 : 1, speed: 0, spin: 0.4, tall: new Float32Array(3) }).current
   const canvas = useObject(
     basalt,
     0.36,
@@ -412,7 +412,7 @@ export function SoundSwitch() {
       const numbers: Record<string, number> = { uOn: clamp(s.on), uLevel: s.level, uSpin: s.spin }
       s.tall.forEach((tall, i) => {
         // At rest they breathe, one after the other. With sound each follows its own pitch.
-        const rest = 0.32 + 0.16 * Math.sin(s.spin * 1.6 + i * 1.3) + [0, 0.22, 0.38, 0.12, 0.02][i]
+        const rest = 0.32 + 0.16 * Math.sin(s.spin * 1.6 + i * 1.3) + [0.06, 0.34, 0.16][i]
         const goal = still ? rest : Math.max(rest, heard[i] * 1.3)
         s.tall[i] = tall + (goal - tall) * Math.min(dt * (goal > tall ? 24 : 5), 1)
         numbers[`uTall[${i}]`] = 0.04 + s.tall[i] * s.on
