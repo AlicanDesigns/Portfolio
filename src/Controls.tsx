@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { flushSync } from 'react-dom'
-import { isMuted, loudness, onMuted, play, setMuted, wakeSound } from './sound'
+import { bands, isMuted, loudness, onMuted, play, setMuted, wakeSound } from './sound'
 
-// The two controls at the top.
-// - The version toggle: one thread of light, like the line that runs through the site. For
-//   Magic it is a knot that turns in space, for Classic a flat square. Switching pulls the
-//   thread from one to the other, and an edge of light wipes the new version in. Both
+// The two controls at the top, made of what the site is made of: dark stone, the blue line of
+// light, and lava. Both are drawn by small shaders.
+// - The version toggle: for Magic, the moon of the hero with an orbit of light. On the way to
+//   Classic it rolls along the line, loses its depth, and the orbit turns to face the viewer:
+//   what arrives is a plain radio button. An edge of light wipes the new version in. Both
 //   versions live in the same page, so nothing has to load again.
-// - The sound switch: a drop of magnetic liquid metal, drawn by a small shader. It grows
-//   spikes with every sound the site really makes. Muted, it melts into a still puddle.
+// - The sound switch: five columns of basalt. They are an equalizer of what the site really
+//   plays. Muted, they sink into the ground and their light goes out.
 
 const VERSIONS = [
   { name: 'Magic', tip: 'The full 3D experience.' },
@@ -18,100 +19,207 @@ const VERSIONS = [
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const ease = (t: number) => t * t * (3 - 2 * t)
 const clamp = (n: number) => Math.min(Math.max(n, 0), 1)
-const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
-/** Noise-free flowing colours, a studio to reflect, and the march. */
 const head = /* glsl */ `
 precision highp float;
 uniform vec2 uSize;
 uniform float uUnit;
 uniform float uTime;
 uniform vec2 uMouse;
-const vec3 HOT = vec3(0.3, 0.85, 1.0);
-const vec3 ROSE = vec3(0.18, 0.42, 1.0);
-const vec3 VIOLET = vec3(0.4, 0.3, 1.0);
-const vec3 BLUE = vec3(0.12, 0.5, 1.0);
-
-vec3 flow(float k) {
-  k = fract(k) * 4.0;
-  if (k < 1.0) return mix(HOT, ROSE, k);
-  if (k < 2.0) return mix(ROSE, VIOLET, k - 1.0);
-  if (k < 3.0) return mix(VIOLET, BLUE, k - 2.0);
-  return mix(BLUE, HOT, k - 3.0);
-}
+const vec3 LINE = vec3(0.2, 0.56, 1.0);
+const vec3 WHITE = vec3(0.86, 0.95, 1.0);
+const vec3 PAPER = vec3(0.953, 0.941, 0.914);
 mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
-/** Fades the glow out before the canvas ends. */
-float frame() { vec2 b = abs(gl_FragCoord.xy / uSize - 0.5) * 2.0; return (1.0 - smoothstep(0.72, 1.0, b.x)) * (1.0 - smoothstep(0.72, 1.0, b.y)); }
-float melt(float a, float b, float k) { float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
-/** A dark studio with a long lamp above, a warm one on the left and a blue one on the right. */
-vec3 studio(vec3 d) {
-  vec3 c = vec3(0.02, 0.025, 0.06);
-  c += vec3(1.0, 0.98, 0.95) * 2.2 * smoothstep(0.1, 0.0, abs(d.y - 0.72 - uMouse.y * 0.12) - 0.09) * smoothstep(0.75, 0.35, abs(d.x + uMouse.x * 0.25));
-  c += mix(HOT, ROSE, 0.4) * 1.5 * smoothstep(0.3, 0.95, -d.x + d.z * 0.1);
-  c += BLUE * 1.5 * smoothstep(0.3, 0.95, d.x - d.y * 0.25);
-  c += VIOLET * 0.7 * smoothstep(0.3, 1.0, -d.y);
-  return c;
+float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float noise(vec3 x) {
+  vec3 i = floor(x), w = fract(x);
+  w = w * w * (3.0 - 2.0 * w);
+  return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), w.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), w.x), w.y),
+    mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), w.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), w.x), w.y), w.z);
 }
+/** Lays one colour over another. */
+vec4 over(vec4 under, vec3 c, float a) { a = clamp(a, 0.0, 1.0); return vec4(mix(under.rgb, c, a), a + under.a * (1.0 - a)); }
+/** Light only adds. */
+vec4 shine(vec4 under, vec3 c, float a) { return vec4(under.rgb + c * a, min(under.a + a * 0.6, 1.0)); }
 `
 
-const metal = /* glsl */ `
-uniform float uOn;
-uniform float uLevel;
+const moon = /* glsl */ `
+/** 0 is Magic, 1 is Classic. */
+uniform float uAt;
+uniform float uLure;
+uniform float uMove;
 uniform float uSpin;
+const float ENDS = 0.98;
 
-/** Spikes stand where the corners and the faces of an icosahedron are: 32 in all. */
-float spikes(vec3 n) {
-  n = abs(n);
-  float a = max(max(dot(n, vec3(0.0, 0.5257, 0.8507)), dot(n, vec3(0.5257, 0.8507, 0.0))), dot(n, vec3(0.8507, 0.0, 0.5257)));
-  float b = max(max(dot(n, vec3(0.5774)), dot(n, vec3(0.0, 0.9342, 0.3568))), max(dot(n, vec3(0.9342, 0.3568, 0.0)), dot(n, vec3(0.3568, 0.0, 0.9342))));
-  return max(exp((a - 1.0) * mix(16.0, 44.0, uLevel)), exp((b - 1.0) * mix(16.0, 44.0, uLevel)) * 0.8);
-}
-
-float map(vec3 p) {
-  float flat_ = 1.0 - uOn;
-  // Muted: a puddle, seen a little from above.
-  vec3 q = p;
-  q.yz *= turn(-0.42 * flat_);
-  float drop = length(q * vec3(1.0, 1.0 + flat_ * 5.0, 1.0)) - 0.72 - flat_ * 0.14;
-  drop /= 1.0 + flat_ * 4.0;
-  if (uOn < 0.02) return drop;
-  vec3 r = p;
-  r.xz *= turn(uSpin);
-  r.xy *= turn(uSpin * 0.6);
-  vec3 n = normalize(r);
-  float wave = 0.5 + 0.5 * sin(uTime * 2.1 + n.y * 3.0 + n.x * 2.0);
-  // At rest it only ripples. The spikes come with the sound.
-  float tall = (0.02 + 0.075 * wave + uLevel * 0.5) * uOn;
-  return drop + (0.02 + uLevel * 0.2) * uOn - spikes(n) * tall;
+/** Distance to an ellipse, good enough near its line. */
+float oval(vec2 p, vec2 r) {
+  float g = length(p / r);
+  return abs(g - 1.0) * g / max(length(p / (r * r)), 0.001);
 }
 
 void main() {
   vec2 uv = (gl_FragCoord.xy - uSize * 0.5) / uUnit;
-  vec3 ro = vec3(uv, 3.0), rd = vec3(0.0, 0.0, -1.0);
-  float t = 1.6, near = 9.0;
+  float px = 1.0 / uUnit;
+  float plain = smoothstep(0.35, 0.95, uAt);
+  float x = mix(-ENDS, ENDS, uAt);
+  vec2 p = uv - vec2(x, 0.0);
+  float r = length(p);
+  float R = mix(0.43, 0.215, plain), Q = mix(0.74, 0.42, plain);
+  vec4 o = vec4(0.0);
+
+  // The line it rolls on, and the empty place at the other end.
+  float inside = min(smoothstep(-ENDS + 0.44, -ENDS + 0.6, uv.x), 1.0 - smoothstep(ENDS - 0.6, ENDS - 0.44, uv.x)) * smoothstep(R + 0.06, R + 0.3, r);
+  float path = smoothstep(px * 1.1, 0.0, abs(uv.y) - 0.004) * inside;
+  o = shine(o, mix(LINE, PAPER, 0.5), path * 0.34);
+  // It lights up behind the moon as it rolls, and ahead of it when someone is about to press.
+  float ahead = fract(uTime * 0.9) * 2.0 * ENDS, run = uAt < 0.5 ? uv.x + ENDS : ENDS - uv.x;
+  float pulse = exp(-max(ahead - run, 0.0) * 5.0) * step(run, ahead) * uLure + uMove * 0.9;
+  o = shine(o, WHITE, path * pulse);
+  o = shine(o, LINE, exp(-abs(uv.y) * 16.0) * inside * pulse * 0.5);
+  float open = 1.0 - smoothstep(0.35, 0.8, uAt), shut = smoothstep(0.2, 0.65, uAt);
+  float ring1 = smoothstep(px * 1.2, 0.0, abs(length(uv - vec2(ENDS, 0.0)) - 0.42) - 0.012);
+  o = shine(o, PAPER, ring1 * open * (0.4 + uLure * 0.4));
+  vec2 back = turn(0.42) * (uv + vec2(ENDS, 0.0));
+  float ring0 = max(smoothstep(px * 1.2, 0.0, oval(back, vec2(0.66, 0.2)) - 0.01) * smoothstep(0.3, 0.33, length(uv + vec2(ENDS, 0.0))), smoothstep(px * 1.2, 0.0, abs(length(uv + vec2(ENDS, 0.0)) - 0.33) - 0.01));
+  o = shine(o, mix(LINE, PAPER, 0.6), ring0 * shut * (0.4 + uLure * 0.4));
+
+  // The orbit: tilted in space for Magic, facing the viewer for Classic.
+  float tilt = mix(0.27 + uMouse.y * 0.1, 1.0, plain);
+  vec2 q = turn(mix(0.42 + uMouse.x * 0.14, 0.0, plain)) * p;
+  float d = oval(q, vec2(Q, Q * tilt));
+  float angle = atan(q.y / tilt, q.x) / 6.2832;
+  // A light travels round it, with a long tail.
+  float tail = pow(fract(angle - uSpin * 0.22), 3.0) * smoothstep(1.0, 0.985, fract(angle - uSpin * 0.22));
+  float strong = mix(0.3 + tail * 1.1 + uMove * 0.6 + uLure * 0.25, 1.0, plain);
+  float thin = mix(0.012 + tail * 0.018, 0.026, plain);
+  float band = smoothstep(px * 1.1, 0.0, d - thin);
+  float halo = exp(-d * 15.0) * (1.0 - plain) * strong * 0.42;
+  vec3 ringColor = mix(mix(LINE, WHITE, clamp(tail * 1.5 + 0.2, 0.0, 1.0)), PAPER, plain);
+  float front = mix(smoothstep(0.02, -0.02, q.y), 1.0, plain);
+  o = shine(o, LINE, halo * (1.0 - front));
+  o = over(o, ringColor, band * strong * (1.0 - front));
+
+  // The moon.
+  float cover = smoothstep(px * 0.7, -px * 0.7, r - R);
+  o = shine(o, LINE, exp(-max(r - R, 0.0) * 6.5) * (0.13 + uLure * 0.12 + uMove * 0.2) * (1.0 - plain));
+  if (cover > 0.0) {
+    vec3 n = vec3(p, sqrt(max(R * R - r * r, 0.0))) / R;
+    vec3 m = n;
+    m.yz *= turn(0.35);
+    m.xz *= turn(uSpin * 0.3 + uAt * 4.4);
+    // Plates: every spot belongs to the nearest of these points, and the cracks run in between.
+    vec3 at = m * 1.42 + 4.3 + (noise(m * 5.0) - 0.5) * 0.16, cell = floor(at), own = vec3(0.0);
+    float a = 9.0, b = 9.0;
+    for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) for (int k = -1; k <= 1; k++) {
+      vec3 c = cell + vec3(i, j, k);
+      vec3 to = c + 0.15 + 0.7 * vec3(hash(c + 1.3), hash(c + 7.7), hash(c + 13.1)) - at;
+      float e = dot(to, to);
+      if (e < a) { b = a; a = e; own = c; } else if (e < b) b = e;
+    }
+    float gap = sqrt(b) - sqrt(a);
+    float wide = 0.022 + uLure * 0.04 + uMove * 0.07;
+    float soft = px / R * 1.6;
+    float crack = 1.0 - smoothstep(wide, wide + soft, gap);
+    // Every plate leans its own way, and has a worn edge.
+    vec3 lean = normalize(n + (vec3(hash(own + 3.1), hash(own + 5.9), hash(own + 9.7)) - 0.5) * 0.75);
+    float grain = noise(m * 9.0) * 0.6 + noise(m * 21.0) * 0.4;
+    vec3 stone = vec3(0.075, 0.085, 0.115) * (0.45 + grain);
+    vec3 lamp = normalize(vec3(-0.55 + uMouse.x * 0.7, 0.62 + uMouse.y * 0.5, 0.62));
+    float lit = max(dot(lean, lamp), 0.0);
+    vec3 c = stone * (0.35 + lit * lit * vec3(4.2, 5.4, 7.6));
+    c += vec3(0.5, 0.72, 1.0) * pow(max(dot(lean, normalize(lamp + vec3(0.0, 0.0, 1.0))), 0.0), 22.0) * 0.55 * grain;
+    c += LINE * smoothstep(wide + 0.16, wide, gap) * lit * 0.35;
+    // The orbit lights the edge of the stone.
+    c += mix(LINE, WHITE, 0.25) * pow(1.0 - n.z, 2.6) * (0.35 + 0.75 * max(dot(n, normalize(vec3(0.7, -0.5, 0.1))), 0.0));
+    // Lava below. It moves, and turns to white light when the moon is about to go.
+    float melt = noise(m * 3.4 + vec3(0.0, uTime * 0.35, uTime * 0.2));
+    vec3 lava = mix(vec3(0.62, 0.02, 0.012), vec3(1.0, 0.27, 0.06), smoothstep(0.35, 0.8, melt)) * (0.45 + 0.6 * melt);
+    lava = mix(lava, mix(LINE, WHITE, 0.7) * 1.15, clamp(uMove * 1.3, 0.0, 1.0));
+    c = mix(c, lava, crack * smoothstep(0.02, 0.35, n.z));
+    o = over(o, mix(c, PAPER, plain), cover);
+  }
+  o = shine(o, LINE, halo * front);
+  o = over(o, ringColor, band * strong * front);
+  gl_FragColor = vec4(min(o.rgb, 1.0), clamp(o.a, 0.0, 1.0));
+}`
+
+const basalt = /* glsl */ `
+uniform float uOn;
+uniform float uLevel;
+uniform float uSpin;
+uniform float uTall[5];
+
+const float WIDE = 0.185;
+/** They stand in a row, like the bars of an equalizer. */
+vec2 place(int i) { return vec2((float(i) - 2.0) * 0.43, 0.0); }
+float hex(vec2 p) { p = abs(p); return max(p.x * 0.5 + p.y * 0.8660254, p.x); }
+
+/** Distance, then the height of the top, then which column. */
+vec3 map(vec3 p) {
+  vec3 best = vec3(9.0, 0.0, 0.0);
+  for (int i = 0; i < 5; i++) {
+    vec2 q = p.xz - place(i);
+    float top = uTall[i] - 0.6;
+    vec2 d = vec2(hex(q) - WIDE + 0.02, p.y - top + 0.02);
+    // Endless below: the ground swallows them.
+    float s = min(max(d.x, d.y), 0.0) + length(max(d, 0.0)) - 0.02;
+    if (s < best.x) best = vec3(s, top, float(i));
+  }
+  return best;
+}
+
+vec4 look(vec2 uv) {
+  vec3 ro = vec3(uv, 4.0), rd = vec3(0.0, 0.0, -1.0);
+  // v * turn(a) looks down when a is below 0.
+  mat2 down = turn(-0.5 + uMouse.y * 0.12), round_ = turn(0.2 + uMouse.x * 0.35);
+  ro.yz = ro.yz * down; rd.yz = rd.yz * down;
+  ro.xz *= round_; rd.xz *= round_;
+  float t = 2.0, near = 9.0;
+  vec3 h = vec3(0.0);
   bool hit = false;
-  for (int i = 0; i < 72; i++) {
-    float d = map(ro + rd * t);
-    near = min(near, d);
-    if (d < 0.003) { hit = true; break; }
-    t += d * 0.45;
-    if (t > 4.4) break;
-  }
-  float haze = exp(-max(near, 0.0) * 5.0) * (0.2 + uLevel * 0.7) * uOn * frame();
-  vec4 result = vec4(flow(0.4 + uv.x * 0.12 + uTime * 0.04) * haze, haze * 0.6);
-  if (hit) {
+  for (int i = 0; i < 56; i++) {
     vec3 p = ro + rd * t;
-    vec2 e = vec2(0.006, 0.0);
-    vec3 n = normalize(vec3(map(p + e.xyy) - map(p - e.xyy), map(p + e.yxy) - map(p - e.yxy), map(p + e.yyx) - map(p - e.yyx)));
-    float rim = pow(1.0 - max(n.z, 0.0), 3.0);
-    vec3 c = studio(reflect(rd, n)) * 1.05 + studio(n) * 0.08;
-    // A film of colour, as on oil. It lights up with the sound.
-    c += flow(dot(n, vec3(0.3, 0.5, 0.2)) + uTime * 0.05) * (0.05 + rim * 0.6 + uLevel * 0.45 * smoothstep(0.5, 1.0, length(p)));
-    c = mix(vec3(dot(c, vec3(0.3, 0.5, 0.2))) * 0.62 + 0.1, c, uOn);
-    c = c / (1.0 + max(max(c.r, c.g), c.b) * 0.25) * 1.15;
-    result = mix(result, vec4(c, 1.0), smoothstep(0.0, 0.12, n.z));
+    h = map(p);
+    near = min(near, h.x);
+    if (h.x < 0.004) { hit = true; break; }
+    t += h.x * 0.9;
+    if (t > 7.0) break;
   }
-  gl_FragColor = result;
+  if (!hit) return vec4(0.0);
+  vec3 p = ro + rd * t;
+  // Below the ground there is nothing.
+  float ground = smoothstep(-0.98, -0.74, p.y);
+  vec2 e = vec2(0.004, 0.0);
+  vec3 n = normalize(vec3(map(p + e.xyy).x - map(p - e.xyy).x, map(p + e.yxy).x - map(p - e.yxy).x, map(p + e.yyx).x - map(p - e.yyx).x));
+  vec2 q = p.xz - place(int(h.z + 0.5));
+  float below = h.y - p.y, up = smoothstep(0.5, 0.9, n.y);
+  float grain = noise(p * 7.0 + h.z * 9.0) * 0.6 + noise(p * 19.0) * 0.4;
+  vec3 stone = vec3(0.07, 0.08, 0.108) * (0.5 + grain);
+  vec3 lamp = vec3(-0.45, 0.75, 0.5);
+  lamp.xz *= round_;
+  float lit = max(dot(n, normalize(lamp)), 0.0);
+  vec3 c = stone * (0.35 + lit * vec3(2.6, 3.4, 5.0));
+  // How high it stands decides how much light it has: blue first, white when it is loud.
+  float full = clamp((h.y + 0.5) * 0.95, 0.0, 1.0);
+  vec3 light = mix(LINE, WHITE, 0.15 + full * 0.65);
+  // A line of light around the top, and light that runs down its sides.
+  float rim = smoothstep(WIDE - 0.075, WIDE - 0.04, hex(q)) * smoothstep(0.07, 0.03, below);
+  c += light * (rim * (0.5 + full) + up * (0.12 + full * 0.45)) * uOn;
+  c += light * (1.0 - up) * exp(-below * 3.6) * (0.14 + full * 0.5) * uOn;
+  // Lava at the foot, in the gaps.
+  float melt = noise(vec3(p.x * 3.0, p.y * 2.0 - uTime * 0.5, p.z * 3.0));
+  c += mix(vec3(0.75, 0.03, 0.015), vec3(1.0, 0.3, 0.07), melt) * (1.0 - up) * smoothstep(-0.5, -0.8, p.y) * (0.25 + melt * 0.6 + uLevel * 0.6) * uOn;
+  // Muted: cold stone with a pale edge.
+  c += PAPER * rim * 0.5 * (1.0 - uOn);
+  return vec4(min(c, 1.0) * ground, ground);
+}
+
+void main() {
+  vec2 uv = (gl_FragCoord.xy - uSize * 0.5) / uUnit;
+  float px = 0.25 / uUnit;
+  vec4 o = (look(uv + vec2(px, px * 0.4)) + look(uv + vec2(-px * 0.4, px)) + look(uv + vec2(-px, -px * 0.4)) + look(uv + vec2(px * 0.4, -px))) * 0.25;
+  float haze = exp(-dot(uv * vec2(1.0, 1.25), uv * vec2(1.0, 1.25)) * 2.0) * (0.12 + uLevel * 0.4) * uOn;
+  gl_FragColor = o + vec4(LINE * haze, haze * 0.6) * (1.0 - o.a);
 }`
 
 /** Draws a shader on a small canvas. `step` moves things along and returns its numbers. With reduced motion it only draws when `change` does. */
@@ -216,25 +324,6 @@ function sweep(right: boolean, change: () => void) {
   shift.finished.finally(() => edge.remove())
 }
 
-const POINTS = 150
-/** Where point `s` (0 to 1) of the thread is in each version: a knot in space, or a square on paper. */
-function knot(s: number, turn: number, tilt: number): [number, number, number] {
-  const a = s * Math.PI * 2
-  const r = 2 + Math.cos(3 * a)
-  const [x, y, z] = [(r * Math.cos(2 * a)) / 3, (r * Math.sin(2 * a)) / 3, Math.sin(3 * a) / 2.4]
-  const [c, d] = [Math.cos(turn), Math.sin(turn)]
-  const [X, Z] = [x * c - z * d, x * d + z * c]
-  const [e, f] = [Math.cos(tilt), Math.sin(tilt)]
-  return [X, y * e - Z * f, y * f + Z * e]
-}
-function square(s: number): [number, number, number] {
-  const side = Math.floor(s * 4) % 4
-  const t = (s * 4) % 1
-  const along = t * 2 - 1
-  const [x, y] = [[along, -1], [1, along], [-along, 1], [-1, -along]][side]
-  return [x * 0.66, y * 0.66, 0]
-}
-
 type ToggleProps = {
   magic: boolean
   /** False where 3D doesn't work. Then Magic is only a link. */
@@ -247,114 +336,21 @@ type ToggleProps = {
 export function VersionToggle({ magic, able, onReady, onChange }: ToggleProps) {
   const on = magic ? 0 : 1
   const [lure, setLure] = useState(-1)
-  const canvas = useRef<HTMLCanvasElement>(null)
-  const now = useRef({ on, lure })
-  now.current = { on, lure }
-  const redraw = useRef(() => {})
-
-  useEffect(() => {
-    const surface = canvas.current!
-    const ink = surface.getContext('2d')!
-    const still = calm()
-    const s = { m: now.current.on as number, lure: 0, turn: 0.5, x: 0, y: 0, goalX: 0, goalY: 0 }
-    const look = (event: PointerEvent) => {
-      s.goalX = (event.clientX / innerWidth) * 2 - 1
-      s.goalY = (event.clientY / innerHeight) * 2 - 1
-    }
-    let frame = 0
-    let last = performance.now()
-    const run = (time: number) => {
-      const dt = Math.min((time - last) / 1000, 0.05)
-      last = time
-      const { on, lure } = now.current
-      if (still) s.m = on
-      else s.m += Math.sign(on - s.m) * Math.min(dt / 0.62, Math.abs(on - s.m))
+  const s = useRef({ at: on, lure: 0, spin: 0.6 }).current
+  const canvas = useObject(
+    moon,
+    0.5,
+    (dt, still) => {
+      if (still) s.at = on
+      else s.at += Math.sign(on - s.at) * Math.min(dt / 0.7, Math.abs(on - s.at))
+      const at = ease(s.at)
+      const move = still ? 0 : Math.sin(Math.PI * at)
       s.lure += ((lure >= 0 && lure !== on && !still ? 1 : 0) - s.lure) * Math.min(dt * 7, 1)
-      s.x += (s.goalX - s.x) * Math.min(dt * 5, 1)
-      s.y += (s.goalY - s.y) * Math.min(dt * 5, 1)
-      const under = Math.sin(Math.PI * s.m)
-      if (!still) s.turn += dt * (0.7 + s.lure * 2.2 + under * 5)
-
-      const sharp = Math.min(Math.max(devicePixelRatio, 1), 3)
-      const [w, h] = [surface.clientWidth, surface.clientHeight]
-      if (surface.width !== Math.round(w * sharp)) {
-        surface.width = Math.round(w * sharp)
-        surface.height = Math.round(h * sharp)
-      }
-      ink.setTransform(sharp, 0, 0, sharp, 0, 0)
-      ink.clearRect(0, 0, w, h)
-      ink.lineCap = 'round'
-      const size = h * 0.3
-      const [ax, bx, mid] = [w * 0.27, w * 0.73, h / 2]
-
-      // Where the thread could go: a faint trace of the other form.
-      const ghost = (form: (s: number) => [number, number, number], x: number, much: number) => {
-        if (much < 0.02) return
-        ink.strokeStyle = `rgb(170 205 255 / ${0.6 * much})`
-        ink.lineWidth = 1
-        ink.setLineDash([1.5, 2.5])
-        ink.beginPath()
-        for (let i = 0; i <= POINTS; i++) {
-          const p = form((i % POINTS) / POINTS)
-          ink.lineTo(x + p[0] * size, mid + p[1] * size)
-        }
-        ink.stroke()
-        ink.setLineDash([])
-      }
-      ghost((t) => square(t), bx, 1 - s.m)
-      ghost((t) => [Math.cos(t * 6.2832) * 0.8, Math.sin(t * 6.2832) * 0.8, 0], ax, s.m)
-
-      // The thread. One end leaves first and the rest follows, so it is pulled across.
-      const points: [number, number, number, number][] = []
-      for (let i = 0; i <= POINTS; i++) {
-        const t = (i % POINTS) / POINTS
-        // Both ends of the loop stay together.
-        const late = 1 - Math.abs(t * 2 - 1)
-        let k = ease(clamp(s.m * 1.7 - late * 0.7))
-        const reach = s.lure * 0.42 * clamp((s.m < 0.5 ? 0.3 - late : late - 0.7) / 0.3) ** 1.5
-        k = clamp(k + (s.m < 0.5 ? reach : -reach))
-        const p = knot(t, s.turn + s.x * 0.6, 0.35 + s.y * 0.5)
-        const q = square(t)
-        const loose = 4 * k * (1 - k)
-        const sway = still ? 0 : Math.sin(t * 19 + time * 0.009) * 0.22 * loose
-        points.push([ax + p[0] * size + (bx + q[0] * size - ax - p[0] * size) * k, mid + (p[1] + (q[1] - p[1]) * k) * size * (1 - loose * 0.55) + sway * size, p[2] * (1 - k), k])
-      }
-      // The far side first, so the near side of the knot lies over it.
-      const parts = points.slice(1).map((p, i) => ({ a: points[i], b: p, z: (points[i][2] + p[2]) / 2 }))
-      parts.sort((a, b) => a.z - b.z)
-      for (const glow of [true, false]) {
-        ink.globalCompositeOperation = glow ? 'lighter' : 'source-over'
-        for (const { a, b, z } of parts) {
-          const k = b[3]
-          const near = clamp(0.5 + z * 0.62)
-          ink.beginPath()
-          ink.moveTo(a[0], a[1])
-          ink.lineTo(b[0], b[1])
-          if (glow) {
-            ink.lineWidth = 5.5
-            ink.strokeStyle = `rgb(47 130 255 / ${0.2 * (0.35 + near) * (1 - k * 0.8)})`
-          } else {
-            const dim = mix(0.3 + 0.7 * near, 1, k)
-            ink.lineWidth = mix(0.9 + near * 1.1, 1.6, k)
-            ink.strokeStyle = `rgb(${mix(mix(60, 225, near), 243, k)} ${mix(mix(130, 242, near), 240, k)} ${mix(255, 233, k)} / ${dim})`
-          }
-          ink.stroke()
-        }
-      }
-      ink.globalCompositeOperation = 'source-over'
-      if (!still) frame = requestAnimationFrame(run)
-    }
-    frame = requestAnimationFrame(run)
-    if (!still) window.addEventListener('pointermove', look)
-    redraw.current = () => {
-      if (still) requestAnimationFrame(run)
-    }
-    return () => {
-      cancelAnimationFrame(frame)
-      window.removeEventListener('pointermove', look)
-    }
-  }, [])
-  useEffect(() => redraw.current(), [on])
+      s.spin += still ? 0 : dt * (1 + s.lure * 1.6 + move * 3)
+      return { uAt: at, uLure: s.lure, uMove: move, uSpin: s.spin }
+    },
+    on,
+  )
 
   const address = (i: number) => (i ? '?simple' : location.pathname)
   const go = (event: MouseEvent, to: number) => {
@@ -387,7 +383,7 @@ export function VersionToggle({ magic, able, onReady, onChange }: ToggleProps) {
     <span className="control toggle" role="group" aria-label="Version of this site" data-on={on}>
       {option(0)}
       {/* The names on both sides do the same for the keyboard and for screen readers. */}
-      <canvas ref={canvas} className="thread" aria-hidden="true" onClick={(event) => go(event, 1 - on)} onPointerEnter={() => lean(1 - on)} onPointerLeave={() => setLure(-1)} />
+      <canvas ref={canvas} className="orbit" aria-hidden="true" onClick={(event) => go(event, 1 - on)} onPointerEnter={() => lean(1 - on)} onPointerLeave={() => setLure(-1)} />
       {option(1)}
     </span>
   )
@@ -397,24 +393,31 @@ export function VersionToggle({ magic, able, onReady, onChange }: ToggleProps) {
 
 export function SoundSwitch() {
   const quiet = useSyncExternalStore(onMuted, isMuted)
-  const state = useRef({ level: 0, on: quiet ? 0 : 1, speed: 0, spin: 0.4 })
-
+  const s = useRef({ level: 0, on: quiet ? 0 : 1, speed: 0, spin: 0.4, tall: new Float32Array(5) }).current
   const canvas = useObject(
-    metal,
+    basalt,
     0.36,
     (dt, still) => {
-      const s = state.current
       const goal = quiet ? 0 : 1
-      // It springs up, and overshoots a little.
+      // They push up, and overshoot a little.
       if (still) s.on = goal
       else {
-        s.speed += ((goal - s.on) * 130 - s.speed * 13) * dt
-        s.on = clamp(s.on + s.speed * dt)
+        s.speed += ((goal - s.on) * 120 - s.speed * 13) * dt
+        s.on = Math.max(s.on + s.speed * dt, 0)
       }
       const loud = still ? 0 : loudness()
-      s.level = loud > s.level ? s.level + (loud - s.level) * Math.min(dt * 30, 1) : s.level + (loud - s.level) * Math.min(dt * 4, 1)
-      s.spin += still ? 0 : dt * (0.35 + s.level * 2.4)
-      return { uOn: s.on, uLevel: s.level, uSpin: s.spin }
+      s.level += (loud - s.level) * Math.min(dt * (loud > s.level ? 30 : 4), 1)
+      s.spin += still ? 0 : dt
+      const heard = bands()
+      const numbers: Record<string, number> = { uOn: clamp(s.on), uLevel: s.level, uSpin: s.spin }
+      s.tall.forEach((tall, i) => {
+        // At rest they breathe, one after the other. With sound each follows its own pitch.
+        const rest = 0.32 + 0.16 * Math.sin(s.spin * 1.6 + i * 1.3) + [0, 0.22, 0.38, 0.12, 0.02][i]
+        const goal = still ? rest : Math.max(rest, heard[i] * 1.3)
+        s.tall[i] = tall + (goal - tall) * Math.min(dt * (goal > tall ? 24 : 5), 1)
+        numbers[`uTall[${i}]`] = 0.04 + s.tall[i] * s.on
+      })
+      return numbers
     },
     quiet,
   )

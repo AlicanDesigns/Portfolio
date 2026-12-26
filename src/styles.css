@@ -1087,7 +1087,7 @@ html:has(.case[open]) {
   display: none;
 }
 
-/* The two controls at the top: a thread of light, a drop of metal, and plain words. See Controls. */
+/* The two controls at the top: a moon on a line of light, columns of basalt, and plain words. See Controls. */
 .views .control {
   position: relative;
   display: inline-flex;
@@ -1103,20 +1103,20 @@ html:has(.case[open]) {
   gap: 0.1rem;
 }
 
-/* The drop is taller than its line of text. */
+/* The objects are taller than their line of text. */
 .control canvas {
   position: relative;
   display: block;
   height: 3.5rem;
 }
 
-.thread {
+.orbit {
   width: 7rem;
 }
 
 .sound canvas {
   width: 3.5rem;
-  margin: 0 -0.5rem 0 -0.4rem;
+  margin: 0 -0.25rem 0 -0.2rem;
 }
 
 /* The two words roll over each other. */
@@ -1415,11 +1415,11 @@ html:has(.case[open]) {
   }
 
   .views {
-    gap: 0.5rem;
+    gap: 0.15rem;
   }
 
-  .thread {
-    width: 5.4rem;
+  .orbit {
+    width: 6.2rem;
   }
 
   .sound canvas {

@@ -56,6 +56,21 @@ export function loudness() {
   return Math.min(top * 6, 1)
 }
 
+// The pitches this site plays in are between 80 and 2500 Hz.
+const EDGES = [1, 4, 7, 10, 14, 28]
+const levels = new Float32Array(5)
+let spectrum = new Uint8Array(0)
+
+/** How loud each part of the sound is, from low to high, from 0 to 1. */
+export function bands() {
+  if (!meter || muted) return levels.fill(0)
+  if (!spectrum.length) spectrum = new Uint8Array(meter.frequencyBinCount)
+  meter.getByteFrequencyData(spectrum)
+  levels.fill(0)
+  for (let i = 0; i < 5; i++) for (let k = EDGES[i]; k < EDGES[i + 1]; k++) levels[i] = Math.max(levels[i], (spectrum[k] / 255 - 0.3) / 0.5)
+  return levels.map((n, i) => (levels[i] = Math.min(Math.max(n, 0), 1)))
+}
+
 type Note = { from: number; to?: number; at?: number; length: number; volume: number; type?: OscillatorType }
 
 /** One soft note that can slide from one pitch to another. */
