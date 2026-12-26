@@ -3,7 +3,7 @@
 // Every form has the same number of beads, evenly spread over its surface. Each bead is
 // four numbers: x, y, z and its place in the palette of that form.
 import { writeFileSync } from 'node:fs'
-import { BoxGeometry, BufferGeometry, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, LatheGeometry, Shape, SphereGeometry, TorusKnotGeometry, TubeGeometry, CatmullRomCurve3, Vector2, Vector3 } from 'three'
+import { BoxGeometry, BufferGeometry, CylinderGeometry, Float32BufferAttribute, LatheGeometry, SphereGeometry, TorusGeometry, TorusKnotGeometry, TubeGeometry, CatmullRomCurve3, Vector2, Vector3 } from 'three'
 import { AXLES, WHEEL, locomotive } from '../src/scene/locomotiveModel.ts'
 
 const COUNT = 6000
@@ -181,19 +181,15 @@ const heart = (): Piece[] => {
   return [[new BufferGeometry().setAttribute('position', new Float32BufferAttribute(p, 3)), (x, y) => Math.min(Math.max(0.5 + y * 0.35 + x * 0.12, 0), 1)]]
 }
 
-/** George Brown College: a graduation cap with its tassel. */
-const cap = (): Piece[] => {
-  const cord = new CatmullRomCurve3([[0, 0.66, 0], [0.45, 0.67, 0.45], [0.86, 0.66, 0.86], [0.95, 0.5, 0.95], [0.95, 0.1, 0.95]].map((q) => new Vector3(...(q as [number, number, number]))))
-  const board = new ExtrudeGeometry(new Shape([[-1.22, -1.22], [1.22, -1.22], [1.22, 1.22], [-1.22, 1.22]].map(([x, y]) => new Vector2(x, y))), { depth: 0.05, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 2 })
-  return [
-    [board.rotateX(-Math.PI / 2).translate(0, 0.52, 0), 0],
-    [new LatheGeometry([[0.86, -0.62], [0.84, -0.3], [0.78, 0.1], [0.72, 0.5]].map(([x, y]) => new Vector2(x, y)), 72), (_x, y) => (y < -0.48 ? 1 : 2)],
-    [new SphereGeometry(0.1, 20, 12).scale(1, 0.6, 1).translate(0, 0.65, 0), 1],
-    [new TubeGeometry(cord, 60, 0.035, 10), 1],
-    [new CylinderGeometry(0.07, 0.13, 0.55, 20).translate(0.95, -0.2, 0.95), 1],
-  ]
+/** George Brown College, research and innovation: an atom. The part after the comma is the place along the ring. */
+const atom = (): Piece[] => {
+  const rings = [0, 1, 2].map((k): Piece => {
+    const g = new TorusGeometry(1.42, 0.062, 14, 220)
+    return [g.rotateX(1.2).rotateZ((k * Math.PI) / 3 + 0.2), (_x, _y, _z, u) => k + Math.min(Math.max(u, 0), 1) * 0.49]
+  })
+  const core = [[0, 0, 0.2], [0.2, 0.1, 0], [-0.2, 0.08, 0.02], [0.02, 0.23, -0.02], [0.05, -0.21, 0.05], [0, 0.02, -0.21]]
+  return [...rings, ...core.map(([x, y, z]): Piece => [new SphereGeometry(0.21, 24, 16).translate(x, y, z), 3])]
 }
-
 
 /** The same order everywhere: in layers from the top down, and around in each layer. So beads travel short, calm ways. */
 const order = (points: number[][]) => {
@@ -202,7 +198,7 @@ const order = (points: number[][]) => {
   return Array.from({ length: Math.ceil(points.length / layer) }, (_, i) => byHeight.slice(i * layer, (i + 1) * layer).sort((a, b) => Math.atan2(a[2], a[0]) - Math.atan2(b[2], b[0]))).flat()
 }
 
-const forms = [beads(loop()), beads(jeans()), beads(bulb()), null, beads(heart()), beads(cap())]
+const forms = [beads(loop()), beads(jeans()), beads(bulb()), null, beads(heart()), beads(atom())]
 const rails = beads(track(), 760)
 const engine = beads(train(), COUNT - 760)
 forms[3] = { gap: engine.gap, points: [...engine.points, ...rails.points] }

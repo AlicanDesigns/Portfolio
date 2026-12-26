@@ -761,33 +761,33 @@ h2 {
   filter: blur(calc((1 - var(--shown, 0)) * 14px));
 }
 
-/* Around the sculpture, clear of the line that runs through its middle. */
+/* Around the sculpture, in two gentle arcs. */
 .room li {
   position: absolute;
-  left: 14%;
-  top: 22%;
+  left: 17%;
+  top: 23%;
   transform: translate(-50%, -50%);
 }
 
 .room li:nth-child(even) {
-  left: 82%;
+  left: 81%;
 }
 
 .room li:nth-child(3),
 .room li:nth-child(4) {
-  top: 36%;
+  top: 47%;
 }
 
 .room li:nth-child(3) {
-  left: 22%;
+  left: 12%;
 }
 
 .room li:nth-child(4) {
-  left: 79%;
+  left: 85%;
 }
 
 .room li:nth-child(n + 5) {
-  top: 72%;
+  top: 71%;
 }
 
 .room li a {
@@ -1115,8 +1115,8 @@ html:has(.case[open]) {
 }
 
 .sound canvas {
-  width: 3.5rem;
-  margin: 0 -0.25rem 0 -0.2rem;
+  width: 2.6rem;
+  margin: 0 0.1rem 0 -0.1rem;
 }
 
 /* The two words roll over each other. */
@@ -1423,7 +1423,7 @@ html:has(.case[open]) {
   }
 
   .sound canvas {
-    margin: 0 -0.6rem;
+    margin: 0 -0.3rem 0 0.2rem;
   }
 
   .word-state {

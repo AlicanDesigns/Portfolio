@@ -66,6 +66,8 @@ export const FORMS: Form[] = [
       if (p.y < -0.445) p.x = MathUtils.euclideanModulo(p.x - t * 1.5 + 2.6, 5.2) - 2.6
       else p.y += Math.sin(t * 9 + p.x * 2) * 0.006
       answer.size = p.y < -0.445 ? MathUtils.clamp((2.6 - Math.abs(p.x)) * 2.5, 0, 1) : 1
+      // Low over the ring of light.
+      p.y -= 0.55
       answer.light = 1
       return answer
     },
@@ -83,16 +85,25 @@ export const FORMS: Form[] = [
       return answer
     },
   },
-  // George Brown College: a graduation cap. The tassel swings.
+  // George Brown College, research and innovation: an atom. Its electrons circle.
   {
-    palette: ['#1d3f9c', '#ffab1f', '#16307a'],
-    bead: 0.0275, turn: -0.5, sway: 0.4,
-    live: (p, t) => {
-      if (p.x > 0.8 && p.z > 0.8 && p.y < 0.5) {
-        const d = 0.55 - p.y
-        p.x += Math.sin(t * 2.1) * 0.26 * d
-        p.z += Math.cos(t * 1.7) * 0.2 * d
-      } else p.y += Math.sin(t * 1.2) * 0.04
+    palette: ['#2b62f0', '#3f86ff', '#5b4df0', '#ffab1f'],
+    bead: 0.029, turn: 0.25, sway: 0.45,
+    live: (p, t, c) => {
+      const ring = Math.floor(c + 0.0005)
+      if (ring === 3) {
+        p.multiplyScalar(1 + Math.sin(t * 2.2) * 0.04)
+        answer.size = 1
+        answer.light = 2 + Math.sin(t * 2.2) * 0.4
+        return answer
+      }
+      // Two on every ring, with a tail.
+      const behind = MathUtils.euclideanModulo(t * (0.2 + ring * 0.035) + ring * 0.37 - ((c - ring) / 0.49) * 1, 0.5)
+      const near = Math.min(behind, 0.5 - behind)
+      const head = Math.exp(-((near / 0.017) ** 2))
+      answer.size = 0.78 + head * 1.5
+      answer.light = 0.7 + head * 2.4 + Math.exp(-behind * 14) * 1.1
+      return answer
     },
   },
 ]

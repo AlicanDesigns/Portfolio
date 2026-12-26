@@ -2,7 +2,7 @@ import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Billboard } from '@react-three/drei'
 import { AdditiveBlending, Color, Group, MathUtils, Mesh, PointLight, ShaderMaterial, TubeGeometry, Vector2 } from 'three'
-import { APOLLO, CHAT, line, pointAlong, QUOTE_GAP, QUOTE_LINE, quoteWeight, scroll, SPE, Stretch, tipDistance, VOICES } from '../journey'
+import { APOLLO, CHAT, CLIENTS, line, pointAlong, QUOTE_GAP, QUOTE_LINE, quoteWeight, scroll, SPE, Stretch, tipDistance, VOICES } from '../journey'
 import { ride } from './ride'
 
 const COLOR = new Color('#2f9dff')
@@ -101,6 +101,7 @@ const vertexShader = /* glsl */ `
 `
 
 const coreShader = /* glsl */ `
+  uniform float uGone;
   uniform float uTip;
   uniform float uTime;
   uniform vec3 uColor;
@@ -116,12 +117,13 @@ const coreShader = /* glsl */ `
     vec3 color = uColor * (5.0 + pulse * 5.0) + vec3(1.6 + nearTip * 5.0);
     // The hero's line comes out of the dark.
     color *= mix(0.09, 1.0, pow(smoothstep(uBirth - 24.0, uBirth, vAlong), 1.6)) * (uStrand.y > 0.0 ? 0.17 : 1.0);
-    gl_FragColor = vec4(color, 1.0 - smoothstep(55.0, 120.0, vDist));
+    gl_FragColor = vec4(color, (1.0 - smoothstep(55.0, 120.0, vDist)) * smoothstep(uGone - 3.0, uGone, vAlong));
   }
 `
 
 // A wide, faint tube around the core, so the line lights the air around it.
 const haloShader = /* glsl */ `
+  uniform float uGone;
   uniform float uTip;
   uniform vec3 uColor;
   uniform float uBirth;
@@ -134,7 +136,7 @@ const haloShader = /* glsl */ `
     if (behind < 0.0) discard;
     float facing = max(dot(normalize(vNormalView), normalize(vView)), 0.0);
     float glow = pow(facing, 5.0) * smoothstep(0.0, 0.7, behind) * (1.0 - smoothstep(40.0, 90.0, vDist));
-    gl_FragColor = vec4(uColor * glow * 0.3 * mix(0.12, 1.0, smoothstep(uBirth - 20.0, uBirth + 6.0, vAlong)), 1.0);
+    gl_FragColor = vec4(uColor * glow * smoothstep(uGone - 3.0, uGone, vAlong) * 0.3 * mix(0.12, 1.0, smoothstep(uBirth - 20.0, uBirth + 6.0, vAlong)), 1.0);
   }
 `
 
@@ -156,7 +158,7 @@ const flareShader = /* glsl */ `
 `
 
 export function GuideLine({ still }: { still: boolean }) {
-  const { pieces, strands, flare, uTip, uPluck, uVoice } = useMemo(() => {
+  const { pieces, strands, flare, uArrive, ringAt, uTip, uPluck, uVoice } = useMemo(() => {
     // All pieces share these values, so they always move together.
     const uTip = { value: 0 }
     const uPluck = { value: 0 }
@@ -165,8 +167,11 @@ export function GuideLine({ still }: { still: boolean }) {
     const additive = { transparent: true, depthWrite: false, blending: AdditiveBlending }
     // Only the first piece is the hero's: thinner, and born in the dark.
     const birth = new Stretch(0, 'core').to
-    const plain = { uBirth: { value: -200 }, uSlim: { value: 0 }, uStrand: { value: new Vector2() } }
-    const hero = { uBirth: { value: birth }, uSlim: { value: 0.017 }, uStrand: { value: new Vector2() } }
+    // The way to the ring below the clients' sculpture goes dark when the ring is closed.
+    const [inAt, ringAt] = [new Stretch('clientsIn', 'ring').from, new Stretch('clientsIn', 'ring').to]
+    const uArrive = { value: inAt }
+    const plain = { uBirth: { value: -200 }, uSlim: { value: 0 }, uStrand: { value: new Vector2() }, uGone: { value: -200 } }
+    const hero = { uBirth: { value: birth }, uSlim: { value: 0.017 }, uStrand: { value: new Vector2() }, uGone: { value: -200 } }
     const strands = [0, 2.1, 4.4].map((phase, i) => {
       const stretch = new Stretch(0, 'core')
       const uniforms = {
@@ -179,6 +184,8 @@ export function GuideLine({ still }: { still: boolean }) {
     })
     return {
       strands,
+      uArrive,
+      ringAt: [inAt, ringAt],
       uTip,
       uPluck,
       uVoice,
@@ -187,6 +194,7 @@ export function GuideLine({ still }: { still: boolean }) {
         const stretch = new Stretch(from, to)
         const uniforms = {
           ...(from === 0 ? hero : plain),
+          ...(from === 'clientsIn' && { uGone: uArrive }),
           uTip,
           uTime: clock,
           uColor,
@@ -225,6 +233,7 @@ export function GuideLine({ still }: { still: boolean }) {
     ride.drawn = uTip.value = shown * tipDistance(ride.u, ride.quote)
     if (!still) clock.value += Math.min(delta, 0.1)
     uPluck.value = ride.pluck
+    uArrive.value = MathUtils.lerp(ringAt[0], ringAt[1], MathUtils.smoothstep(ride.u, CLIENTS + 0.3, CLIENTS + 0.45))
     uVoice.value.set(QUOTE_LINE[0] + ride.quote * QUOTE_GAP, still ? 0 : (0.34 + scroll.energy * 1.5) * quoteWeight(ride.u))
     pointAlong(ride.drawn, ride.tip)
     bendTip()

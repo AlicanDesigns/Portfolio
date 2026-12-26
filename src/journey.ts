@@ -37,7 +37,7 @@ export const CHAPTERS = [
  */
 export const STATIONS: [number, number][] = [
   [0, 0], [LANDING, 2.7], [2.74, 2.6], [3.42, 4.6], [3.66, 1.3], [4.24, 3.6], [4.54, 1.7], [4.76, 1.7],
-  [5.28, 3.4], [5.58, 1.4], [6.42, 3.6], [7.42, 3.6], [8.45, 2.6], [9.95, 4.2],
+  [5.28, 3.4], [5.58, 1.4], [6.42, 3.6], [7.42, 3.6], [8.45, 4.4], [9.95, 4.2],
 ]
 
 // --- The line -------------------------------------------------------------
@@ -88,8 +88,9 @@ export const QUOTE_LINE: Point = [0.6, -24.1, -590]
 export const QUOTE_GAP = 9
 const QUOTE_ENDS: Point[] = [0, 1, 2, 3, 4, 5].map((i) => [QUOTE_LINE[0] + 12.6 + i * QUOTE_GAP, QUOTE_LINE[1], QUOTE_LINE[2]])
 
-/** The clients chapter. The line runs from left to right through the middle of the picture, between the logos. */
-export const CLIENT_LINE: Point = [0, -2, -660]
+/** The clients chapter: the middle of the sculpture, and the ring the line draws below it. */
+export const CLIENT_AT: Point = [0, -1.4, -660]
+export const RING = { y: -6.1, radius: 4.2 }
 
 /** Six guitar strings run into the distance. The line is the third one. */
 export const STRINGS = [0, 1, 2, 3, 4, 5].map((i) => (i - 2.5) * 1.3)
@@ -161,11 +162,16 @@ QUOTE_ENDS.forEach((end, i) => {
 })
 // Straight on for a moment, below the last quote as well.
 add([QUOTE_LINE[0] + 12.6 + 5.45 * QUOTE_GAP, QUOTE_LINE[1], QUOTE_LINE[2]])
-add([68, -17, -601], [50, -11, -622], [8, -7, -640], [-26, -5, -647], [-35, -2.6, -655], [-24, CLIENT_LINE[1], CLIENT_LINE[2]])
+add([66, -20, -603], [54, -13, -622], [34, -8.8, -644])
 mark('clientsIn')
-add([-12, CLIENT_LINE[1], CLIENT_LINE[2]], CLIENT_LINE, [12, CLIENT_LINE[1], CLIENT_LINE[2]], [24, CLIENT_LINE[1], CLIENT_LINE[2]])
+// It sweeps in from the front, runs round one and a half times, and leaves at the back.
+add([15, -7.9, -654.4], [6, -6.6, CLIENT_AT[2] + RING.radius])
+for (let i = 0; i <= 18; i++) {
+  add([-Math.sin((i / 6) * Math.PI) * RING.radius, RING.y, CLIENT_AT[2] + Math.cos((i / 6) * Math.PI) * RING.radius])
+  if (!i) mark('ring')
+}
 mark('clientsOut')
-add([36, -0.5, -666], [36, 5, -684], [14, 10, -706], [-6, 12.4, -717])
+add([7, -5.8, -664.4], [20, -4, -667], [34, 1, -676], [34, 6, -690], [14, 10, -706], [-6, 12.4, -717])
 addStraight(LOGO, 0.12)
 mark('logoOut')
 marks.logoIn = points.findIndex((p) => p.x === LOGO[0][0] && p.y === LOGO[0][1])
@@ -314,9 +320,10 @@ const cameraKeys = smoothKeys([
   [7.1, -1, -23.5, -567.5, -5, -23.3, -590],
   [7.18, 0.6, -19.8, -571.4, 0.6, -19.8, -590],
   [7.76, 0.6, -19.8, -571.2, 0.6, -19.8, -590],
-  // Clients: after the line, to the sculpture that stands on it
-  [7.9, 0.4, -14, -596, -2, -8, -640],
-  [8.12, 0, -1.2, -643.4, 0, -1.9, -660],
+  // Clients: up through the ceiling of sound, which becomes a sea, and down to what rises from it
+  [7.88, 0.4, -12, -590, 0, -9, -640],
+  [8.02, 0, 1.5, -620, 0, -5.5, -660],
+  [8.38, 0, -1.2, -643.4, 0, -1.9, -660],
   [8.78, 0, -1.2, -643.6, 0, -1.9, -660],
   [8.98, 1.6, 9.5, -664, 1, 13.6, -720],
   // Contact
@@ -330,7 +337,7 @@ const phoneKeys = smoothKeys([
   [0, 1.4, 0], [0.25, 1.1, 0], [0.6, 0, 0], [2, 0, 0],
   [2.2, 3.2, 1.6], [2.76, 3.2, 1.6], [2.9, 0, 0], [3.2, 0, 0], [3.38, 6.4, 3], [3.68, 6.4, 3], [3.8, 0, 0],
   [4.1, 0, 0], [4.2, 2.8, 2.6], [4.78, 2.8, 2.6], [4.88, 0, 0], [5.08, 0, 0], [5.22, 4, 2.6], [5.62, 4, 2.6], [5.86, 0, 0], [6.1, 0, 0], [6.32, 3.6, 1.8], [6.6, 3.6, 1.8], [6.8, 0, 0],
-  [7.02, 0, 0], [7.18, 0, -3.4], [7.76, 0, -3.4], [8, 0, 0], [8.8, 0, 0], [9.2, 4.1, 3.4], [10, 4.1, 3.4],
+  [7.02, 0, 0], [7.18, 0, -3.4], [7.76, 0, -3.4], [8, 0, 0], [8.38, 0, 3.8], [8.78, 0, 3.8], [9.2, 4.1, 3.4], [10, 4.1, 3.4],
 ])
 
 const cam: number[] = []
@@ -355,7 +362,7 @@ const tipAt = smoothKeys([
     [3.02, along('mapStart') + 30], [3.38, along('mapStart') + 72], [3.68, along('mapStart') + 77], [3.84, along('mapEnd') - 10], [4.04, along('mapEnd') + 34],
     [4.2, along('locoIn') + 1], [4.58, along('locoOut') - 9], [4.8, along('locoOut')], [5.0, along('waveIn') - 4], [5.24, along('waveIn') + 24], [5.8, along('waveOut')],
     [6.0, along('stringIn')], [6.6, along('stringOut') - 20], [6.9, along('stringOut') + 8], [6.99, along('stringOut') + 22], [7.18, along('quote0')], [7.76, along('quote0')],
-    [8.1, along('clientsOut') + 4], [8.78, along('clientsOut') + 8],
+    [8.0, along('clientsIn')], [8.36, along('clientsOut') - 1], [8.78, along('clientsOut')],
     [9.02, along('logoIn')], [9.75, along('logoOut')],
   ])
 const tip: number[] = []
@@ -375,7 +382,7 @@ export const quoteWeight = (u: number) => MathUtils.smoothstep(u, VOICES - 0.02,
  * The second number is the same for the way out.
  */
 export const gallery = (u: number): [number, number] => [
-  MathUtils.clamp((u - CLIENTS + 0.12) / 0.26, 0, 1), MathUtils.clamp((u - CLIENTS - 0.76) / 0.2, 0, 1),
+  MathUtils.clamp((u - CLIENTS + 0.18) / 0.6, 0, 1), MathUtils.clamp((u - CLIENTS - 0.76) / 0.2, 0, 1),
 ]
 
 // --- Mood and transitions -------------------------------------------------
@@ -397,7 +404,8 @@ export function colourAt(u: number) {
 // - the headlight of the locomotive becomes the moon over the AI booking sea
 // - under water, the voice becomes a guitar string
 // - the sound hole of the guitar opens onto the quotes
-// - the line runs from the quotes through the clients' sculpture, and on to where it draws the logo
+// - the ceiling of sound over the quotes becomes a sea, and out of it rises the sculpture of the clients
+// - the sculpture sinks back into the line, and the line goes on to draw the logo
 
 /** Strength of that ripple. */
 export function liquidAt(u: number) {

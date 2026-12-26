@@ -1,14 +1,11 @@
 import { useEffect, useRef, type CSSProperties } from 'react'
 import { CLIENT_LOGOS, pictureUrl } from './content'
 import { gallery, scroll } from './journey'
-import { wall } from './wall'
+import { FIRST, wall } from './wall'
 
 // The six logos around the sculpture of the clients, which is part of the 3D scene.
-// The sculpture takes a form for each company, one after the other. The mouse or the
-// keyboard on a logo chooses its form.
-
-/** How long each form stays, in seconds. */
-const TURN = 4.4
+// The sculpture starts as the one of Gap, and changes only when the visitor asks for it:
+// with the mouse or the keyboard on a logo, or with a tap. A second tap opens the site.
 
 const ease = (t: number) => t * t * (3 - 2 * t)
 
@@ -18,51 +15,54 @@ export function ClientWall({ still }: { still: boolean }) {
   useEffect(() => {
     const stage = room.current!
     const items = [...stage.querySelectorAll<HTMLElement>('li')]
-    let chosen = -1
-    let since = 0
-    let last = performance.now()
     let frame = 0
+    // Whether a finger came down on a logo that was not chosen yet.
+    let fresh = false
 
+    const find = (event: Event) => items.findIndex((item) => item.contains(event.target as Node))
     const pick = (event: Event) => {
-      const i = items.findIndex((item) => item.contains(event.target as Node))
-      if (i >= 0) [chosen, wall.form, since] = [i, i, 0]
+      // A mouse that only happens to rest where a logo appears has not chosen it.
+      if (event instanceof PointerEvent && event.pointerType === 'mouse' && !event.movementX && !event.movementY) return
+      const i = find(event)
+      if (event.type === 'pointerdown') fresh = i !== wall.form && (event as PointerEvent).pointerType !== 'mouse'
+      if (i >= 0) wall.form = i
     }
-    const drop = () => ([chosen, since] = [-1, 0])
+    const press = (event: MouseEvent) => {
+      if (fresh) event.preventDefault()
+      fresh = false
+    }
     const move = (event: PointerEvent) => {
       if (event.pointerType === 'mouse') wall.mouse = [(event.clientX / innerWidth) * 2 - 1, 1 - (event.clientY / innerHeight) * 2]
     }
     items.forEach((item) => {
-      item.addEventListener('pointerenter', pick)
-      item.addEventListener('pointerleave', drop)
+      item.addEventListener('pointermove', pick)
+      item.addEventListener('pointerdown', pick)
       item.addEventListener('focusin', pick)
-      item.addEventListener('focusout', drop)
+      item.addEventListener('click', press)
     })
     window.addEventListener('pointermove', move)
 
-    const draw = (now: number) => {
+    const draw = () => {
       frame = requestAnimationFrame(draw)
-      const dt = Math.min((now - last) / 1000, 0.05)
-      last = now
       let [come, go] = gallery(scroll.u)
       if (still) [come, go] = [scroll.u >= 8 && scroll.u < 9 ? 1 : 0, 0]
       const seen = come > 0 && go < 1
       stage.style.visibility = seen ? 'visible' : 'hidden'
       if (!seen) {
-        wall.form = since = 0
+        wall.form = FIRST
         return
       }
-      if (!still && chosen < 0 && come >= 1 && go <= 0 && (since += dt) > TURN) [wall.form, since] = [(wall.form + 1) % items.length, 0]
-      stage.style.setProperty('--shown', String(ease(Math.min(Math.max((come - 0.55) / 0.45, 0), 1)) * (1 - Math.min(go * 2.5, 1))))
+      stage.style.setProperty('--shown', String(ease(Math.min(Math.max((come - 0.72) / 0.28, 0), 1)) * (1 - Math.min(go * 2.5, 1))))
       items.forEach((item, i) => item.toggleAttribute('data-on', i === wall.form))
     }
     frame = requestAnimationFrame(draw)
     return () => {
       cancelAnimationFrame(frame)
       items.forEach((item) => {
-        item.removeEventListener('pointerenter', pick)
-        item.removeEventListener('pointerleave', drop)
+        item.removeEventListener('pointermove', pick)
+        item.removeEventListener('pointerdown', pick)
         item.removeEventListener('focusin', pick)
-        item.removeEventListener('focusout', drop)
+        item.removeEventListener('click', press)
       })
       window.removeEventListener('pointermove', move)
     }

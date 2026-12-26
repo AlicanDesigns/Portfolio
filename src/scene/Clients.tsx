@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Color, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Mesh, MeshPhysicalMaterial, Raycaster, ShaderMaterial, Vector2, Vector3, type PerspectiveCamera } from 'three'
-import { CLIENT_LINE, CLIENTS, gallery } from '../journey'
+import { CLIENT_AT, CLIENTS, gallery, RING } from '../journey'
 import { COUNT, FLIGHT, FORMS } from './clientForms'
 import { wall } from '../wall'
 import { ride } from './ride'
 import { Chapter, Glow } from './screens'
 
-// The clients: one sculpture of 6,000 beads that floats on the line, in the same dark
-// space as the projects. It takes a form from the field of each company in turn, and the
-// light behind it takes the colour of that company. The logos around it are on the page.
+// The clients: one sculpture of 6,000 beads that floats over a ring drawn by the line, in
+// the same dark space as the projects. The beads arrive as a calm sea of dots, the ceiling
+// of the room before, and spiral up into the form. At the end they sink into the ring.
+// Each company has its own form and its own light. The logos around it are on the page.
 
 /** The light behind the sculpture, for each company. */
 const LIGHTS = ['#3a22d8', '#1546d0', '#9a5a06', '#123a86', '#a80d36', '#1c3cc8']
@@ -31,7 +32,7 @@ export function Clients({ still, light }: { still: boolean; light: boolean }) {
     beads.frustumCulled = false
     beads.count = 0
     const group = new Group().add(beads)
-    group.position.set(...CLIENT_LINE)
+    group.position.set(...CLIENT_AT)
     group.scale.setScalar(SIZE)
     return { beads, group, data: null as Int16Array | null, tints: [] as Float32Array[] }
   }, [light])
@@ -76,7 +77,7 @@ export function Clients({ still, light }: { still: boolean; light: boolean }) {
       shade: new Float32Array(COUNT * 3),
       shadeFrom: new Float32Array(COUNT * 3),
       form: -1, since: 99, turn: 0, spin: 0, bead: 0.03, push: 0, time: 0,
-      p: new Vector3(), pointer: new Vector2(), caster: new Raycaster(), lean: new Vector2(), tint: new Color(LIGHTS[0]), goal: new Color(),
+      p: new Vector3(), pointer: new Vector2(), caster: new Raycaster(), lean: new Vector2(), tint: new Color(LIGHTS[wall.form]), goal: new Color(),
     }),
     [],
   )
@@ -98,7 +99,10 @@ export function Clients({ still, light }: { still: boolean; light: boolean }) {
     const lens = camera as PerspectiveCamera
     const size = ride.narrow ? SIZE * Math.min(1, lens.aspect * 1.5) : SIZE
     group.scale.setScalar(size)
-    group.position.y = CLIENT_LINE[1] + (ride.narrow ? 3.1 : 0.12)
+    // How far the sea has come in, and how far the sculpture has risen from it.
+    const sea = MathUtils.smoothstep(come, 0, 0.22)
+    const rise = MathUtils.clamp((come - 0.26) / 0.74, 0, 1)
+    const [floor, ring] = [(RING.y - CLIENT_AT[1]) / size, RING.radius / size]
 
     if (wall.form !== own.form) {
       const first = own.form < 0
@@ -118,7 +122,7 @@ export function Clients({ still, light }: { still: boolean; light: boolean }) {
     own.bead += (live.bead - own.bead) * soft
     lean.x += ((wall.mouse ? wall.mouse[0] : 0) - lean.x) * soft
     lean.y += ((wall.mouse ? wall.mouse[1] : 0) - lean.y) * soft
-    group.rotation.set(0.2 - lean.y * 0.16, own.turn + own.spin + lean.x * 0.35, 0)
+    group.rotation.set((0.12 - lean.y * 0.16) * rise * (1 - go), own.turn + own.spin + lean.x * 0.35, 0)
     group.updateMatrixWorld()
     own.tint.lerp(own.goal.set(LIGHTS[own.form]), soft)
     for (const child of glow.current?.children ?? []) ((child as Mesh).material as ShaderMaterial).uniforms.uColor.value.copy(own.tint).multiplyScalar(0.8 * come * (1 - go))
@@ -129,14 +133,12 @@ export function Clients({ still, light }: { still: boolean; light: boolean }) {
     own.caster.setFromCamera(own.pointer, camera)
     const { origin: o, direction: d } = own.caster.ray.applyMatrix4(group.matrixWorld.clone().invert())
 
-    const arrive = 1 - (1 - come) ** 3
-    const leave = go * go * (3 - 2 * go)
     const matrices = beads.instanceMatrix.array
     const colours = beads.instanceColor!.array
     const base = own.form * COUNT * 4
     const tint = tints[own.form]
-    // The current of the line runs through all of it.
-    const spark = -2.6 + ((time * 0.75) % 1.9) * 2.8
+    // The light of the ring climbs up through it now and then.
+    const scan = -1.9 + ((time * 0.22) % 1) * 6
     for (let i = 0; i < COUNT; i++) {
       const [i3, i4] = [i * 3, base + i * 4]
       const [a, b] = [luck[i * 2], luck[i * 2 + 1]]
@@ -175,20 +177,43 @@ export function Clients({ still, light }: { still: boolean; light: boolean }) {
           p.z += z * f
         }
       }
-      if (arrive < 1) p.multiplyScalar(1 + (1 - arrive) * (1.5 + a * 5))
-      if (leave > 0) p.multiplyScalar(1 - leave * 0.96)
+      let sunk = 1
+      let blue = 0
+      if (rise < 1) {
+        // From the feet up. Every bead swims round the ring on its way.
+        let q = MathUtils.clamp((rise - (1 - i / COUNT) ** 0.8 * 0.5 - a * 0.08) / 0.42, 0, 1)
+        q = q * q * (3 - 2 * q)
+        const away = ring * 0.7 + Math.sqrt(b) * 11
+        const angle = a * 6.2832 + b * 40
+        const x = Math.cos(angle) * away * (1 - q) + p.x * q, z = Math.sin(angle) * away * (1 - q) + p.z * q
+        const [c, s] = [Math.cos((1 - q) * (1 + rise) * 1.3), Math.sin((1 - q) * (1 + rise) * 1.3)]
+        const swell = Math.sin(away * 1.5 - time * 1.6) * 0.07 + Math.sin(angle * 3 + time) * 0.05
+        p.set(x * c - z * s, (floor + swell) * (1 - q * q) + p.y * q * q, x * s + z * c)
+        sunk = (0.5 + 0.5 * q) * sea
+        blue = 1 - q
+      }
+      if (go > 0) {
+        let q = MathUtils.clamp((go - (1 - i / COUNT) * 0.3 - a * 0.1) / 0.55, 0, 1)
+        q = q * q * (3 - 2 * q)
+        const angle = a * 6.2832
+        const x = p.x + (Math.cos(angle) * ring - p.x) * q, z = p.z + (Math.sin(angle) * ring - p.z) * q
+        const [c, s] = [Math.cos(q * 1.8), Math.sin(q * 1.8)]
+        p.set(x * c - z * s, p.y + (floor - p.y) * q * q, x * s + z * c)
+        sunk = 1 - q * 0.55 - MathUtils.smoothstep(go, 0.8, 1) * 0.45
+        blue = q
+      }
 
-      const r = own.bead * big * 1.02
+      const r = own.bead * big * 1.02 * sunk
       const m = i * 16
       matrices[m] = matrices[m + 5] = matrices[m + 10] = r
       matrices[m + 12] = p.x
       matrices[m + 13] = p.y
       matrices[m + 14] = p.z
-      const pass = still ? 0 : Math.exp(-((p.x - spark) ** 2) * 16 - p.y * p.y * 1.4) * 2.2
+      const pass = still ? 0 : Math.exp(-((p.y - scan) ** 2) * 14) * 0.5 + Math.exp((floor - p.y) * 2.6) * 0.55
       const lit = bright + near * 1.5
       for (let j = 0; j < 3; j++) {
         shade[i3 + j] = shadeFrom[i3 + j] + (tint[i3 + j] - shadeFrom[i3 + j]) * k
-        colours[i3 + j] = shade[i3 + j] * lit + pass * (j === 0 ? 0.25 : j === 1 ? 0.6 : 1.2)
+        colours[i3 + j] = shade[i3 + j] * lit * (1 - blue * 0.7) + (pass + blue * 1.1) * (j === 0 ? 0.2 : j === 1 ? 0.6 : 1.3)
       }
     }
     beads.instanceMatrix.needsUpdate = true

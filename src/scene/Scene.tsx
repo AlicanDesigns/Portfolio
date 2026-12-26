@@ -4,7 +4,7 @@ import { Environment, Lightformer, PerformanceMonitor } from '@react-three/drei'
 import { Bloom, EffectComposer, Noise, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { DepthOfFieldEffect, EffectPass, ToneMappingMode } from 'postprocessing'
 import { Color, MathUtils, PerspectiveCamera, Vector2, Vector3, Vector4 } from 'three'
-import { APOLLO, cameraAt, CHAT, CLIENT_LINE, CLIENTS, darkAt, HERO, lampAt, liquidAt, PGE, QUOTE_GAP, quoteWeight, restAt, scroll, SHOP, SPE, THREAD, threadAt, threadShapes, threadSides, waterAt } from '../journey'
+import { APOLLO, cameraAt, CHAT, CLIENT_AT, CLIENTS, darkAt, HERO, lampAt, liquidAt, PGE, QUOTE_GAP, quoteWeight, restAt, scroll, SHOP, SPE, THREAD, threadAt, threadShapes, threadSides, waterAt } from '../journey'
 import { Apollo } from './Apollo'
 import { Atmosphere } from './Atmosphere'
 import { Clients } from './Clients'
@@ -28,7 +28,7 @@ const FOCUS: [number, number, Vector3][] = [
   [SPE, 0.1, new Vector3(0, -21, -358)],
   [CHAT, 0.08, new Vector3(4, -25.6, -430.5)],
   [APOLLO, 0.05, new Vector3(5.4, -20, -492)],
-  [CLIENTS, 0, new Vector3(...CLIENT_LINE)],
+  [CLIENTS, 0, new Vector3(...CLIENT_AT)],
 ]
 
 const HERO_AT = new Vector3(...HERO.at)
