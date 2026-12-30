@@ -277,8 +277,8 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     return { shared, plates, pieces, splinters, beams }
   }, [few])
   useEffect(() => () => things.beams.dispose(), [things])
-  const state = useRef({ age: 0, again: ride.again, idle: 99, here: false, down: false, held: 0, gather: 0, apart: 0, speed: 0, flash: 0, start: new Vector2() })
-  const tools = useMemo(() => ({ pointer: new Vector2(), goal: new Vector3(), spot: new Vector3(), way: new Vector3(), bow: new Vector3(), spots: Array.from({ length: 14 }, () => new Vector3()), hub: new Quaternion(), euler: new Euler() }), [])
+  const state = useRef({ age: 0, again: ride.again, idle: 99, down: false, held: 0, gather: 0, apart: 0, speed: 0, flash: 0, start: new Vector2() })
+  const tools = useMemo(() => ({ pointer: new Vector2(), goal: new Vector3(), spot: new Vector3(), way: new Vector3(), hub: new Quaternion(), euler: new Euler() }), [])
 
   useEffect(() => {
     if (still) return
@@ -286,7 +286,6 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     const free = (event: Event) => ride.u < 0.05 && !location.hash.startsWith('#work/') && !(event.target as Element).closest?.('a, button, dialog')
     const move = (event: PointerEvent) => {
       tools.pointer.set((event.clientX / innerWidth) * 2 - 1, 1 - (event.clientY / innerHeight) * 2)
-      if (event.pointerType === 'mouse') s.here = true
       if (event.pointerType === 'mouse' || touch.held) s.idle = 0
       if (!touch.undecided) return
       const dx = Math.abs(event.clientX - s.start.x)
@@ -319,19 +318,12 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       touch.held = touch.undecided = s.down = false
       s.held = 0
     }
-    // The mouse has left the window.
-    const leave = () => {
-      if (s.here) s.idle = 5
-      s.here = false
-    }
-    document.documentElement.addEventListener('pointerleave', leave)
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerdown', down)
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', cancel)
     return () => {
       cancel()
-      document.documentElement.removeEventListener('pointerleave', leave)
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerdown', down)
       window.removeEventListener('pointerup', up)
@@ -348,7 +340,6 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     if (!root.current.visible) {
       // Everywhere else the line keeps to its own way.
       ride.lead.setScalar(0)
-      ride.led = 0
       return
     }
     const dt = Math.min(delta, 0.05)
@@ -358,11 +349,11 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     }
     if (ride.hurry && s.age < 1.6) s.age = 1.6
     s.age = still ? 20 : s.age + dt
-    if (!s.here) s.idle += dt
+    s.idle += dt
     shared.uTime.value = s.age
     if (s.down) s.held += dt
 
-    // The end of the line is where the mouse is. Alone it goes home, and circles slowly.
+    // The end of the line leans towards the mouse. Alone it circles slowly.
     const awake = !still && s.idle < 6
     const lens = camera as PerspectiveCamera
     const stay = 1 - ease(u, 0.02, 0.2)
@@ -370,37 +361,12 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       const tall = Math.tan(MathUtils.degToRad(lens.fov / 2))
       tools.way.set(tools.pointer.x * tall * lens.aspect, tools.pointer.y * tall, -1).applyQuaternion(camera.quaternion)
       tools.spot.copy(tools.way).multiplyScalar((HERO.core[2] - camera.position.z) / tools.way.z).add(camera.position)
-      // Over the moon it comes out in front of the stone, so it is never lost behind it.
-      const front = 5.1 * (1 - ease(Math.hypot(tools.spot.x - HERO.at[0], tools.spot.y - HERO.at[1]), 4.4, 7.4))
-      tools.goal.copy(tools.way).multiplyScalar((HERO.core[2] + front - camera.position.z) / tools.way.z).add(camera.position)
-      tools.goal.sub(tools.way.set(...HERO.core)).multiplyScalar(ease(s.age, 1.1, 2.6))
+      tools.goal.copy(tools.spot).sub(tools.way.set(...HERO.core))
+      tools.goal.setLength(Math.min(tools.goal.length() * 0.3, 1.15)).z = 0.3
     } else tools.goal.set(Math.sin(s.age * 0.5) * 0.35, Math.cos(s.age * 0.37) * 0.3, Math.sin(s.age * 0.29) * 0.6)
     tools.goal.multiplyScalar(still ? 0 : stay)
-    ride.lead.lerp(tools.goal, 1 - Math.exp((awake ? -11 : -2.4) * dt))
+    ride.lead.lerp(tools.goal, 1 - Math.exp(-3.4 * dt))
     shared.uCore.value.copy(ride.tip)
-    // In the hand the whole line runs in front of the moon. It bends a little late, like a whip.
-    ride.led = MathUtils.damp(ride.led, awake ? stay * ease(s.age, 1.1, 2.6) : 0, awake ? 9 : 3, dt)
-    tools.bow.copy(ride.tip).lerp(ride.root, 0.42)
-    tools.bow.y -= 1.1
-    tools.bow.z = Math.max(tools.bow.z, ride.tip.z - 0.5)
-    if (ride.led < 0.02) ride.pull.copy(tools.bow)
-    else ride.pull.lerp(tools.bow, 1 - Math.exp(-4.5 * dt))
-    tools.spots.forEach((spot, i) => {
-      const k = 1 - i / 22
-      spot.lerpVectors(ride.root, ride.pull, k).lerp(tools.way.lerpVectors(ride.pull, ride.tip, k), k)
-    })
-    /** Rocks make way for it: how far this one has to go so the line passes it freely. */
-    const giveWay = (at: Vector3, size: number, out: Vector3) => {
-      let [near, best] = [Infinity, tools.spots[0]]
-      for (const spot of tools.spots) {
-        const d = at.distanceToSquared(spot)
-        if (d < near) [near, best] = [d, spot]
-      }
-      out.copy(at).sub(best)
-      out.z -= 0.4
-      return out.setLength(Math.max(size - Math.sqrt(near), 0) * ride.led)
-    }
-    shared.uLineB.value.copy(ride.tip)
 
     // The line arrives, the stone lights up, and then it breaks.
     const lit = still ? 1 : ease(s.age, 1.1, 2.6)
@@ -434,7 +400,9 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       // Held open, every plate leaves room for what is inside.
       mesh.position.addScaledVector(tools.way.copy(home).setZ(home.z * 0.4).normalize(), whole * 2.1)
       mesh.position.y += Math.sin(s.age * 0.4 + i * 1.7) * 0.05 * Math.min(s.apart, 1)
-      giveWay(mesh.position, 2.1, tools.way)
+      tools.way.copy(mesh.position).sub(tools.spot).setZ(0)
+      const near = awake && !s.down ? Math.exp(-tools.way.lengthSq() * 0.4) * 0.4 * stay : 0
+      tools.way.setLength(near).z = 0
       shove.lerp(tools.way, 1 - Math.exp(-4 * dt))
       mesh.position.add(shove)
       mesh.quaternion.setFromAxisAngle(axis, turn * out * (1 + 0.2 * Math.sin(s.age * 0.27 + i)) + shove.length() * 0.3)
@@ -446,16 +414,17 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       mesh.scale.setScalar(small)
       mesh.position.y += Math.sin(s.age * 0.5 + i * 1.7) * 0.07 * Math.min(s.apart, 1)
       // Stone near the mouse gives way.
-      giveWay(mesh.position, 1.3, tools.way)
+      tools.way.copy(mesh.position).sub(tools.spot).setZ(0)
+      const near = awake && !s.down ? Math.exp(-tools.way.lengthSq() * 0.3) * 0.3 * stay : 0
+      tools.way.setLength(near).z = -near * 0.9
       shove.lerp(tools.way, 1 - Math.exp(-4 * dt))
       mesh.position.add(shove)
       mesh.quaternion.setFromAxisAngle(axis, turn * loose * 3 * (1 + 0.25 * Math.sin(s.age * 0.33 + i)) + shove.length() * 0.35).premultiply(tools.hub)
     })
-    // Out in the open nothing holds the light back, so the haze would drown the picture.
     // In the dive the camera passes through the light, so the haze thins out.
     // A computer that turns out to be slow gets softer beams.
     things.beams.share = few ? 0.34 : light ? 0.25 : 0.5
-    things.beams.draw(gl, camera, shared.uCore.value, shared.uPower.value * (1 - ease(u, 0.2, 0.9)) * (0.95 - 0.67 * ease(ride.lead.length(), 0.8, 4)), s.age)
+    things.beams.draw(gl, camera, shared.uCore.value, shared.uPower.value * (1 - ease(u, 0.2, 0.9)) * 0.95, s.age)
   })
 
   return (
