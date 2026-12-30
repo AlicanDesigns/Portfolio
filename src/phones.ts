@@ -15,8 +15,8 @@ export const phones = {
   held: -1,
   /** The elements that the scene lays over the 3D phones. */
   slots: [] as (HTMLElement | null)[],
-  /** From light mode (0) to dark mode (1) as the ride goes on. */
-  night: [0, 0, 0],
+  /** Dark mode (1) or light mode (0). It starts dark, and turns light as the ride goes on. */
+  night: [1, 1, 1],
   /** What the visitor chose instead: 0, 1, or null for no choice. */
   chosen: null as number | null,
   /** Whether the phones are on screen at all. */

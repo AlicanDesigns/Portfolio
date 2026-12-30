@@ -194,10 +194,10 @@ export function Locomotive({ still }: { still: boolean }) {
           </mesh>
         </group>
       </group>
-      {['spe-dashboard', 'spe-verify', 'spe-orders'].map((name, i) => (
+      {['spe-dashboard', 'spe-verify'].map((name, i) => (
         <Float key={name} at={[-4.6 + i * 11.5, -20.8, -357]} seed={i + 1} still={still}>
           <group scale={size}>
-            <Screen names={[name]} width={10.2} height={5.63} radius={0.14} project="spe" chapter={SPE} show={[4.13, 4.4, 4.6][i]} hide={[4.33, 4.57, undefined][i]} />
+            <Screen names={[name]} width={10.2} height={5.63} radius={0.14} project="spe" chapter={SPE} show={[4.13, 4.4][i]} hide={[4.33, undefined][i]} />
           </group>
         </Float>
       ))}

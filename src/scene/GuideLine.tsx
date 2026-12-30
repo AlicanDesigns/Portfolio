@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Billboard } from '@react-three/drei'
-import { AdditiveBlending, Color, Group, MathUtils, Mesh, PointLight, ShaderMaterial, TubeGeometry, Vector2, Vector3 } from 'three'
+import { AdditiveBlending, AlwaysDepth, Color, Group, LessEqualDepth, type Material, MathUtils, Mesh, PointLight, ShaderMaterial, TubeGeometry, Vector2 } from 'three'
 import { APOLLO, CHAT, CLIENTS, line, pointAlong, QUOTE_GAP, QUOTE_LINE, quoteWeight, scroll, SPE, Stretch, tipDistance, VOICES } from '../journey'
 import { ride } from './ride'
 
@@ -49,6 +49,8 @@ const bend = /* glsl */ `
   uniform vec2 uVoice;
   uniform vec3 uLead;
   uniform vec3 uRoot;
+  uniform vec3 uPull;
+  uniform float uLed;
   uniform vec3 uEnd;
   uniform float uTip;
   uniform float uBirth;
@@ -57,10 +59,10 @@ const bend = /* glsl */ `
     // The whole line gives a little, evenly, so it never folds back on itself.
     float give = clamp(1.0 - (uTip - along) / 32.0, 0.0, 1.0);
     p += uLead * give * give * 1.1 / (give + 0.1);
-    // Led to the left it would have to turn back. There it takes the short way instead.
+    // In the visitor's hand the line leaves its way through the moon, and swings round in front of the rocks.
     float s = clamp(1.0 - (uTip - along) / 22.0, 0.0, 1.0);
-    vec3 way = mix(uRoot, uEnd, s) - vec3(0.0, 1.1, 0.0) * sin(s * 3.14159) * s;
-    p = mix(p, way, smoothstep(1.0, 6.5, -uLead.x) * smoothstep(0.0, 0.35, s));
+    vec3 way = mix(mix(uRoot, uPull, s), mix(uPull, uEnd, s), s);
+    p = mix(p, way, uLed * smoothstep(0.0, 0.35, s));
     // Fine threads that wind around the line of the hero and join it at the end.
     float loose = uStrand.y * (1.0 - smoothstep(uBirth - 6.0, uBirth - 0.4, along)) * (0.7 + 0.5 * sin(along * 0.31 + uStrand.x));
     p.yz += vec2(cos(along * 0.62 - uTime * 0.7 + uStrand.x), sin(along * 0.62 - uTime * 0.7 + uStrand.x)) * loose;
@@ -88,8 +90,7 @@ function bendTip() {
   }
 }
 const clock = { value: 0 }
-/** A place on the line some way before its end. */
-const root = new Vector3()
+const uLed = { value: 0 }
 
 const vertexShader = /* glsl */ `
   uniform float uFrom;
@@ -186,7 +187,7 @@ export function GuideLine({ still }: { still: boolean }) {
     const strands = [0, 2.1, 4.4].map((phase, i) => {
       const stretch = new Stretch(0, 'core')
       const uniforms = {
-        ...hero, uTip, uTime: clock, uColor, uLead: { value: ride.lead }, uRoot: { value: root }, uEnd: { value: ride.tip }, uPluck: { value: 0 }, uVoice: { value: new Vector2() }, uWave: { value: 0 },
+        ...hero, uTip, uTime: clock, uColor, uLead: { value: ride.lead }, uRoot: { value: ride.root }, uPull: { value: ride.pull }, uLed, uEnd: { value: ride.tip }, uPluck: { value: 0 }, uVoice: { value: new Vector2() }, uWave: { value: 0 },
         uSlim: { value: 0 }, uStrand: { value: new Vector2(phase, 0.17 + i * 0.09) }, uFrom: { value: stretch.from }, uTo: { value: stretch.to },
       }
       const mesh = new Mesh(new TubeGeometry(stretch, 500, 0.011, 6, false), new ShaderMaterial({ uniforms: { ...uniforms, uRadius: { value: 0.011 } }, vertexShader, fragmentShader: coreShader, transparent: true }))
@@ -209,7 +210,7 @@ export function GuideLine({ still }: { still: boolean }) {
           uTip,
           uTime: clock,
           uColor,
-          uLead: { value: ride.lead }, uRoot: { value: root }, uEnd: { value: ride.tip },
+          uLead: { value: ride.lead }, uRoot: { value: ride.root }, uPull: { value: ride.pull }, uLed, uEnd: { value: ride.tip },
           uPluck: from === 'stringIn' ? uPluck : { value: 0 },
           uVoice: from === 'stringOut' ? uVoice : { value: new Vector2() },
           uWave: { value: from === 'waveIn' ? 1 : 0 },
@@ -232,6 +233,8 @@ export function GuideLine({ still }: { still: boolean }) {
     }
   }, [])
   const tip = useRef<Group>(null)
+  const dot = useRef<Mesh>(null)
+  const streak = useRef<Mesh>(null)
   const tipLight = useRef<PointLight>(null)
   const lamps = useRef<Group>(null)
   const intro = useRef(still ? 1 : 0)
@@ -247,7 +250,14 @@ export function GuideLine({ still }: { still: boolean }) {
     uArrive.value = MathUtils.lerp(ringAt[0], ringAt[1], MathUtils.smoothstep(ride.u, CLIENTS + 0.3, CLIENTS + 0.45))
     uVoice.value.set(QUOTE_LINE[0] + ride.quote * QUOTE_GAP, still ? 0 : (0.34 + scroll.energy * 1.5) * quoteWeight(ride.u))
     pointAlong(ride.drawn, ride.tip)
-    pointAlong(Math.max(ride.drawn - 22, 0), root)
+    pointAlong(Math.max(ride.drawn - 22, 0), ride.root)
+    uLed.value = ride.led
+    // Nothing may cover it then, wherever a rock drifts. It still writes its depth, so the lens keeps it even.
+    const above = ride.led > 0.25
+    for (const mesh of [...strands, pieces[0].core, pieces[0].halo, dot.current!, streak.current!]) {
+      ;(mesh.material as Material).depthFunc = above ? AlwaysDepth : LessEqualDepth
+      mesh.renderOrder = above ? 4 : 0
+    }
     bendTip()
     tip.current.position.copy(ride.tip)
     tipLight.current.position.copy(ride.tip).z += 1.2
@@ -283,12 +293,12 @@ export function GuideLine({ still }: { still: boolean }) {
         ))}
       </group>
       <group ref={tip}>
-        <mesh>
+        <mesh ref={dot}>
           <sphereGeometry args={[0.06, 16, 16]} />
-          <meshBasicMaterial color={[9, 12, 15]} />
+          <meshBasicMaterial color={[9, 12, 15]} transparent />
         </mesh>
         <Billboard>
-          <mesh material={flare}>
+          <mesh ref={streak} material={flare}>
             <planeGeometry args={[16, 1.6]} />
           </mesh>
         </Billboard>

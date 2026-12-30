@@ -194,14 +194,13 @@ export function Chat({ still }: { still: boolean }) {
       ))}
       <Float at={wide ? [7.7, -25.3, -431] : [6, -25.6, -431]} turn={[0, -0.14, 0]} seed={2} still={still}>
         <Screen
-          names={['chat-start', 'chat-done']}
+          names={['chat-done']}
           width={wide ? 12.8 : 10.2}
           height={wide ? 7.11 : 5.67}
-          ink={[0, 0.25]}
+          ink={[0.25]}
           project="chat"
           chapter={CHAT}
           show={5.14}
-          step={() => MathUtils.smoothstep(ride.u, 5.36, 5.5)}
         />
       </Float>
     </Chapter>

@@ -20,14 +20,14 @@ type Form = {
 const answer: { size?: number; light?: number } = {}
 
 export const FORMS: Form[] = [
-  // HCLTech: signals run along an endless loop.
+  // HCLTech: a slow swell runs along an endless loop. Short, bright signals looked like flickering.
   {
     palette: ['#5b1fe0', '#7a3cff', '#2f6bff', '#18b7f5', '#2f6bff', '#7a3cff', '#5b1fe0'],
     bead: 0.0315, turn: 0.4, sway: 0,
     live: (_p, t, c) => {
-      const wave = Math.max(0, Math.cos((c * 3 - t * 0.55) * Math.PI * 2)) ** 6
-      answer.size = 0.82 + wave * 0.55
-      answer.light = 1 + wave * 0.7
+      const wave = (0.5 + 0.5 * Math.cos((c * 2 - t * 0.16) * Math.PI * 2)) ** 2
+      answer.size = 0.9 + wave * 0.3
+      answer.light = 1 + wave * 0.18
       return answer
     },
   },
@@ -49,12 +49,12 @@ export const FORMS: Form[] = [
     bead: 0.0245, turn: 0, sway: 0,
     live: (p, t, c) => {
       if (c > 0.5) return
-      const wave = Math.max(0, Math.cos(p.y * 2.6 - t * 3.2)) ** 4
+      const wave = (0.5 + 0.5 * Math.cos(p.y * 2.6 - t * 1.7)) ** 2
       const swell = 1 + wave * 0.045
       p.x *= swell
       p.z *= swell
       answer.size = 0.92 + wave * 0.25
-      answer.light = 0.92 + wave * 0.75
+      answer.light = 1 + wave * 0.25
       return answer
     },
   },
@@ -64,7 +64,7 @@ export const FORMS: Form[] = [
     bead: 0.0232, turn: -0.62, sway: 0.28,
     live: (p, t) => {
       if (p.y < -0.445) p.x = MathUtils.euclideanModulo(p.x - t * 1.5 + 2.6, 5.2) - 2.6
-      else p.y += Math.sin(t * 9 + p.x * 2) * 0.006
+      else p.y += Math.sin(t * 5 + p.x * 2) * 0.004
       answer.size = p.y < -0.445 ? MathUtils.clamp((2.6 - Math.abs(p.x)) * 2.5, 0, 1) : 1
       // Low over the ring of light.
       p.y -= 0.55
@@ -81,7 +81,7 @@ export const FORMS: Form[] = [
       const pulse = Math.exp(-(((beat - 0.12) / 0.06) ** 2)) + 0.6 * Math.exp(-(((beat - 0.34) / 0.07) ** 2))
       p.multiplyScalar(1 + pulse * 0.085)
       answer.size = 1 + pulse * 0.08
-      answer.light = 1 + pulse * 0.2
+      answer.light = 1 + pulse * 0.1
       return answer
     },
   },

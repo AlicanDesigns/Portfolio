@@ -18,6 +18,11 @@ export const ride = {
   tip: new Vector3(),
   /** In the hero the end of the line leans towards the mouse, this far. */
   lead: new Vector3(),
+  /** How much the mouse has the line in hand, 0 to 1. Then all of it runs in front of the rocks. */
+  led: 0,
+  /** Where that line starts, far to the left, and the point that bends it. It trails behind, so the line swings. */
+  root: new Vector3(),
+  pull: new Vector3(),
   /** What the camera looks at, and so what is in focus. */
   look: new Vector3(),
   /** What is sharpest: the screens, when there are any. */

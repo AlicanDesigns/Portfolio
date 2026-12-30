@@ -143,7 +143,9 @@ function Effects({ still, small, simple }: { still: boolean; small: boolean; sim
     if (blurring) {
       // In the yard both the screen at the back and the locomotives in front should be sharp.
       const yard = MathUtils.smoothstep(ride.u, 3.2, 3.36) * (1 - MathUtils.smoothstep(ride.u, 3.72, 3.84))
-      blurring.blur.bokehScale = 3.2 * (1 - 0.8 * yard)
+      // The lightning on the towers is far behind the phones, and has to be crisp.
+      const storm = MathUtils.smoothstep(ride.u, 2.28, 2.34) * (1 - MathUtils.smoothstep(ride.u, 2.6, 2.74))
+      blurring.blur.bokehScale = 3.2 * (1 - 0.8 * Math.max(yard, storm))
     }
     // The way to the first project keeps its own, stronger streak. Later there are designs to read.
     const most = ride.u < 2 ? 0.2 * (1 - ride.calm) : 0.15 * (1 - ride.calm * 0.7)

@@ -9,7 +9,8 @@ import { PgePhones } from './PgePhones'
 import { Chapter } from './screens'
 
 // PGE: the line becomes the power line. As the current passes, the town below
-// lights up, night falls, and the app switches to dark mode.
+// lights up, and the app switches from dark mode to light mode. At every tower the current
+// jumps over as one flash of lightning. It strikes once, when the line passes.
 
 const GROUND = -27.5
 
@@ -293,7 +294,7 @@ const towerVertex = /* glsl */ `
 `
 const towerFragment = /* glsl */ `
   uniform float uSince;
-  uniform float uTime;
+  uniform float uStrike;
   uniform vec3 uFogColor;
   uniform float uFogNear;
   uniform float uFogFar;
@@ -307,51 +308,82 @@ const towerFragment = /* glsl */ `
     vec3 n = normalize(vNormal);
     vec3 color = vec3(0.05, 0.07, 0.09) * (0.35 + 0.65 * max(dot(n, normalize(vec3(-0.4, 0.7, 0.6))), 0.0));
     color += spill(vWorld) * (0.25 + 0.75 * max(n.z, 0.0));
-    // The current strikes the top and races down the steel, ring after ring.
+    // The current strikes the top and runs down the steel, once. A calm light stays.
     float on = smoothstep(0.0, 0.5, uSince);
     float down = 1.0 - uSince * 0.28;
-    float front = exp(-pow((vUp - down) * 9.0, 2.0)) * step(0.0, uSince) * step(uSince, 5.0);
-    float lit = smoothstep(down - 0.02, down + 0.12, vUp) * on;
-    float rings = pow(0.5 + 0.5 * sin(vUp * 26.0 + uTime * 5.0), 14.0);
-    float hum = 0.85 + 0.15 * sin(uTime * 60.0);
+    float front = exp(-pow((vUp - down) * 7.0, 2.0)) * step(0.0, uSince) * step(uSince, 5.0);
+    float lit = smoothstep(down - 0.02, down + 0.2, vUp) * on;
     vec3 blue = vec3(0.16, 0.62, 1.7);
-    color += blue * lit * (0.1 + 0.4 * vUp * vUp + rings * 0.75) * hum;
-    color += vec3(1.2, 2.4, 4.6) * front;
+    color += blue * lit * (0.08 + 0.34 * vUp * vUp) * (1.0 + 1.6 * exp(-uSince * 0.9));
+    color += vec3(0.7, 1.7, 3.6) * front * smoothstep(0.0, 0.25, vUp);
+    // The flash lights the steel around it.
+    float flash = step(0.0, uStrike) * exp(-max(uStrike, 0.0) * 7.0);
+    color += vec3(0.9, 1.5, 2.6) * flash * vUp * vUp * (0.3 + 0.7 * max(n.z, 0.0));
     gl_FragColor = vec4(mix(color, uFogColor, smoothstep(uFogNear, uFogFar, vDist)), 1.0);
   }
 `
 const discFragment = /* glsl */ `
-  uniform float uSince;
-  uniform float uTime;
+  /** Seconds since the line passed. */
+  uniform float uStrike;
   uniform float uSeed;
   varying vec2 vUv;
   float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
   float noise(float x) { float i = floor(x), f = fract(x); return mix(hash(i), hash(i + 1.0), f * f * (3.0 - 2.0 * f)) * 2.0 - 1.0; }
-  // A bolt from the wire to the end of an arm: a line that jumps around.
-  float bolt(vec2 p, vec2 a, vec2 b, float seed) {
+  /** The same without rounding: lightning goes in straight bits. */
+  float jag(float x) { float i = floor(x); return mix(hash(i), hash(i + 1.0), fract(x)) * 2.0 - 1.0; }
+  /** How far the channel is off its straight way: a soft bend, with ever finer kinks in it. */
+  float stray(float k, float seed) {
+    return noise(k * 1.7 + seed * 7.3) * 0.5 + jag(k * 6.0 + seed * 3.1) * 0.2 + jag(k * 15.0 + seed * 11.7) * 0.085 + jag(k * 37.0 + seed * 5.9) * 0.032;
+  }
+  /** One channel from a to b. It grows along its way, and gets thinner. */
+  vec2 channel(vec2 p, vec2 a, vec2 b, float seed, float grown, float wide, float loose) {
     vec2 d = b - a;
-    float k = clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0);
-    float strike = floor(uTime * 14.0) + seed * 17.0 + uSeed * 31.0;
-    float wild = (noise(k * 5.0 + strike * 9.1) * 0.11 + noise(k * 17.0 + strike * 3.7) * 0.045) * sin(k * 3.1416);
-    float off = abs(dot(p - a, normalize(vec2(-d.y, d.x))) - wild);
-    float ends = step(0.0, dot(p - a, d)) * step(dot(p - b, d), 0.0);
-    return (0.0045 / (off + 0.0025) * 0.4 + exp(-off * 60.0) * 0.5) * ends * step(0.4, hash(strike + 0.3));
+    float size = length(d);
+    d /= size;
+    float k = dot(p - a, d) / size;
+    float c = clamp(k, 0.0, 1.0);
+    float bend = stray(c, seed) * size * 0.34 * smoothstep(0.0, 0.18, c) * mix(smoothstep(1.0, 0.82, c), 1.0, loose);
+    float off = length(vec2(dot(p - a, vec2(-d.y, d.x)) - bend, (k - c) * size));
+    float w = wide * mix(1.0, 0.25, c);
+    float there = 1.0 - smoothstep(grown - 0.04, grown, c);
+    float edge = fwidth(p.x);
+    return vec2(smoothstep(w + edge, max(w - edge, 0.0), off), exp(-off * 60.0) * 0.42 + exp(-off * 11.0) * 0.07) * there * mix(1.0, 0.45, c * loose);
+  }
+  /** A channel with two side branches. */
+  vec2 bolt(vec2 p, vec2 a, vec2 b, float seed, float grown, float loose) {
+    vec2 sum = channel(p, a, b, seed, grown, 0.0058, loose);
+    vec2 d = b - a, across = vec2(-d.y, d.x);
+    for (int i = 0; i < 2; i++) {
+      float s = seed * 3.7 + float(i) * 5.3, k = 0.28 + 0.3 * float(i) + 0.12 * hash(s);
+      vec2 from = a + d * k + across * stray(k, seed) * 0.34;
+      float side = hash(s + 2.0) > 0.5 ? 1.0 : -1.0;
+      sum += channel(p, from, from + d * (0.3 + 0.2 * hash(s + 1.0)) + across * side * (0.2 + 0.2 * hash(s + 4.0)), s, clamp((grown - k) * 2.2, 0.0, 1.0), 0.003, 1.0) * 0.6;
+    }
+    return sum;
   }
   void main() {
     vec2 p = vUv * 2.0 - 1.0;
     float r = length(p);
-    float near = step(0.0, uSince);
-    // Arcs while the current jumps over, then only now and then.
-    float burst = near * exp(-uSince * 0.55);
-    float rest = near * step(0.93, hash(floor(uTime * 3.0) + uSeed * 9.0)) * 0.5;
-    float arcs = bolt(p, vec2(0.0, 0.04), vec2(-0.62, -0.1), 1.0) + bolt(p, vec2(0.0, 0.04), vec2(0.62, -0.1), 2.0)
-      + bolt(p, vec2(0.0, 0.04), vec2(-0.8, -0.4), 3.0) + bolt(p, vec2(0.0, 0.04), vec2(0.8, -0.4), 4.0);
-    vec3 color = vec3(0.7, 1.3, 2.6) * arcs * (burst * 1.8 + rest);
-    // A shock wave and a halo.
-    float ring = uSince * 0.42;
-    color += vec3(0.3, 0.9, 2.2) * exp(-pow((r - ring) * 16.0, 2.0)) * near * exp(-uSince * 1.5) * 1.3;
-    color += vec3(0.12, 0.45, 1.2) * exp(-r * 4.2) * near * (0.16 + 1.3 * exp(-uSince * 1.1));
-    gl_FragColor = vec4(color * smoothstep(1.0, 0.75, r), 1.0);
+    float t = uStrike;
+    float near = step(0.0, t);
+    vec3 color = vec3(0.0);
+    if (t >= 0.0 && t < 1.5) {
+      // Real lightning: a first stroke, and two more down the same channel. Then it cools off.
+      float power = exp(-t * 14.0) + step(0.14, t) * exp(-(t - 0.14) * 11.0) * 0.75 + step(0.3, t) * exp(-(t - 0.3) * 4.2);
+      float grown = clamp(t / 0.075, 0.0, 1.0) * 1.05;
+      float seed = uSeed * 13.0 + 2.0;
+      vec2 top = vec2(0.0, 0.04);
+      vec2 sum = bolt(p, top, vec2(-0.5, -0.24), seed, grown, 0.0) + bolt(p, top, vec2(0.5, -0.24), seed + 1.7, grown, 0.0)
+        + bolt(p, top, vec2(-0.62 + 0.2 * hash(seed), 0.62), seed + 3.1, grown, 1.0) + bolt(p, top, vec2(0.42 + 0.3 * hash(seed + 1.0), 0.7), seed + 5.9, grown, 1.0);
+      // White while it burns, and blue as it dies.
+      float hot = clamp(power, 0.0, 1.0);
+      color += mix(vec3(0.25, 0.8, 2.4), vec3(3.4, 4.2, 5.4), hot) * sum.x * power * 1.5;
+      color += vec3(0.16, 0.55, 1.9) * sum.y * power;
+      color += vec3(0.35, 0.8, 2.0) * exp(-r * 6.0) * power * 0.5;
+    }
+    // The wire keeps a small, calm glow.
+    color += vec3(0.12, 0.45, 1.2) * exp(-r * 5.5) * near * (0.16 + 0.5 * exp(-t * 1.6));
+    gl_FragColor = vec4(color * smoothstep(1.0, 0.7, r), 1.0);
   }
 `
 /** Sparks that rain down from the top. */
@@ -373,15 +405,15 @@ const sparkVertex = /* glsl */ `
 function Pole({ at, index }: { at: [number, number, number]; index: number }) {
   const { steel, disc, sparks, spray } = useMemo(() => {
     const since = { value: -10 }
-    const time = { value: 0 }
+    const strike = { value: -1 }
     const next = random(index + 41)
     const spray = new BufferGeometry()
     spray.setAttribute('position', new BufferAttribute(new Float32Array(270), 3))
     spray.setAttribute('aSpark', new BufferAttribute(Float32Array.from({ length: 360 }, (_, i) => (i % 4 === 3 ? next() : next() * 2 - 1)), 4))
     const add = { transparent: true, depthWrite: false, blending: AdditiveBlending }
     return {
-      steel: new ShaderMaterial({ uniforms: { uSince: since, uTime: time, uWave: wave, ...fogUniforms }, vertexShader: towerVertex, fragmentShader: towerFragment }),
-      disc: new ShaderMaterial({ uniforms: { uSince: since, uTime: time, uSeed: { value: index } }, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: discFragment, ...add }),
+      steel: new ShaderMaterial({ uniforms: { uSince: since, uStrike: strike, uWave: wave, ...fogUniforms }, vertexShader: towerVertex, fragmentShader: towerFragment }),
+      disc: new ShaderMaterial({ uniforms: { uStrike: strike, uSeed: { value: index } }, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: discFragment, ...add }),
       sparks: new ShaderMaterial({
         uniforms: { uSince: since, uScale: { value: 900 } },
         vertexShader: sparkVertex,
@@ -393,14 +425,21 @@ function Pole({ at, index }: { at: [number, number, number]; index: number }) {
   }, [index])
   const face = useRef<Mesh>(null)
   const passed = useRef(0)
-  useFrame(({ clock, camera, gl, size }, delta) => {
-    if (Math.abs(ride.u - 2.5) > 1) return
+  const fresh = useRef(true)
+  useFrame(({ camera, gl, size }, delta) => {
+    if (Math.abs(ride.u - 2.5) > 1) {
+      fresh.current = true
+      return
+    }
     // How far the current is past this tower. Once it has jumped over, time takes it further, so the
     // show plays out even when the scrolling stops.
     const beyond = ride.u > 2.995 ? 50 : ride.u < 1.9 ? -10 : ride.tip.x - at[0]
     passed.current = beyond > 0 ? passed.current + Math.min(delta, 0.05) * 2.2 : 0
     steel.uniforms.uSince.value = beyond > 0 ? Math.max(passed.current, Math.min(beyond * 0.35, 6)) : beyond
-    steel.uniforms.uTime.value = clock.elapsedTime
+    // Whoever lands past this tower has missed the flash.
+    if (fresh.current && beyond > 6) passed.current = 20
+    fresh.current = false
+    steel.uniforms.uStrike.value = beyond > 0 ? passed.current / 2.2 : -1
     sparks.uniforms.uScale.value = size.height * gl.getPixelRatio()
     face.current?.quaternion.copy(camera.quaternion)
   })

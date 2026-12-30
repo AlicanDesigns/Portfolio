@@ -24,7 +24,7 @@ export const CHAPTERS = [
   { id: 'pge', label: 'PGE', height: 300, rest: 0.3 },
   { id: 'shop-map', label: 'Shop Map', height: 300, rest: 0.42 },
   { id: 'spe', label: 'SP&E', height: 360, rest: 0.24 },
-  { id: 'chat', label: 'AI booking', height: 260, rest: 0.28 },
+  { id: 'chat', label: 'AI booking', height: 260, rest: 0.5 },
   { id: 'apollo', label: 'Apollo', height: 220, rest: 0.42 },
   { id: 'voices', label: 'Voices', height: 200, rest: 0.42 },
   { id: 'clients', label: 'Clients', height: 200, rest: 0.45 },
@@ -36,8 +36,8 @@ export const CHAPTERS = [
  * to the next, like a shot in a film: [moment, seconds it takes to get there].
  */
 export const STATIONS: [number, number][] = [
-  [0, 0], [LANDING, 2.7], [2.74, 2.6], [3.42, 4.6], [3.66, 1.3], [4.24, 3.6], [4.54, 1.7], [4.76, 1.7],
-  [5.28, 3.4], [5.58, 1.4], [6.42, 3.6], [7.42, 3.6], [8.45, 4.4], [9.95, 4.2],
+  [0, 0], [LANDING, 2.7], [2.74, 2.6], [3.42, 4.6], [3.66, 1.3], [4.24, 3.6], [4.54, 1.7],
+  [5.5, 4], [6.42, 3.6], [7.42, 3.6], [8.45, 2.5], [9.95, 4.2],
 ]
 
 // --- The line -------------------------------------------------------------
@@ -89,8 +89,8 @@ export const QUOTE_GAP = 9
 const QUOTE_ENDS: Point[] = [0, 1, 2, 3, 4, 5].map((i) => [QUOTE_LINE[0] + 12.6 + i * QUOTE_GAP, QUOTE_LINE[1], QUOTE_LINE[2]])
 
 /** The clients chapter: the middle of the sculpture, and the ring the line draws below it. */
-export const CLIENT_AT: Point = [0, -1.4, -660]
-export const RING = { y: -6.1, radius: 4.2 }
+export const CLIENT_AT: Point = [0, -0.8, -660]
+export const RING = { y: -6.6, radius: 4.2 }
 
 /** Six guitar strings run into the distance. The line is the third one. */
 export const STRINGS = [0, 1, 2, 3, 4, 5].map((i) => (i - 2.5) * 1.3)

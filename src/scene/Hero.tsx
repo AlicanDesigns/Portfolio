@@ -278,7 +278,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
   }, [few])
   useEffect(() => () => things.beams.dispose(), [things])
   const state = useRef({ age: 0, idle: 99, here: false, down: false, held: 0, gather: 0, apart: 0, speed: 0, flash: 0, start: new Vector2() })
-  const tools = useMemo(() => ({ pointer: new Vector2(), goal: new Vector3(), spot: new Vector3(), way: new Vector3(), hub: new Quaternion(), euler: new Euler() }), [])
+  const tools = useMemo(() => ({ pointer: new Vector2(), goal: new Vector3(), spot: new Vector3(), way: new Vector3(), bow: new Vector3(), spots: Array.from({ length: 14 }, () => new Vector3()), hub: new Quaternion(), euler: new Euler() }), [])
 
   useEffect(() => {
     if (still) return
@@ -348,6 +348,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     if (!root.current.visible) {
       // Everywhere else the line keeps to its own way.
       ride.lead.setScalar(0)
+      ride.led = 0
       return
     }
     const dt = Math.min(delta, 0.05)
@@ -373,6 +374,28 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     tools.goal.multiplyScalar(still ? 0 : stay)
     ride.lead.lerp(tools.goal, 1 - Math.exp((awake ? -11 : -2.4) * dt))
     shared.uCore.value.copy(ride.tip)
+    // In the hand the whole line runs in front of the moon. It bends a little late, like a whip.
+    ride.led = MathUtils.damp(ride.led, awake ? stay * ease(s.age, 1.1, 2.6) : 0, awake ? 9 : 3, dt)
+    tools.bow.copy(ride.tip).lerp(ride.root, 0.42)
+    tools.bow.y -= 1.1
+    tools.bow.z = Math.max(tools.bow.z, ride.tip.z - 0.5)
+    if (ride.led < 0.02) ride.pull.copy(tools.bow)
+    else ride.pull.lerp(tools.bow, 1 - Math.exp(-4.5 * dt))
+    tools.spots.forEach((spot, i) => {
+      const k = 1 - i / 22
+      spot.lerpVectors(ride.root, ride.pull, k).lerp(tools.way.lerpVectors(ride.pull, ride.tip, k), k)
+    })
+    /** Rocks make way for it: how far this one has to go so the line passes it freely. */
+    const giveWay = (at: Vector3, size: number, out: Vector3) => {
+      let [near, best] = [Infinity, tools.spots[0]]
+      for (const spot of tools.spots) {
+        const d = at.distanceToSquared(spot)
+        if (d < near) [near, best] = [d, spot]
+      }
+      out.copy(at).sub(best)
+      out.z -= 0.4
+      return out.setLength(Math.max(size - Math.sqrt(near), 0) * ride.led)
+    }
     shared.uLineB.value.copy(ride.tip)
 
     // The line arrives, the stone lights up, and then it breaks.
@@ -407,9 +430,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       // Held open, every plate leaves room for what is inside.
       mesh.position.addScaledVector(tools.way.copy(home).setZ(home.z * 0.4).normalize(), whole * 2.1)
       mesh.position.y += Math.sin(s.age * 0.4 + i * 1.7) * 0.05 * Math.min(s.apart, 1)
-      tools.way.copy(mesh.position).sub(tools.spot).setZ(0)
-      const near = awake && !s.down ? Math.exp(-tools.way.lengthSq() * 0.4) * 0.4 * stay : 0
-      tools.way.setLength(near).z = 0
+      giveWay(mesh.position, 2.1, tools.way)
       shove.lerp(tools.way, 1 - Math.exp(-4 * dt))
       mesh.position.add(shove)
       mesh.quaternion.setFromAxisAngle(axis, turn * out * (1 + 0.2 * Math.sin(s.age * 0.27 + i)) + shove.length() * 0.3)
@@ -421,9 +442,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       mesh.scale.setScalar(small)
       mesh.position.y += Math.sin(s.age * 0.5 + i * 1.7) * 0.07 * Math.min(s.apart, 1)
       // Stone near the mouse gives way.
-      tools.way.copy(mesh.position).sub(tools.spot).setZ(0)
-      const near = awake && !s.down ? Math.exp(-tools.way.lengthSq() * 0.3) * 0.3 * stay : 0
-      tools.way.setLength(near).z = -near * 0.9
+      giveWay(mesh.position, 1.3, tools.way)
       shove.lerp(tools.way, 1 - Math.exp(-4 * dt))
       mesh.position.add(shove)
       mesh.quaternion.setFromAxisAngle(axis, turn * loose * 3 * (1 + 0.25 * Math.sin(s.age * 0.33 + i)) + shove.length() * 0.35).premultiply(tools.hub)

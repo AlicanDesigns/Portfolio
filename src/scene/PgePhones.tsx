@@ -70,7 +70,7 @@ const toPage = (() => {
 export function PgePhones({ still }: { still: boolean }) {
   const { body, glass, camera: bump } = useShapes()
   const groups = useRef<(Group | null)[]>([])
-  const state = useMemo(() => PLACES.map(() => ({ held: 0, away: 0, night: 0, lean: { x: 0, y: 0 } })), [])
+  const state = useMemo(() => PLACES.map(() => ({ held: 0, away: 0, night: 1, lean: { x: 0, y: 0 } })), [])
   const t = useMemo(() => ({ place: new Vector3(), hand: new Vector3(), away: new Vector3(), face: new Vector3(), turn: new Quaternion(), spin: new Quaternion(), up: new Vector3(0, 1, 0), side: new Vector3(1, 0, 0) }), [])
 
   useFrame(({ camera: any, clock, pointer, size }, delta) => {
@@ -164,8 +164,8 @@ export function PgePhones({ still }: { still: boolean }) {
       slot.style.opacity = light.toFixed(3)
       slot.style.zIndex = mine || h > 0.02 ? '5' : '1'
       slot.style.setProperty('--open', (shown * shown).toFixed(3))
-      // Light mode gives way to dark mode, here or at the visitor's wish.
-      const dusk = MathUtils.smoothstep(ride.u, 2.44 + i * 0.06, 2.56 + i * 0.06)
+      // Dark mode comes first and gives way to light mode as the power comes on, or at the visitor's wish.
+      const dusk = 1 - MathUtils.smoothstep(ride.u, 2.44 + i * 0.06, 2.56 + i * 0.06)
       if (phones.chosen !== null && h > 0.02) s.night = still ? phones.chosen : MathUtils.damp(s.night, phones.chosen, 3.4, dt)
       else s.night = Math.abs(s.night - dusk) < 0.12 || still ? dusk : MathUtils.damp(s.night, dusk, 5, dt)
       const night = s.night < 0.004 ? 0 : s.night > 0.996 ? 1 : s.night

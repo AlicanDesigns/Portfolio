@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { Color, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Mesh, MeshPhysicalMaterial, Raycaster, ShaderMaterial, Vector2, Vector3, type PerspectiveCamera } from 'three'
+import { Color, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Mesh, MeshStandardMaterial, Raycaster, ShaderMaterial, Vector2, Vector3, type PerspectiveCamera } from 'three'
 import { CLIENT_AT, CLIENTS, gallery, RING } from '../journey'
 import { COUNT, FLIGHT, FORMS } from './clientForms'
 import { wall } from '../wall'
@@ -18,12 +18,12 @@ const SIZE = 2.75
 
 export function Clients({ still, light }: { still: boolean; light: boolean }) {
   const things = useMemo(() => {
-    const material = new MeshPhysicalMaterial({ roughness: 0.38, clearcoat: 0.6, clearcoatRoughness: 0.25, envMapIntensity: 0.35 })
+    const material = new MeshStandardMaterial({ roughness: 0.62, envMapIntensity: 0.35 })
     // Every bead shines a little in its own colour, most at its edge. The blue light of the line would turn warm colours green.
     material.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <emissivemap_fragment>',
-        'float edge = pow(1.0 - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.0), 2.5); totalEmissiveRadiance += vColor.rgb * (0.07 + 0.55 * edge) + vec3(0.03, 0.14, 0.45) * edge;',
+        'float edge = pow(1.0 - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.0), 2.5); totalEmissiveRadiance += vColor.rgb * (0.09 + 0.35 * edge) + vec3(0.02, 0.09, 0.3) * edge;',
       )
     }
     const beads = new InstancedMesh(new IcosahedronGeometry(1, light ? 1 : 2), material, COUNT)
@@ -137,8 +137,6 @@ export function Clients({ still, light }: { still: boolean; light: boolean }) {
     const colours = beads.instanceColor!.array
     const base = own.form * COUNT * 4
     const tint = tints[own.form]
-    // The light of the ring climbs up through it now and then.
-    const scan = -1.9 + ((time * 0.22) % 1) * 6
     for (let i = 0; i < COUNT; i++) {
       const [i3, i4] = [i * 3, base + i * 4]
       const [a, b] = [luck[i * 2], luck[i * 2 + 1]]
@@ -209,7 +207,7 @@ export function Clients({ still, light }: { still: boolean; light: boolean }) {
       matrices[m + 12] = p.x
       matrices[m + 13] = p.y
       matrices[m + 14] = p.z
-      const pass = still ? 0 : Math.exp(-((p.y - scan) ** 2) * 14) * 0.5 + Math.exp((floor - p.y) * 2.6) * 0.55
+      const pass = Math.exp((floor - p.y) * 2.6) * 0.55
       const lit = bright + near * 1.5
       for (let j = 0; j < 3; j++) {
         shade[i3 + j] = shadeFrom[i3 + j] + (tint[i3 + j] - shadeFrom[i3 + j]) * k
