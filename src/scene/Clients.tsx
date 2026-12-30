@@ -23,7 +23,7 @@ export function Clients({ still, light }: { still: boolean; light: boolean }) {
     material.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <emissivemap_fragment>',
-        'float edge = pow(1.0 - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.0), 2.5); totalEmissiveRadiance += vColor.rgb * (0.09 + 0.35 * edge) + vec3(0.02, 0.09, 0.3) * edge;',
+        'float edge = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 2.5); totalEmissiveRadiance += vColor.rgb * (0.09 + 0.35 * edge) + vec3(0.02, 0.09, 0.3) * edge;',
       )
     }
     const beads = new InstancedMesh(new IcosahedronGeometry(1, light ? 1 : 2), material, COUNT)

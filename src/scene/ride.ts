@@ -10,6 +10,8 @@ export const ride = {
   speed: 0,
   /** Coming from the Classic version: the hero skips its slow entrance. */
   hurry: false,
+  /** Goes up by one when the logo at the top is clicked: everything starts again, without a ride back. */
+  again: 0,
   /** True on upright screens such as phones. */
   narrow: false,
   /** How far along the line its bright end is, in world units. */

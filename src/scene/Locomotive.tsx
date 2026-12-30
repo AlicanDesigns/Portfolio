@@ -141,13 +141,13 @@ export function Locomotive({ still }: { still: boolean }) {
 
   useFrame(({ clock }) => {
     if (Math.abs(ride.u - 4.5) > 0.9 || !train.current) return
-    // It rolls in, keeps pace with the camera from screen to screen, and drives off.
-    const pace = MathUtils.clamp(ride.look.x, -7.6, 14.8)
+    // It rolls in, keeps pace with the camera from screen to screen, and drives off without another stop.
+    const pace = MathUtils.clamp(ride.look.x, -7.6, 4.4)
     const x =
-      ride.u > 4.8
-        ? 14.8 + 10.6 * MathUtils.smoothstep(ride.u, 4.79, 4.99)
+      ride.u > 4.58
+        ? 4.4 + 21 * MathUtils.smoothstep(ride.u, 4.58, 4.99)
         : pace - (still ? 0 : (1 - MathUtils.smoothstep(ride.u, 4.02, 4.24)) * 16)
-    train.current.position.x = x + MathUtils.lerp(ride.narrow ? -1.5 : 4.4, 4.4, MathUtils.smoothstep(ride.u, 4.8, 4.9))
+    train.current.position.x = x + MathUtils.lerp(ride.narrow ? -1.5 : 4.4, 4.4, MathUtils.smoothstep(ride.u, 4.58, 4.8))
     ride.headlight.set(train.current.position.x + 8.6 * SCALE, TRACK.y + 5.32 * SCALE, TRACK.z)
     for (const child of axles.current!.children) child.rotation.z = -x / (WHEEL * SCALE)
     if (!still) for (const child of fans.current!.children) child.rotation.y = clock.elapsedTime * 5

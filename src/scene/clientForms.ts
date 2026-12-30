@@ -58,12 +58,12 @@ export const FORMS: Form[] = [
       return answer
     },
   },
-  // Norfolk Southern: a locomotive at speed.
+  // Norfolk Southern: a locomotive on its way. Rails that rush by looked like flickering.
   {
     palette: ['#15171c', '#2a2e36', '#8c929c', '#f4f4f1', '#4d6fa8', '#fff3c4', '#8a6a4c'],
     bead: 0.0232, turn: -0.62, sway: 0.28,
     live: (p, t) => {
-      if (p.y < -0.445) p.x = MathUtils.euclideanModulo(p.x - t * 1.5 + 2.6, 5.2) - 2.6
+      if (p.y < -0.445) p.x = MathUtils.euclideanModulo(p.x - t * 0.6 + 2.6, 5.2) - 2.6
       else p.y += Math.sin(t * 5 + p.x * 2) * 0.004
       answer.size = p.y < -0.445 ? MathUtils.clamp((2.6 - Math.abs(p.x)) * 2.5, 0, 1) : 1
       // Low over the ring of light.

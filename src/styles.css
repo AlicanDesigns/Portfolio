@@ -84,6 +84,16 @@ img {
   padding: var(--edge);
 }
 
+/* Covers the page for a moment when the logo leads back to the start. */
+.curtain {
+  position: fixed;
+  z-index: 9;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .brand {
   display: flex;
   align-items: center;

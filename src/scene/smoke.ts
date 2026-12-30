@@ -85,7 +85,7 @@ const fragmentShader = /* glsl */ `
     float thread = 1.0 - abs(noised(vec3(q.x * 2.3, q.y * 2.6 - climb * 1.3, vSeed + 19.0)).x * 2.0 - 1.0);
     float veil = smoothstep(0.25, 0.85, body) * 0.6 + pow(thread, 5.0) * 0.75;
     float shape = pow(max(1.0 - q.x * q.x, 0.0), 1.6) * (1.0 - smoothstep(0.75, 1.0, abs(vAt.x)));
-    float a = veil * shape * smoothstep(0.0, 0.2, t) * pow(1.0 - t, 1.4) * vThick;
+    float a = veil * shape * smoothstep(0.0, 0.2, t) * pow(max(1.0 - t, 0.0), 1.4) * vThick;
     vec3 ember = vec3(0.07, 0.016, 0.008) * vHot * exp(-t * 7.0);
     gl_FragColor = vec4(vLight + ember, clamp(a * 0.8, 0.0, 1.0));
   }

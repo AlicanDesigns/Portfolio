@@ -22,10 +22,10 @@ export const CHAPTERS = [
   { id: 'intro', label: 'Intro', height: 60, rest: 0 },
   { id: 'flight', label: '', height: 0, rest: 0 },
   { id: 'pge', label: 'PGE', height: 300, rest: 0.3 },
-  { id: 'shop-map', label: 'Shop Map', height: 300, rest: 0.42 },
+  { id: 'shop-map', label: 'Shop Map', height: 300, rest: 0.48 },
   { id: 'spe', label: 'SP&E', height: 360, rest: 0.24 },
   { id: 'chat', label: 'AI booking', height: 260, rest: 0.5 },
-  { id: 'apollo', label: 'Apollo', height: 220, rest: 0.42 },
+  { id: 'apollo', label: 'Apollo', height: 220, rest: 0.38 },
   { id: 'voices', label: 'Voices', height: 200, rest: 0.42 },
   { id: 'clients', label: 'Clients', height: 200, rest: 0.45 },
   { id: 'contact', label: 'Contact', height: 260, rest: 0.95 },
@@ -36,8 +36,8 @@ export const CHAPTERS = [
  * to the next, like a shot in a film: [moment, seconds it takes to get there].
  */
 export const STATIONS: [number, number][] = [
-  [0, 0], [LANDING, 2.7], [2.74, 2.6], [3.42, 4.6], [3.66, 1.3], [4.24, 3.6], [4.54, 1.7],
-  [5.5, 4], [6.42, 3.6], [7.42, 3.6], [8.45, 2.5], [9.95, 4.2],
+  [0, 0], [LANDING, 2.7], [2.74, 2.6], [3.48, 4.6], [4.24, 3.6], [4.54, 1.7],
+  [5.5, 3.3], [6.38, 2.1], [7.42, 3.6], [8.45, 2.5], [9.95, 4.2],
 ]
 
 // --- The line -------------------------------------------------------------
@@ -274,21 +274,19 @@ const cameraKeys = smoothKeys([
   [3.08, 2.4, 14, -240, 2.6, -26, -250],
   [3.24, 4, -13, -229, 4, -25, -252],
   [3.38, 0.2, -20.9, -234.5, 4.6, -21.2, -262],
-  [3.68, 1.2, -20.7, -236, 4.8, -20.9, -262],
+  [3.54, 0.8, -20.8, -235, 4.7, -21.1, -262],
   // After the locomotive, through the tunnel
   [3.8, -4.6, -22.4, -255, -6.4, -24, -290],
   [3.9, -7.6, -23.6, -282, -7.8, -24, -320],
   [4.0, -7.8, -23.7, -308, -7.8, -23.9, -345],
   [4.1, -7.9, -23.5, -330, -7.8, -23.7, -360],
   // SP&E
-  // The camera travels past three large screens, with the train below.
+  // The camera travels past two large screens, with the train below.
   [4.2, -7.8, -23.4, -341.5, -7.3, -23.5, -360],
   [4.32, -7.2, -23.4, -341.5, -6.8, -23.5, -360],
   [4.5, 3.8, -23.4, -341.5, 3.8, -23.5, -360],
   [4.58, 4.4, -23.4, -341.5, 4.4, -23.5, -360],
-  [4.72, 15.2, -23.4, -341.5, 14.8, -23.5, -360],
-  [4.8, 16, -23.4, -342, 15.4, -23.5, -360],
-  // Round the front of the locomotive, straight into its headlight
+  // Without a stop round the front of the locomotive, straight into its headlight
   [4.9, 38, -23.6, -347, 27, -24.4, -360],
   [4.97, 43, -23.9, -357.5, 34, -24, -360],
   [4.992, 41, -23.95, -359, 34, -24, -360],
@@ -296,7 +294,7 @@ const cameraKeys = smoothKeys([
   [5.008, -6, -22, -404, -30, -9, -470],
   [5.06, -6, -23, -404.5, -24, -14, -455],
   [5.22, -2.6, -28.6, -408, 2, -27.6, -432],
-  [5.62, -0.4, -28.4, -409.6, 2.4, -27.5, -432],
+  [5.52, -0.8, -28.4, -409.4, 2.3, -27.5, -432],
   // Under water, along the voice
   [5.86, -2.4, -30.2, -419, -6, -30.6, -436],
   [5.96, -4, -34, -424, -9, -34, -440],
@@ -304,7 +302,7 @@ const cameraKeys = smoothKeys([
   // Apollo: up out of it again, along the strings
   [6.008, -1.4, -27, -452, -0.6, -25, -480],
   [6.1, -1.2, -22.6, -460, -0.2, -23.6, -490],
-  [6.32, -3.2, -20.6, -474.5, 1.6, -21.8, -497],
+  [6.3, -3.2, -20.6, -474.5, 1.6, -21.8, -497],
   [6.6, -2.4, -20.7, -476, 1.8, -21.8, -497.6],
   // Down the neck and into the sound hole
   [6.8, -0.6, -17.4, -512, 0, -23.4, -546],
@@ -335,8 +333,8 @@ const cameraKeys = smoothKeys([
 // sideways and aims lower: [time, shift x, aim lower].
 const phoneKeys = smoothKeys([
   [0, 1.4, 0], [0.25, 1.1, 0], [0.6, 0, 0], [2, 0, 0],
-  [2.2, 3.2, 1.6], [2.76, 3.2, 1.6], [2.9, 0, 0], [3.2, 0, 0], [3.38, 6.4, 3], [3.68, 6.4, 3], [3.8, 0, 0],
-  [4.1, 0, 0], [4.2, 2.8, 2.6], [4.78, 2.8, 2.6], [4.88, 0, 0], [5.08, 0, 0], [5.22, 4, 2.6], [5.62, 4, 2.6], [5.86, 0, 0], [6.1, 0, 0], [6.32, 3.6, 1.8], [6.6, 3.6, 1.8], [6.8, 0, 0],
+  [2.2, 3.2, 1.6], [2.76, 3.2, 1.6], [2.9, 0, 0], [3.2, 0, 0], [3.38, 6.4, 3], [3.54, 6.4, 3], [3.8, 0, 0],
+  [4.1, 0, 0], [4.2, 2.8, 2.6], [4.58, 2.8, 2.6], [4.8, 0, 0], [5.08, 0, 0], [5.22, 4, 2.6], [5.52, 4, 2.6], [5.84, 0, 0], [6.1, 0, 0], [6.3, 3.6, 1.8], [6.6, 3.6, 1.8], [6.8, 0, 0],
   [7.02, 0, 0], [7.18, 0, -3.4], [7.76, 0, -3.4], [8, 0, 0], [8.38, 0, 3.8], [8.78, 0, 3.8], [9.2, 4.1, 3.4], [10, 4.1, 3.4],
 ])
 
@@ -359,7 +357,7 @@ export function cameraAt(u: number, position: Vector3, look: Vector3, narrow: bo
 const tipAt = smoothKeys([
     [0, along('core')], [0.06, along('core') + 0.5], [0.4, along('core') + 14], [0.75, along('core') + 42], [1.15, along('about') - 6], [1.6, along('pole0') + 2], [2.2, along('pole1') - 3], [2.3, along('pole1') - 1],
     [2.74, along('pole3') + 3], [2.88, along('pole4') - 1], [2.99, along('pole4')],
-    [3.02, along('mapStart') + 30], [3.38, along('mapStart') + 72], [3.68, along('mapStart') + 77], [3.84, along('mapEnd') - 10], [4.04, along('mapEnd') + 34],
+    [3.02, along('mapStart') + 30], [3.38, along('mapStart') + 72], [3.54, along('mapStart') + 75], [3.84, along('mapEnd') - 10], [4.04, along('mapEnd') + 34],
     [4.2, along('locoIn') + 1], [4.58, along('locoOut') - 9], [4.8, along('locoOut')], [5.0, along('waveIn') - 4], [5.24, along('waveIn') + 24], [5.8, along('waveOut')],
     [6.0, along('stringIn')], [6.6, along('stringOut') - 20], [6.9, along('stringOut') + 8], [6.99, along('stringOut') + 22], [7.18, along('quote0')], [7.76, along('quote0')],
     [8.0, along('clientsIn')], [8.36, along('clientsOut') - 1], [8.78, along('clientsOut')],
@@ -464,7 +462,7 @@ export function darkAt(u: number) {
 export function copyParts(chapter: number, u: number): [number, number] {
   const t = u - chapter
   const [in0, in1, out0, out1] =
-    chapter === INTRO ? [-2, -1, 0.02, 0.1] : chapter === VOICES ? [0.06, 0.16, 0.76, 0.86] : chapter === CLIENTS ? [-0.16, 0.1, 0.8, 1.1] : chapter === SHOP ? [0.24, 0.36, 0.68, 0.78] : [0.12, 0.24, 0.77, 0.86]
+    chapter === INTRO ? [-2, -1, 0.02, 0.1] : chapter === VOICES ? [0.06, 0.16, 0.76, 0.86] : chapter === CLIENTS ? [-0.16, 0.1, 0.8, 1.1] : chapter === SHOP ? [0.24, 0.36, 0.56, 0.68] : chapter === SPE ? [0.12, 0.24, 0.6, 0.72] : chapter === CHAT ? [0.12, 0.24, 0.58, 0.72] : [0.12, 0.24, 0.77, 0.86]
   const out = chapter === CONTACT ? 1 : 1 - MathUtils.smoothstep(t, out0, out1)
   return [MathUtils.smoothstep(t, in0, in1), out]
 }

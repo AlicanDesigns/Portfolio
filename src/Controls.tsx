@@ -3,8 +3,8 @@ import { flushSync } from 'react-dom'
 import { bands, isMuted, loudness, onMuted, play, setMuted, wakeSound } from './sound'
 
 // The two controls at the top. Both are drawn by small shaders.
-// - The version toggle: Magic is a cube of glass with a light inside, Classic a plain square.
-//   On the way from one to the other it rolls along the line and loses its depth: the same
+// - The version toggle: Magic is a ring of crystal with a twist in it, Classic a plain ring.
+//   On the way from one to the other it rolls along the line, and loses its twist and its depth: the same
 //   thing with and without the third dimension, as the site is. An edge of light wipes the new
 //   version in. Both versions live in the same page, so nothing has to load again.
 // - The sound switch: one thin line that moves with what the site really plays. Muted, it is flat.
@@ -41,7 +41,7 @@ vec4 over(vec4 under, vec3 c, float a) { a = clamp(a, 0.0, 1.0); return vec4(mix
 vec4 shine(vec4 under, vec3 c, float a) { return vec4(under.rgb + c * a, min(under.a + a * 0.6, 1.0)); }
 `
 
-const cube = /* glsl */ `
+const ribbon = /* glsl */ `
 /** 0 is Magic, 1 is Classic. */
 uniform float uAt;
 uniform float uLure;
@@ -51,11 +51,6 @@ const float ENDS = 0.98;
 const vec3 VIOLET = vec3(0.56, 0.3, 1.0);
 const vec3 ROSE = vec3(1.0, 0.3, 0.42);
 
-float square(vec2 p, float h, float round_) { vec2 d = abs(p) - h + round_; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - round_; }
-float line(vec2 p, vec2 a, vec2 b) { vec2 d = b - a; return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0)); }
-
-/** How far a spot on a face of the box is from the nearest edge: 0 on it, 1 in the middle. */
-float inward(vec3 q, float h) { vec3 m = abs(q) / h; return 1.0 - max(min(m.x, m.y), min(max(m.x, m.y), m.z)); }
 
 /** The colours in the glass: they slide over it as it turns. */
 vec3 sheen(float k) {
@@ -63,42 +58,43 @@ vec3 sheen(float k) {
   return k < 1.0 ? mix(LINE, VIOLET, k) : k < 2.0 ? mix(VIOLET, ROSE, (k - 1.0) * 0.75) : mix(mix(VIOLET, ROSE, 0.75), LINE, k - 2.0);
 }
 
-/** A cube of glass with a light inside. Without its depth it is a plain square. */
-vec4 look(vec2 p, float plain, float h, float px) {
+/** A ring with a square section that twists on its way round. Without its depth it is a flat ring. */
+float ring(vec3 p, float depth) {
+  vec2 d = vec2(length(p.xy) - 0.37, p.z);
+  // Three quarters of a turn on the way round: a square fits onto itself again after each quarter.
+  d *= turn((atan(p.y, p.x) * 0.75 + uSpin * 0.5) * depth);
+  vec2 b = abs(d) - vec2(mix(0.045, 0.118, depth));
+  return length(max(b, 0.0)) + min(max(b.x, b.y), 0.0) - 0.022;
+}
+
+vec4 look(vec2 p, float plain, float px) {
   float depth = 1.0 - plain;
-  // A quarter turn looks the same as no turn, so it can always come to rest facing the viewer.
-  mat2 tip = turn((0.62 + uMouse.y * 0.22) * depth), spin = turn((mod(uSpin * 0.55, 1.5707963) + uMouse.x * 0.3) * depth), roll = turn(uAt * 3.1415927);
-  vec3 ro = vec3(p * roll, 2.0), rd = vec3(0.0, 0.0, -1.0);
-  ro.yz *= tip; rd.yz *= tip;
-  ro.xz *= spin; rd.xz *= spin;
-  vec3 inv = 1.0 / (rd + 1e-4), t0 = (-h * sign(inv) - ro) * inv, t1 = (h * sign(inv) - ro) * inv;
-  float tn = max(max(t0.x, t0.y), t0.z), tf = min(min(t1.x, t1.y), t1.z);
-  if (tn > tf) return vec4(0.0);
-  vec3 a = ro + rd * tn;
-  vec3 n = -sign(rd) * step(vec3(tn - 1e-4), t0);
-  n = normalize(n);
-  // The light bends on its way in, so the edges at the back do not line up with those in front.
-  vec3 rr = refract(rd, n, 0.72);
-  vec3 out_ = (h * sign(rr) - a) / (rr + 1e-4);
-  float far = min(min(out_.x, out_.y), out_.z);
-  vec3 b = a + rr * far;
-  float thin = px / h;
-  float front = inward(a, h), back = inward(b, h);
-  float face = dot(n, normalize(vec3(0.35, 0.8, 0.5)));
-  vec3 tint = sheen(face * 0.45 + dot(a, vec3(0.5, 0.35, -0.4)) + uSpin * 0.05);
-  vec4 o = vec4(tint * (0.1 + 0.16 * max(face, 0.0)), 0.3);
-  // The wall behind, seen through the glass.
-  o = shine(o, sheen(dot(b, vec3(0.7, -0.4, 0.5)) + 0.35 + uSpin * 0.05), smoothstep(0.13 + thin, 0.0, back) * 0.5);
-  // The light in the middle.
-  float off = length(cross(rr, -a));
-  o = shine(o, LINE, exp(-off / h * 3.4) * (0.7 + uLure * 0.3 + uMove * 0.5));
-  o = shine(o, WHITE, exp(-off * off / (h * h) * 26.0) * (0.9 + uMove * 0.4));
-  // A soft window mirrored in the faces, and the edges, which catch the most light.
-  float window_ = smoothstep(0.1, 0.0, abs(dot(a, vec3(0.6, 0.7, 0.4)) / h - 0.35 + n.x * 0.5) - 0.12);
-  o = shine(o, WHITE, window_ * 0.13 * (0.4 + max(face, 0.0)));
-  o = shine(o, tint, smoothstep(0.34, 0.0, front) * 0.32);
-  o = shine(o, mix(tint, WHITE, 0.72), smoothstep(0.05 + thin * 1.3, 0.05, front) * (0.62 + 0.38 * max(face, 0.0) + uLure * 0.2));
-  return mix(vec4(min(o.rgb, 1.0), clamp(o.a, 0.0, 1.0)), vec4(PAPER, 1.0), plain);
+  mat2 tip = turn((0.72 + sin(uSpin * 0.31) * 0.14 + uMouse.y * 0.35) * depth), side = turn((sin(uSpin * 0.43) * 0.5 + uMouse.x * 0.5) * depth), roll = turn(uAt * -6.2831853);
+  mat3 m = mat3(1.0);
+  for (int i = 0; i < 3; i++) { vec3 v = m[i]; v.xz *= side; v.yz *= tip; v.xy *= roll; m[i] = v; }
+  vec3 ro = m * vec3(p, 1.2), rd = m * vec3(0.0, 0.0, -1.0);
+  float t = 0.0, d = 1.0;
+  for (int i = 0; i < 44; i++) {
+    d = ring(ro + rd * t, depth);
+    if (d < 0.002 || t > 2.4) break;
+    t += d * 0.72;
+  }
+  if (d > 0.01) return vec4(0.0);
+  vec3 a = ro + rd * t;
+  vec2 e = vec2(0.006, 0.0);
+  vec3 n = normalize(vec3(ring(a + e.xyy, depth), ring(a + e.yxy, depth), ring(a + e.yyx, depth)) - ring(a, depth) + 1e-6);
+  // As the viewer sees it, so the light stays where it is while the ring moves.
+  vec3 v = n * m;
+  vec3 l = normalize(vec3(-0.5, 0.75, 0.5)), back = reflect(vec3(0.0, 0.0, -1.0), v);
+  float lit = max(dot(v, l), 0.0), low = max(dot(v, normalize(vec3(0.7, -0.7, 0.25))), 0.0);
+  float rim = pow(clamp(1.0 - v.z, 0.0, 1.0), 2.0);
+  vec3 tint = sheen(atan(a.y, a.x) * 0.159155 + dot(v, vec3(0.16, 0.2, 0.1)) + uSpin * 0.05);
+  vec3 c = tint * (0.07 + lit * 0.85) + LINE * low * 0.5 + tint * rim * 0.45;
+  c += WHITE * (pow(max(dot(back, l), 0.0), 14.0) * 1.1 + smoothstep(0.86, 0.95, dot(back, normalize(vec3(0.6, 0.35, 0.7)))) * 0.45);
+  // The inside of the ring lies in its own shade, with a little light from the middle.
+  float inner = smoothstep(0.0, -0.14, length(a.xy) - 0.37);
+  c = c * (1.0 - inner * 0.35) + mix(LINE, WHITE, 0.3) * inner * (0.12 + uLure * 0.25 + uMove * 0.4);
+  return mix(vec4(min(c, 1.0), 1.0), vec4(PAPER, 1.0), plain);
 }
 
 void main() {
@@ -108,7 +104,6 @@ void main() {
   float x = mix(-ENDS, ENDS, uAt);
   // It rolls over its edges, so it goes up a little on the way.
   vec2 p = uv - vec2(x, abs(sin(uAt * 6.2832)) * 0.07);
-  float h = mix(0.31, 0.17, plain);
   vec4 o = vec4(0.0);
 
   // The way between the two places.
@@ -120,19 +115,15 @@ void main() {
   o = shine(o, WHITE, path * pulse);
   o = shine(o, LINE, exp(-abs(uv.y) * 16.0) * inside * pulse * 0.5);
 
-  // The empty place for Classic is a square. Once it is taken, the square frames it.
-  float frame = smoothstep(px * 1.2, 0.0, abs(square(uv - vec2(ENDS, 0.0), 0.33, 0.07)) - 0.011);
-  o = shine(o, PAPER, frame * mix(0.4 + uLure * 0.4, 1.0, plain));
-  // The empty place for Magic is the drawing of a cube.
-  vec2 q = uv + vec2(ENDS, 0.0);
-  vec2 A = vec2(0.0, 0.4), B = vec2(0.346, 0.2), C = vec2(0.346, -0.2);
-  vec2 m = vec2(abs(q.x), q.y);
-  float wire = min(min(line(m, A, B), line(m, B, C)), min(line(m, C, -A), min(line(m, vec2(0.0), B), line(m, vec2(0.0), -A))));
-  o = shine(o, mix(LINE, PAPER, 0.6), smoothstep(px * 1.2, 0.0, wire - 0.008) * smoothstep(0.3, 0.7, uAt) * (0.42 + uLure * 0.4));
+  // An empty place is the outline of the ring that belongs there.
+  vec2 left = uv + vec2(ENDS, 0.0), right = uv - vec2(ENDS, 0.0);
+  float flat_ = abs(abs(length(right) - 0.37) - 0.067), deep = abs(abs(length(left) - 0.37) - 0.13);
+  o = shine(o, PAPER, smoothstep(px * 1.2, 0.0, flat_ - 0.006) * (1.0 - smoothstep(0.3, 0.7, uAt)) * (0.42 + uLure * 0.4));
+  o = shine(o, mix(LINE, PAPER, 0.6), smoothstep(px * 1.2, 0.0, deep - 0.006) * smoothstep(0.3, 0.7, uAt) * (0.36 + uLure * 0.4));
 
-  o = shine(o, mix(LINE, VIOLET, 0.35), exp(-max(length(p) - h, 0.0) * 6.0) * (0.17 + uLure * 0.12 + uMove * 0.25) * (1.0 - plain));
+  o = shine(o, mix(LINE, VIOLET, 0.35), exp(-abs(length(p) - 0.37) * 6.0) * (0.17 + uLure * 0.12 + uMove * 0.25) * (1.0 - plain));
   float e = px * 0.33;
-  vec4 c = (look(p + vec2(e, e * 0.4), plain, h, px) + look(p + vec2(-e * 0.4, e), plain, h, px) + look(p + vec2(-e, -e * 0.4), plain, h, px) + look(p + vec2(e * 0.4, -e), plain, h, px)) * 0.25;
+  vec4 c = (look(p + vec2(e, e * 0.4), plain, px) + look(p + vec2(-e * 0.4, e), plain, px) + look(p + vec2(-e, -e * 0.4), plain, px) + look(p + vec2(e * 0.4, -e), plain, px)) * 0.25;
   o = c + o * (1.0 - c.a);
   gl_FragColor = vec4(min(o.rgb, 1.0), clamp(o.a, 0.0, 1.0));
 }`
@@ -279,7 +270,7 @@ export function VersionToggle({ magic, able, onReady, onChange }: ToggleProps) {
   const [lure, setLure] = useState(-1)
   const s = useRef({ at: on, lure: 0, spin: 0.6 }).current
   const canvas = useObject(
-    cube,
+    ribbon,
     0.5,
     (dt, still) => {
       if (still) s.at = on

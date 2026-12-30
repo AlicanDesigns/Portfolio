@@ -41,13 +41,21 @@ function CameraRig({ still }: { still: boolean }) {
   const heading = useMemo(() => new Vector3(), [])
   const started = useRef(false)
   const age = useRef(0)
+  const again = useRef(ride.again)
 
   useFrame(({ camera, clock, pointer, size }, delta) => {
     const dt = Math.min(delta, 0.05)
     // Reduced motion: no ride, just one calm view per chapter.
     // A link to a chapter further on also starts there, without flying past everything.
     if (still) ride.u = restAt(scroll.u)
-    else if (!started.current) ride.u = scroll.u
+    else if (!started.current || again.current !== ride.again) {
+      // The first picture, or straight back to the start: the opening shot plays from its beginning.
+      if (started.current) age.current = 0
+      started.current = false
+      again.current = ride.again
+      ride.u = scroll.u
+      ride.quote = scroll.quote
+    }
     else ride.u = MathUtils.damp(ride.u, scroll.u, 5, dt)
     ride.narrow = size.width < size.height
     ride.quote = still ? scroll.quote : MathUtils.damp(ride.quote, scroll.quote, 4, dt)
@@ -142,7 +150,7 @@ function Effects({ still, small, simple }: { still: boolean; small: boolean; sim
   useFrame(({ clock, camera }) => {
     if (blurring) {
       // In the yard both the screen at the back and the locomotives in front should be sharp.
-      const yard = MathUtils.smoothstep(ride.u, 3.2, 3.36) * (1 - MathUtils.smoothstep(ride.u, 3.72, 3.84))
+      const yard = MathUtils.smoothstep(ride.u, 3.2, 3.36) * (1 - MathUtils.smoothstep(ride.u, 3.62, 3.78))
       // The lightning on the towers is far behind the phones, and has to be crisp.
       const storm = MathUtils.smoothstep(ride.u, 2.28, 2.34) * (1 - MathUtils.smoothstep(ride.u, 2.6, 2.74))
       blurring.blur.bokehScale = 3.2 * (1 - 0.8 * Math.max(yard, storm))

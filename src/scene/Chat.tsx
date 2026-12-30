@@ -64,7 +64,7 @@ const seaFragment = /* glsl */ `
     vec3 n = normalize(vec3(-slope.x * calm, 1.0, -slope.y * calm));
     vec3 v = normalize(vWorld - cameraPosition);
     vec3 r = reflect(v, n);
-    float fresnel = 0.05 + 0.95 * pow(1.0 - max(dot(-v, n), 0.0), 4.0);
+    float fresnel = 0.05 + 0.95 * pow(1.0 - clamp(dot(-v, n), 0.0, 1.0), 4.0);
     vec3 moon = normalize(vec3(${[-54, 6, -520].map((n) => n.toFixed(1)).join(', ')}) - cameraPosition);
     // The northern lights again, upside down and stretched by the waves.
     vec2 sky = vec2(r.x / max(-r.z, 0.2) * 1.15, max(r.y, 0.0) * 1.25 - 0.02);

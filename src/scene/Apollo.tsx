@@ -197,9 +197,9 @@ function Body() {
 }
 
 const PHONES = [
-  { name: 'apollo-list', x: 1.5, y: -20.1, z: -491, turn: 0.2, show: 6.2 },
-  { name: 'apollo-guitar', x: 5.4, y: -19.6, z: -493, turn: 0, show: 6.24 },
-  { name: 'apollo-menu', x: 9.2, y: -20.1, z: -491.5, turn: -0.2, show: 6.28 },
+  { name: 'apollo-list', x: 1.5, y: -20.1, z: -491, turn: 0.2, show: 6.18 },
+  { name: 'apollo-guitar', x: 5.4, y: -19.6, z: -493, turn: 0, show: 6.21 },
+  { name: 'apollo-menu', x: 9.2, y: -20.1, z: -491.5, turn: -0.2, show: 6.24 },
 ]
 
 export function Apollo({ still }: { still: boolean }) {

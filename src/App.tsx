@@ -217,11 +217,33 @@ export default function App() {
     setProject(undefined)
   }, [])
 
+  /** Back to the very beginning, as if the page had just been opened: a short fade, and no ride back past every project. */
+  const curtain = useRef<HTMLDivElement>(null)
+  const restart = async () => {
+    const fade = (to: number, duration: number) => curtain.current!.animate({ opacity: [1 - to, to] }, { duration, easing: 'ease-in-out', fill: 'forwards' }).finished
+    stopShot.current()
+    history.replaceState(null, '', location.pathname + location.search)
+    if (has3D && !setup.still) await fade(1, 260)
+    stopShot.current()
+    phones.drop()
+    scroll.quote = 0
+    setQuote(0)
+    if (lenis.current) lenis.current.scrollTo(0, { immediate: true, force: true })
+    else window.scrollTo({ top: 0, behavior: 'instant' })
+    ScrollTrigger.update()
+    if (!has3D || setup.still) return
+    ride.hurry = false
+    ride.again++
+    // Two frames, so the hero is there before it is shown.
+    requestAnimationFrame(() => requestAnimationFrame(() => fade(0, 700)))
+  }
+
   const onLink = (event: MouseEvent) => {
     const href = (event.target as HTMLElement).closest('a')?.getAttribute('href')
     const index = CHAPTERS.findIndex((chapter) => href === `#${chapter.id}`)
     if (index < 0 || event.ctrlKey || event.metaKey) return
     event.preventDefault()
+    if (index === INTRO) return void restart()
     history.replaceState(null, '', href)
     goTo(index)
   }
@@ -444,6 +466,7 @@ export default function App() {
         </div>
       )}
 
+      <div ref={curtain} className="curtain" aria-hidden="true" />
       <header className="top">
         <a className="brand" href="#intro">
           <img src={logo} alt="Alican Tasdemir, back to the start" width="30" height="30" />

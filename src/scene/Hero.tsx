@@ -138,7 +138,7 @@ ${cracks}  /** How far down the eye gets into a crack before it meets a wall: 0 
     c += base * vec3(0.5, 0.6, 0.85) * (max(dot(n, normalize(vec3(-0.5, 0.75, 0.55))), 0.0) * 0.32 + 0.03);
     // The glass mirrors a long lamp above and a pale one behind.
     vec3 m = reflect(-v, n);
-    float fresnel = 0.05 + 0.95 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+    float fresnel = 0.05 + 0.95 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 5.0);
     vec3 mirror = vec3(0.55, 0.75, 1.0) * 1.5 * smoothstep(0.62, 0.9, m.y) * smoothstep(0.9, 0.2, abs(m.x + 0.2)) + vec3(0.08, 0.3, 1.0) * 1.3 * smoothstep(0.35, 0.95, m.x);
     c += mirror * fresnel * mix(0.1, 1.0, glass) * (0.5 + 0.5 * n2.x) * min(uPower + 0.15, 1.3);
     // No light from outside gets down into a crack.
@@ -156,9 +156,9 @@ ${cracks}  /** How far down the eye gets into a crack before it meets a wall: 0 
     // It lights the lower part of the walls. Layers of older lava show in them.
     float layers = 0.55 + 0.45 * sin(depth * 26.0 + n2.x * 9.0);
     c += vec3(0.3, 0.012, 0.004) * exp((depth - 1.0) * 4.2) * (1.0 - pool) * groove * layers * (0.25 + 0.75 * torn) * uShell * uHeat;
-    c += vec3(0.006, 0.009, 0.018) * pow(1.0 - depth, 2.0) * groove * layers;
+    c += vec3(0.006, 0.009, 0.018) * pow(max(1.0 - depth, 0.0), 2.0) * groove * layers;
     // A lamp far behind draws a thin edge around the dark side.
-    float edge = pow(1.0 - max(dot(n, v), 0.0), 3.0) * (1.0 - groove * 0.9);
+    float edge = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0) * (1.0 - groove * 0.9);
     c += vec3(0.32, 0.52, 1.0) * edge * max(dot(n, normalize(vec3(0.55, 0.62, -0.56))), 0.0) * 0.9;
     c += vec3(0.02, 0.07, 0.3) * edge * 0.35;
     c = mix(c, vec3(0.0012, 0.003, 0.012), smoothstep(18.0, 44.0, distance(cameraPosition, vWorld)));
@@ -277,7 +277,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     return { shared, plates, pieces, splinters, beams }
   }, [few])
   useEffect(() => () => things.beams.dispose(), [things])
-  const state = useRef({ age: 0, idle: 99, here: false, down: false, held: 0, gather: 0, apart: 0, speed: 0, flash: 0, start: new Vector2() })
+  const state = useRef({ age: 0, again: ride.again, idle: 99, here: false, down: false, held: 0, gather: 0, apart: 0, speed: 0, flash: 0, start: new Vector2() })
   const tools = useMemo(() => ({ pointer: new Vector2(), goal: new Vector3(), spot: new Vector3(), way: new Vector3(), bow: new Vector3(), spots: Array.from({ length: 14 }, () => new Vector3()), hub: new Quaternion(), euler: new Euler() }), [])
 
   useEffect(() => {
@@ -352,6 +352,10 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       return
     }
     const dt = Math.min(delta, 0.05)
+    if (s.again !== ride.again) {
+      s.again = ride.again
+      s.age = 0
+    }
     if (ride.hurry && s.age < 1.6) s.age = 1.6
     s.age = still ? 20 : s.age + dt
     if (!s.here) s.idle += dt

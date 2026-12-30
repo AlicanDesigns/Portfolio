@@ -160,6 +160,8 @@ const shader = /* glsl */ `
       sum += uLampColor * (halo * (1.0 - disc) + flare * 0.9) * uLampOn.x;
     }
     // Fully opaque, or the untouched picture would show through.
+    // One broken pixel would spread through the glow and turn the whole picture black for a moment.
+    if (any(isnan(sum)) || any(isinf(sum))) sum = vec3(0.0);
     outputColor = vec4(sum, 1.0);
   }
 `

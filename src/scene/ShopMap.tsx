@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, Group, InstancedBufferAttribute, InstancedMesh, MathUtils, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, ShaderMaterial, Vector3,
 } from 'three'
@@ -300,23 +300,17 @@ function Yard({ still, light }: { still: boolean; light: boolean }) {
 }
 
 export function ShopMap({ still, light }: { still: boolean; light: boolean }) {
+  const wide = useThree(({ size }) => size.width > size.height)
   return (
     <Chapter index={SHOP} before={0} after={0}>
       <Floor />
       <Yard still={still} light={light} />
-      <Float at={[11.5, -17.2, -274]} turn={[0, -0.16, 0]} still={still}>
-        <Screen
-          names={['shop-main', 'shop-move']}
-          width={24}
-          height={13.5}
-          radius={0.25}
-          ink={[1.5, 0.5]}
-          project="shop-map"
-          chapter={SHOP}
-          show={3.28}
-          step={() => MathUtils.smoothstep(ride.u, 3.49, 3.6)}
-        />
-      </Float>
+      {/* Both screens at once: the whole shop, and one locomotive on the move. */}
+      {(['shop-main', 'shop-move'] as const).map((name, i) => (
+        <Float key={name} at={wide ? [1.6 + i * 20.6, -15.6, -274 + i] : [12.6, -10.4 - i * 12.2, -274]} turn={[0, wide ? 0.05 - i * 0.2 : -0.1, 0]} seed={i} still={still}>
+          <Screen names={[name]} width={wide ? 19.4 : 19.6} height={wide ? 10.91 : 11.03} radius={0.25} ink={[[1.5, 0.5][i]]} project="shop-map" chapter={SHOP} show={3.26 + i * 0.06} />
+        </Float>
+      ))}
     </Chapter>
   )
 }
