@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Billboard } from '@react-three/drei'
-import { AdditiveBlending, Color, Group, MathUtils, Mesh, PointLight, ShaderMaterial, TubeGeometry, Vector2 } from 'three'
+import { AdditiveBlending, Color, Group, MathUtils, Mesh, PointLight, ShaderMaterial, TubeGeometry, Vector2, Vector3 } from 'three'
 import { APOLLO, CHAT, CLIENTS, line, pointAlong, QUOTE_GAP, QUOTE_LINE, quoteWeight, scroll, SPE, Stretch, tipDistance, VOICES } from '../journey'
 import { ride } from './ride'
 
@@ -48,11 +48,19 @@ const bend = /* glsl */ `
   uniform float uPluck;
   uniform vec2 uVoice;
   uniform vec3 uLead;
+  uniform vec3 uRoot;
+  uniform vec3 uEnd;
   uniform float uTip;
   uniform float uBirth;
   uniform vec2 uStrand;
   vec3 bend(vec3 p, float along) {
-    p += uLead * smoothstep(9.0, 0.0, uTip - along);
+    // The whole line gives a little, evenly, so it never folds back on itself.
+    float give = clamp(1.0 - (uTip - along) / 32.0, 0.0, 1.0);
+    p += uLead * give * give * 1.1 / (give + 0.1);
+    // Led to the left it would have to turn back. There it takes the short way instead.
+    float s = clamp(1.0 - (uTip - along) / 22.0, 0.0, 1.0);
+    vec3 way = mix(uRoot, uEnd, s) - vec3(0.0, 1.1, 0.0) * sin(s * 3.14159) * s;
+    p = mix(p, way, smoothstep(1.0, 6.5, -uLead.x) * smoothstep(0.0, 0.35, s));
     // Fine threads that wind around the line of the hero and join it at the end.
     float loose = uStrand.y * (1.0 - smoothstep(uBirth - 6.0, uBirth - 0.4, along)) * (0.7 + 0.5 * sin(along * 0.31 + uStrand.x));
     p.yz += vec2(cos(along * 0.62 - uTime * 0.7 + uStrand.x), sin(along * 0.62 - uTime * 0.7 + uStrand.x)) * loose;
@@ -80,11 +88,14 @@ function bendTip() {
   }
 }
 const clock = { value: 0 }
+/** A place on the line some way before its end. */
+const root = new Vector3()
 
 const vertexShader = /* glsl */ `
   uniform float uFrom;
   uniform float uTo;
   uniform float uSlim;
+  uniform float uRadius;
   varying float vAlong;
   varying float vDist;
   varying vec3 vNormalView;
@@ -92,7 +103,7 @@ const vertexShader = /* glsl */ `
   ${bend}
   void main() {
     vAlong = mix(uFrom, uTo, uv.x);
-    vec4 view = modelViewMatrix * vec4(bend(position - normal * uSlim * (1.0 - smoothstep(uBirth, uBirth + 9.0, vAlong)), vAlong), 1.0);
+    vec4 view = modelViewMatrix * vec4(bend(position - normal * uRadius, vAlong) + normal * (uRadius - uSlim * (1.0 - smoothstep(uBirth, uBirth + 9.0, vAlong))), 1.0);
     vDist = -view.z;
     vNormalView = normalize(normalMatrix * normal);
     vView = normalize(-view.xyz);
@@ -175,10 +186,10 @@ export function GuideLine({ still }: { still: boolean }) {
     const strands = [0, 2.1, 4.4].map((phase, i) => {
       const stretch = new Stretch(0, 'core')
       const uniforms = {
-        ...hero, uTip, uTime: clock, uColor, uLead: { value: ride.lead }, uPluck: { value: 0 }, uVoice: { value: new Vector2() }, uWave: { value: 0 },
+        ...hero, uTip, uTime: clock, uColor, uLead: { value: ride.lead }, uRoot: { value: root }, uEnd: { value: ride.tip }, uPluck: { value: 0 }, uVoice: { value: new Vector2() }, uWave: { value: 0 },
         uSlim: { value: 0 }, uStrand: { value: new Vector2(phase, 0.17 + i * 0.09) }, uFrom: { value: stretch.from }, uTo: { value: stretch.to },
       }
-      const mesh = new Mesh(new TubeGeometry(stretch, 500, 0.011, 6, false), new ShaderMaterial({ uniforms, vertexShader, fragmentShader: coreShader, transparent: true }))
+      const mesh = new Mesh(new TubeGeometry(stretch, 500, 0.011, 6, false), new ShaderMaterial({ uniforms: { ...uniforms, uRadius: { value: 0.011 } }, vertexShader, fragmentShader: coreShader, transparent: true }))
       mesh.frustumCulled = false
       return mesh
     })
@@ -198,7 +209,7 @@ export function GuideLine({ still }: { still: boolean }) {
           uTip,
           uTime: clock,
           uColor,
-          uLead: { value: ride.lead },
+          uLead: { value: ride.lead }, uRoot: { value: root }, uEnd: { value: ride.tip },
           uPluck: from === 'stringIn' ? uPluck : { value: 0 },
           uVoice: from === 'stringOut' ? uVoice : { value: new Vector2() },
           uWave: { value: from === 'waveIn' ? 1 : 0 },
@@ -210,11 +221,11 @@ export function GuideLine({ still }: { still: boolean }) {
           last,
           core: new Mesh(
             new TubeGeometry(stretch, detail, radius, 8, false),
-            new ShaderMaterial({ uniforms, vertexShader, fragmentShader: coreShader, transparent: true }),
+            new ShaderMaterial({ uniforms: { ...uniforms, uRadius: { value: radius } }, vertexShader, fragmentShader: coreShader, transparent: true }),
           ),
           halo: new Mesh(
             new TubeGeometry(stretch, Math.round(detail / 2), radius * 12 + 0.2, 16, false),
-            new ShaderMaterial({ uniforms, vertexShader, fragmentShader: haloShader, ...additive }),
+            new ShaderMaterial({ uniforms: { ...uniforms, uRadius: { value: radius * 12 + 0.2 } }, vertexShader, fragmentShader: haloShader, ...additive }),
           ),
         }
       }),
@@ -236,6 +247,7 @@ export function GuideLine({ still }: { still: boolean }) {
     uArrive.value = MathUtils.lerp(ringAt[0], ringAt[1], MathUtils.smoothstep(ride.u, CLIENTS + 0.3, CLIENTS + 0.45))
     uVoice.value.set(QUOTE_LINE[0] + ride.quote * QUOTE_GAP, still ? 0 : (0.34 + scroll.energy * 1.5) * quoteWeight(ride.u))
     pointAlong(ride.drawn, ride.tip)
+    pointAlong(Math.max(ride.drawn - 22, 0), root)
     bendTip()
     tip.current.position.copy(ride.tip)
     tipLight.current.position.copy(ride.tip).z += 1.2

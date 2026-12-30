@@ -489,7 +489,7 @@ export default function App() {
               {has3D && !setup.still && (
                 <ul className="gestures" aria-label="Play with the rocks">
                   <li>
-                    <b>{setup.light ? 'Swipe' : 'Move'}</b> to look around
+                    <b>{setup.light ? 'Swipe' : 'Move'}</b> to steer the light
                   </li>
                   <li>
                     <b>{setup.light ? 'Tap' : 'Click'}</b> to blast the rocks
