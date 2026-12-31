@@ -271,7 +271,7 @@ export function LivingQuote({ quotes, still }: { quotes: RefObject<HTMLDivElemen
       const globe = Math.min(wide, high) * 0.23
       ride.letters.gust = mouse.down ? 0 : gust
       ride.letters.hold = mouse.hold
-      ride.letters.lens = mouse.lens * Math.min(speed / 500, 1)
+      let touched = 0
       const time = now / 1000
 
       g.setTransform(1, 0, 0, 1, 0, 0)
@@ -292,6 +292,7 @@ export function LivingQuote({ quotes, still }: { quotes: RefObject<HTMLDivElemen
         const dy = l.homeY - mouse.y
         if (mouse.lens > 0.01) {
           lift = Math.exp(-(dx * dx + dy * dy) / (reach * reach)) * mouse.lens * come
+          touched = Math.max(touched, lift)
           toX += dx * lift * 0.24
           toY += dy * lift * 0.24
         }
@@ -308,6 +309,7 @@ export function LivingQuote({ quotes, still }: { quotes: RefObject<HTMLDivElemen
           const nx = l.x - mouse.x
           const ny = l.y - mouse.y
           const near = Math.exp(-(nx * nx + ny * ny) / (reach * reach * 0.8)) * gust
+          touched = Math.max(touched, near)
           if (near > 0.02) {
             const carry = Math.min(1, near * dt * 16)
             l.vx += (mouse.vx * (0.35 + l.seed[0] * 0.5) - l.vx) * carry
@@ -368,6 +370,7 @@ export function LivingQuote({ quotes, still }: { quotes: RefObject<HTMLDivElemen
         g.fillStyle = `rgb(${l.color.map((v, n) => Math.round(MathUtils.lerp(v, goal[n], heat))).join(' ')})`
         g.fillText(l.char, -l.width / 2, l.base)
       }
+      ride.letters.lens = touched
     }
     box.classList.add('alive')
     frame = requestAnimationFrame(tick)

@@ -33,9 +33,10 @@ export type Moment = {
   held: number
   /** Seconds without a visitor's hand. */
   idle: number
-  /** How fast the mouse goes, and where it is from left to right. */
+  /** How fast the mouse goes, and where it is from left to right and from low to high. */
   hand: number
   handX: number
+  handY: number
   /** Which quote, and what happens to its letters. */
   quote: number
   letters: { gust: number; hold: number; lens: number; bursts: number; power: number; changes: number }
@@ -55,6 +56,8 @@ const SCREENS: [number, number][] = [
 /** Between these two the visitor rides on rails, from the yard to the locomotive of SP&E. */
 const RAILS = [3.46, 4.27]
 const LAST = CLIENTS + 1
+/** What the letters answer with when the mouse goes over them, from low to high. All of it fits the choir. */
+const SONG = [196, 220, 261.63, 293.66, 329.63, 392, 440, 523.25, 587.33]
 /** What each person hums: the three pitches that make a vowel. */
 const VOWELS = [[730, 1090, 2440], [530, 1500, 2480], [570, 840, 2410], [400, 1750, 2500], [660, 1250, 2410], [440, 1020, 2240]]
 /** The same deep ground as the hero, and three notes over it for each company. */
@@ -229,9 +232,8 @@ export class CaseSound extends Studio {
     this.tone('sine', 65.41, 0.02, this.bus)
     const room = this.air('lowpass', 300, 0.5, this.bus)
     this.wobble(0.08, 0.014, room.gain.gain)
-    // The letters: carried off by a gust, whispering under a slow mouse, gathered into a globe that turns.
-    const gust = this.air('bandpass', 700, 0.7, this.bus)
-    const whisper = this.air('bandpass', 2600, 2.2, this.bus)
+    // The letters: one voice after another answers the mouse, and all are gathered into a globe that turns.
+    let sung = -1, next = 0
     const globe = this.air('bandpass', 420, 3.5, this.bus)
     const pull = this.gain(0, this.bus)
     const rising = [98, 147].map((pitch) => {
@@ -247,14 +249,47 @@ export class CaseSound extends Studio {
       // All of them open up while the camera flies, or while the letters are held.
       this.set(breath.gain, 1 + 0.5 * Math.min(d.ride * 3, 1) + 0.5 * hold, 0.3)
       this.set(room.gain.gain, 0.035 + 0.2 * Math.min(d.ride * 3, 1))
-      this.set(gust.gain.gain, 0.5 * blown, 0.05)
-      this.set(gust.filter.frequency, 500 + 1300 * blown, 0.06)
-      this.set(whisper.gain.gain, 0.055 * lens, 0.07)
+      // Further right and higher up it is higher. Only letters answer, not the empty space around them.
+      const note = Math.round((m.handX + 1) * 3 + (m.handY + 1) * 1.2)
+      if (lens < 0.25 || hold > 0.1) sung = -1
+      else if (note !== sung && this.now > next && m.hand > 0.02) {
+        this.sing(SONG[Math.min(Math.max(note, 0), SONG.length - 1)], this.pan(m.handX * 0.8), 0.6 + 0.4 * blown, this.now)
+        sung = note
+        next = this.now + 0.13
+      }
       this.set(globe.gain.gain, 0.5 * hold * (0.75 + 0.25 * Math.sin(this.now * 3)), 0.06)
       this.set(globe.filter.frequency, 300 + 700 * hold, 0.2)
       this.set(pull.gain, 0.03 * hold, 0.1)
       rising.forEach((voice, i) => this.set(voice.frequency, [98, 147][i] * (1 + 0.5 * hold), 0.5))
     }
+  }
+  /** One soft voice: it comes up slowly, trembles a little and fades into the room. */
+  private sing(pitch: number, side: number, loud: number, at: number) {
+    const out = this.gain(0, this.side(side, this.dry))
+    out.connect(this.gain(1.6, this.far))
+    out.gain.setValueAtTime(0, at)
+    out.gain.linearRampToValueAtTime(0.036 * loud, at + 0.11)
+    out.gain.setTargetAtTime(0, at + 0.2, 0.32)
+    const tremble = this.audio.createOscillator()
+    tremble.frequency.value = 5.1
+    const depth = this.audio.createGain()
+    depth.gain.setValueAtTime(0, at)
+    depth.gain.linearRampToValueAtTime(9, at + 0.5)
+    tremble.connect(depth)
+    const pipes = [[1, 1], [2, 0.3], [3, 0.1]].map(([times, share]) => {
+      const pipe = this.audio.createOscillator()
+      // It slides up to its note, as a voice does.
+      pipe.frequency.setValueAtTime(pitch * times * 0.985, at)
+      pipe.frequency.linearRampToValueAtTime(pitch * times, at + 0.12)
+      depth.connect(pipe.detune)
+      pipe.connect(this.gain(share, out))
+      return pipe
+    })
+    for (const source of [tremble, ...pipes]) {
+      source.start(at)
+      source.stop(at + 2.2)
+    }
+    pipes[0].onended = () => out.disconnect()
   }
   /** The clients: the beads lie there as a sea, then rise. Each company has its own chord. */
   private sculpture() {

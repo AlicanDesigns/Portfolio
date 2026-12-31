@@ -55,6 +55,7 @@ export function Soundtrack({ still }: { still: boolean }) {
       idle: s.idle,
       hand: s.hand,
       handX: pointer.x,
+      handY: pointer.y,
       quote: scroll.quote,
       letters: ride.letters,
       form: wall.form,
