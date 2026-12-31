@@ -907,16 +907,6 @@ h2 {
   list-style: none;
 }
 
-.flat #clients .copy {
-  max-width: none;
-}
-
-.flat .clients {
-  justify-content: start;
-  gap: 1.5rem;
-  margin-top: 2rem;
-}
-
 @media (max-width: 768px) {
   .clients {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1102,10 +1092,6 @@ html:has(.case[open]) {
 
 /* --- Classic version, without 3D --- */
 
-.flat {
-  background: linear-gradient(#0b1030, #05070f 30rem);
-}
-
 .flat .rail {
   display: none;
 }
@@ -1238,10 +1224,6 @@ html:has(.case[open]) {
   z-index: 1;
 }
 
-.flat .stage {
-  visibility: hidden;
-}
-
 /* What a version is like, when the mouse or the keyboard is on its name. */
 
 .tip {
@@ -1287,81 +1269,8 @@ html:has(.case[open]) {
   }
 }
 
-/* Stays in reach here too, so one can go back to Magic from anywhere. */
-.flat .top {
-  padding-block: 1.25rem 2rem;
-  background: linear-gradient(rgb(8 12 34 / 0.96) 45%, transparent);
-  pointer-events: none;
-}
-
-.flat .top > * {
-  pointer-events: auto;
-}
-
-.flat main > section {
-  display: grid;
-  align-items: center;
-  gap: 2.5rem;
-  max-width: 84rem;
-  margin: 0 auto;
-  padding: clamp(3rem, 10vh, 7rem) var(--edge);
-}
-
-.flat #intro {
-  padding-top: 12rem;
-}
-
-.flat #intro h1 {
-  display: block;
-}
-
-.flat #intro .copy {
-  max-width: none;
-}
-
-.flat .display {
-  display: block;
-}
-
-.flat .display {
-  margin-bottom: 0;
-}
-
-.flat .about {
-  max-width: 26rem;
-  margin-top: 1.75rem;
-}
-
-.flat main > .project {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
-}
-
-.flat main figure img {
-  display: block;
-  border-radius: 0.5rem;
-}
-
-.flat #voices .copy {
-  max-width: none;
-}
-
-.flat .quotes {
-  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
-  align-items: start;
-  gap: 2.5rem;
-}
-
-.flat .quotes blockquote {
-  font-size: 1.0625rem;
-}
-
-.flat .quotes figure {
-  grid-area: auto;
-}
-
 @media (max-width: 900px) {
-  .case section,
-  .flat main > .project {
+  .case section {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -1498,42 +1407,6 @@ html:has(.case[open]) {
   .page:not(.flat) .turn {
     width: 100%;
   }
-}
-
-/* The clients in the Classic version. */
-.flat .clients {
-  justify-content: start;
-  gap: 1.5rem;
-}
-
-.clients a {
-  position: relative;
-  display: grid;
-  place-items: center;
-  height: 8rem;
-  border: 1px solid rgb(255 255 255 / 0.18);
-  border-radius: 0.75rem;
-}
-
-.clients a:hover {
-  border-color: var(--line);
-}
-
-.clients img {
-  width: 11.5rem;
-  max-width: 78%;
-  height: 3.75rem;
-  object-fit: contain;
-}
-
-.clients svg {
-  position: absolute;
-  top: 0.7rem;
-  right: 0.7rem;
-  width: 1.1rem;
-  fill: none;
-  stroke: var(--line);
-  stroke-width: 1.5;
 }
 
 /* On a small laptop the door is close: the text beside it steps aside. */

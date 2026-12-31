@@ -4,14 +4,16 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { useGSAP } from '@gsap/react'
 import Lenis from 'lenis'
 import logo from './assets/logo.svg'
-import { CaseStudy, Shot } from './CaseStudy'
+import { CaseStudy } from './CaseStudy'
+import { Classic, DoorPicture } from './Classic'
 import { SoundSwitch, VersionToggle } from './Controls'
 import { ClientWall } from './ClientWall'
 import { LivingTitle } from './LivingTitle'
 import { ride } from './scene/ride'
 import { LivePhones } from './LivePhones'
 import { LivingQuote } from './LivingQuote'
-import { CLIENT_LOGOS, LINKEDIN, pictureUrl, PROJECTS, QUOTES } from './content'
+import { Quote } from './Quote'
+import { LINKEDIN, PROJECTS, QUOTES } from './content'
 import { APOLLO, CHAPTERS, CLIENTS, CONTACT, copyAt, copyParts, FLIGHT, introTime, INTRO, pageAt, PGE, scroll, STATIONS, VOICES } from './journey'
 import { phones } from './phones'
 import { play, setMuted, setStrings, wakeSound } from './sound'
@@ -49,14 +51,6 @@ class SceneGuard extends Component<{ children: ReactNode; onFail: () => void }, 
 const openProject = () => PROJECTS.find((project) => location.hash === `#work/${project.id}`)
 /** Page numbers. The flight after the intro has no page, so PGE is number 2. */
 const number = (i: number) => String(Math.max(i, 1)).padStart(2, '0')
-
-/** A quote with the words worth skimming to marked. */
-function Quote({ text, marks }: { text: string; marks: string[] }) {
-  // Cuts the text around the marked words and keeps them.
-  let parts = [text]
-  for (const mark of marks) parts = parts.flatMap((part) => (marks.includes(part) ? [part] : part.split(mark).flatMap((piece, i) => (i ? [mark, piece] : [piece]))))
-  return <blockquote>{parts.map((part, i) => (marks.includes(part) ? <mark key={i}>{part}</mark> : part))}</blockquote>
-}
 
 /** A heading whose letters come into focus one after another. Screen readers get it whole. */
 const Letters = memo(function Letters({ text }: { text: string }) {
@@ -108,7 +102,7 @@ export default function App() {
       const section = document.getElementById(CHAPTERS[index].id)
       if (!section) return
       const room = index === CONTACT ? section.offsetHeight - innerHeight : section.offsetHeight
-      const top = section.offsetTop + (has3D ? CHAPTERS[index].rest * room : 0)
+      const top = section.offsetTop + (has3D ? CHAPTERS[index].rest * room : section.matches('.card') ? -110 : 0)
       stopShot.current()
       if (lenis.current && !jump) {
         const far = Math.abs(top - scrollY) / innerHeight
@@ -258,7 +252,8 @@ export default function App() {
       const update = () => {
         // Which chapter we are in, and how far through it.
         let page = pages.length - 1
-        while (page > 0 && scrollY < pages[page].section.offsetTop) page--
+        const line = has3D ? scrollY : scrollY + innerHeight * 0.3
+        while (page > 0 && (line < pages[page].section.offsetTop || pages[page].section.offsetTop === pages[page - 1].section.offsetTop)) page--
         const { i: index, section } = pages[page]
         const room = index === CONTACT ? section.offsetHeight - innerHeight : section.offsetHeight
         const through = gsap.utils.clamp(0, 1, (scrollY - section.offsetTop) / Math.max(room, 1))
@@ -494,6 +489,7 @@ export default function App() {
 
       <main onFocus={onFocus}>
         <section id="intro" style={size(0)}>
+          {!has3D && <DoorPicture />}
           <div className="copy">
             <h1>
               <LivingTitle still={setup.still} />{' '}
@@ -519,113 +515,105 @@ export default function App() {
           </div>
         </section>
 
-        {PROJECTS.map((item, i) => (
-          <section key={item.id} id={CHAPTERS[PGE + i].id} className="project" style={size(PGE + i)}>
-            <div className="copy">
-              {label(PGE + i)}
-              <h2>{has3D ? <Letters text={item.headline} /> : item.headline}</h2>
-              <p>{item.short}</p>
-              <ul className="facts">
-                {item.facts.map((fact) => (
-                  <li key={fact}>{fact}</li>
-                ))}
-              </ul>
-              {has3D && PGE + i === PGE && <p className="try">These phones work. Pick one up and try it.</p>}
-              <p className="actions">
-                <a className="button" href={`#work/${item.id}`} aria-label={`View case study: ${item.name}`}>
-                  View case study
-                </a>
-                {has3D && !setup.still && PGE + i === APOLLO && (
-                  <button
-                    type="button"
-                    className="button quiet"
-                    aria-pressed={playing}
-                    onClick={() => {
-                      setStrings(!playing)
-                      setPlaying(!playing)
-                      if (!playing) setMuted(false)
-                    }}
-                  >
-                    {playing ? 'Sound on: brush the strings' : 'Play the strings'}
-                  </button>
-                )}
-              </p>
-            </div>
-            {has3D && PGE + i === PGE && <LivePhones still={setup.still} />}
-            {!has3D && <Shot folder={item.folder} picture={item.cover} />}
-          </section>
-        ))}
+        {has3D ? (
+          <>
+            {PROJECTS.map((item, i) => (
+              <section key={item.id} id={CHAPTERS[PGE + i].id} className="project" style={size(PGE + i)}>
+                <div className="copy">
+                  {label(PGE + i)}
+                  <h2><Letters text={item.headline} /></h2>
+                  <p>{item.short}</p>
+                  <ul className="facts">
+                    {item.facts.map((fact) => (
+                      <li key={fact}>{fact}</li>
+                    ))}
+                  </ul>
+                  {PGE + i === PGE && <p className="try">These phones work. Pick one up and try it.</p>}
+                  <p className="actions">
+                    <a className="button" href={`#work/${item.id}`} aria-label={`View case study: ${item.name}`}>
+                      View case study
+                    </a>
+                    {!setup.still && PGE + i === APOLLO && (
+                      <button
+                        type="button"
+                        className="button quiet"
+                        aria-pressed={playing}
+                        onClick={() => {
+                          setStrings(!playing)
+                          setPlaying(!playing)
+                          if (!playing) setMuted(false)
+                        }}
+                      >
+                        {playing ? 'Sound on: brush the strings' : 'Play the strings'}
+                      </button>
+                    )}
+                  </p>
+                </div>
+                {PGE + i === PGE && <LivePhones still={setup.still} />}
+              </section>
+            ))}
 
-        <section id="voices" style={size(VOICES)}>
-          <div className="copy">
-            <h2 className={has3D ? 'sr-only' : 'small'}>What people say</h2>
-            <div ref={quotes} className="quotes" aria-live={has3D ? 'polite' : undefined}>
-              {QUOTES.map((item, i) => (
-                <figure key={item.name} className={!has3D || quote === i ? 'on' : ''} aria-hidden={has3D && quote !== i}>
-                  <Quote text={item.text} marks={[item.key, ...item.marks]} />
-                  <figcaption>
-                    <strong>{item.name}</strong>
-                    {item.role}
-                  </figcaption>
-                </figure>
-              ))}
-            </div>
-            {has3D && !setup.still && <p className="play">Sweep through the words, or press and hold to gather them</p>}
-            {has3D && (
-              <div className="turn" role="group" aria-label="Choose a quote">
-                <button type="button" className="arrow" aria-label="Previous quote" aria-disabled={quote === 0} onClick={() => showQuote(quote - 1)}>
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M19 12H5m6-6-6 6 6 6" />
-                  </svg>
-                </button>
-                {QUOTES.map((item, i) => (
-                  <button key={item.name} type="button" className="who" aria-current={quote === i ? 'true' : undefined} onClick={() => showQuote(i)}>
-                    <span>{item.name}</span>
-                  </button>
-                ))}
-                <button type="button" className="arrow" aria-label="Next quote" aria-disabled={quote === QUOTES.length - 1} onClick={() => showQuote(quote + 1)}>
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M5 12h14m-6-6 6 6-6 6" />
-                  </svg>
-                </button>
-              </div>
-            )}
-          </div>
-          {has3D && <LivingQuote quotes={quotes} still={setup.still} />}
-        </section>
-
-        <section id="clients" style={size(CLIENTS)}>
-          <div className="copy">
-            <h2 className="sr-only">Clients</h2>
-            {has3D ? <ClientWall still={setup.still} /> : <ul className="clients">
-              {CLIENT_LOGOS.map((client) => (
-                <li key={client.name}>
-                  <a href={client.url} target="_blank" rel="noreferrer" aria-label={`${client.name} (opens in a new tab)`}>
-                    <img src={pictureUrl('clients', client.logo)} alt="" />
+            <section id="voices" style={size(VOICES)}>
+              <div className="copy">
+                <h2 className="sr-only">What people say</h2>
+                <div ref={quotes} className="quotes" aria-live="polite">
+                  {QUOTES.map((item, i) => (
+                    <figure key={item.name} className={quote === i ? 'on' : ''} aria-hidden={quote !== i}>
+                      <Quote text={item.text} marks={[item.key, ...item.marks]} />
+                      <figcaption>
+                        <strong>{item.name}</strong>
+                        {item.role}
+                      </figcaption>
+                    </figure>
+                  ))}
+                </div>
+                {!setup.still && <p className="play">Sweep through the words, or press and hold to gather them</p>}
+                <div className="turn" role="group" aria-label="Choose a quote">
+                  <button type="button" className="arrow" aria-label="Previous quote" aria-disabled={quote === 0} onClick={() => showQuote(quote - 1)}>
                     <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M7 17 17 7M9 7h8v8" />
+                      <path d="M19 12H5m6-6-6 6 6 6" />
                     </svg>
-                  </a>
-                </li>
-              ))}
-            </ul>}
-          </div>
-        </section>
+                  </button>
+                  {QUOTES.map((item, i) => (
+                    <button key={item.name} type="button" className="who" aria-current={quote === i ? 'true' : undefined} onClick={() => showQuote(i)}>
+                      <span>{item.name}</span>
+                    </button>
+                  ))}
+                  <button type="button" className="arrow" aria-label="Next quote" aria-disabled={quote === QUOTES.length - 1} onClick={() => showQuote(quote + 1)}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M5 12h14m-6-6 6 6-6 6" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              <LivingQuote quotes={quotes} still={setup.still} />
+            </section>
 
-        <section id="contact" style={size(CONTACT)}>
-          <div className="copy">
-            {label(CONTACT)}
-            <h2>{has3D ? <Letters text="Let’s make something awesome together!" /> : 'Let’s make something awesome together!'}</h2>
-            <p className="actions">
-              <a className="button" href={LINKEDIN} target="_blank" rel="noreferrer">
-                Connect on LinkedIn
-              </a>
-              <a className="button quiet" href="#intro">
-                Begin again
-              </a>
-            </p>
-          </div>
-        </section>
+            <section id="clients" style={size(CLIENTS)}>
+              <div className="copy">
+                <h2 className="sr-only">Clients</h2>
+                <ClientWall still={setup.still} />
+              </div>
+            </section>
+
+            <section id="contact" style={size(CONTACT)}>
+              <div className="copy">
+                {label(CONTACT)}
+                <h2><Letters text="Let’s make something awesome together!" /></h2>
+                <p className="actions">
+                  <a className="button" href={LINKEDIN} target="_blank" rel="noreferrer">
+                    Connect on LinkedIn
+                  </a>
+                  <a className="button quiet" href="#intro">
+                    Begin again
+                  </a>
+                </p>
+              </div>
+            </section>
+          </>
+        ) : (
+          <Classic />
+        )}
       </main>
 
       <CaseStudy project={project} onClose={closeProject} />
