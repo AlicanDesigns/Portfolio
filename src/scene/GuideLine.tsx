@@ -52,7 +52,7 @@ const bend = /* glsl */ `
   uniform float uBirth;
   uniform vec2 uStrand;
   vec3 bend(vec3 p, float along) {
-    p += uLead * smoothstep(9.0, 0.0, uTip - along);
+    p += uLead * smoothstep(9.0 + 0.7 * length(uLead), 0.0, uTip - along);
     // Fine threads that wind around the line of the hero and join it at the end.
     float loose = uStrand.y * (1.0 - smoothstep(uBirth - 6.0, uBirth - 0.4, along)) * (0.7 + 0.5 * sin(along * 0.31 + uStrand.x));
     p.yz += vec2(cos(along * 0.62 - uTime * 0.7 + uStrand.x), sin(along * 0.62 - uTime * 0.7 + uStrand.x)) * loose;

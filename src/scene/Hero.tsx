@@ -1,31 +1,43 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { AdditiveBlending, Color, CylinderGeometry, DynamicDrawUsage, Euler, Group, InstancedBufferAttribute, InstancedMesh, MathUtils, Matrix4, Mesh, type PerspectiveCamera, PlaneGeometry, Quaternion, ShaderMaterial, Vector2, Vector3, Vector4 } from 'three'
+import { AdditiveBlending, Color, Euler, Group, MathUtils, Matrix4, Mesh, type PerspectiveCamera, PlaneGeometry, Quaternion, ShaderMaterial, Vector2, Vector3, Vector4 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { HERO } from '../journey'
 import { play } from '../sound'
 import { touch } from '../touch'
-import { CORNERS, EDGES, shadow } from './five'
 import { Liquid } from './liquid'
 import { ride } from './ride'
 import { Valley } from './valley'
 
-// The hero: a doorway, built like an interface.
-// - The line of light comes out of the dark, over black water, and touches nothing. From that spot
-//   it draws a door. Liquid glass fills it.
-// - The glass is a real liquid: the mouse draws through it, the waves bend what is behind it,
-//   and where it moves, the pixels it is made of light up.
-//   While the mouse is on the door, the end of the line follows it.
-// - A touch lets the next hour of the day wash in. Around the door hang cubes in five dimensions,
-//   see five.ts. A touch makes them turn faster.
-// - Scrolling goes through the glass, along the path of light, and down to the first project.
+// The hero: a doorway.
+// - The line of light comes out of the dark, over black water, and builds a door: it runs once around
+//   the frame, then touches the middle, and liquid glass fills it. Behind it the sun comes up over a lake.
+// - The end of the line follows the mouse, everywhere on this page. On the door it draws through the glass,
+//   which is a real liquid, and the waves bend what is behind it.
+// - A touch lets the next hour of the day wash in.
+// - Scrolling goes through the glass, over the lake, and down to the first project.
 
 const ease = MathUtils.smoothstep
 const [WIDE, TALL] = HERO.door
-const THICK = 0.22
+const THICK = 0.34
 const FRONT = THICK / 2
 /** When the line arrives. */
 const TOUCH = 1.55
+/** When it has drawn the whole frame, and when the glass starts to fill it. */
+const BUILT = TOUCH + 1.75
+const FILL = BUILT + 0.3
+
+/** A spot on the frame, this far along it. The shaders have the same way round, see around(). */
+function onFrame(share: number, target: Vector3) {
+  const x = WIDE / 2 - 0.03, y = TALL / 2 - 0.03
+  let way = (share % 1) * 4 * (x + y)
+  const up = y - HERO.touch[1]
+  if (way < up) return target.set(-x, HERO.touch[1] + way, 0.2)
+  if ((way -= up) < 2 * x) return target.set(way - x, y, 0.2)
+  if ((way -= 2 * x) < 2 * y) return target.set(x, y - way, 0.2)
+  if ((way -= 2 * y) < 2 * x) return target.set(x - way, -y, 0.2)
+  return target.set(-x, way - 2 * x - y, 0.2)
+}
 
 const studio = /* glsl */ `
   /** What the dark room around it looks like in a mirror: long lamps, a red one low on the right. */
@@ -52,8 +64,18 @@ const localVertex = /* glsl */ `
     gl_Position = projectionMatrix * viewMatrix * world;
   }
 `
+/** How far along the frame a spot is, from 0 to 1. The light starts on the left edge, goes up, and comes back from below. */
+const around = /* glsl */ `
+  #define TOUCH vec2(${HERO.touch[0].toFixed(2)}, ${HERO.touch[1].toFixed(2)})
+  float around(vec2 p, vec2 h) {
+    vec2 in2 = h - abs(p);
+    float up = h.y - TOUCH.y, round2 = 4.0 * (h.x + h.y);
+    if (in2.x < in2.y) return (p.x > 0.0 ? up + 2.0 * h.x + h.y - p.y : p.y > TOUCH.y ? p.y - TOUCH.y : round2 + p.y - TOUCH.y) / round2;
+    return (p.y > 0.0 ? up + p.x + h.x : up + 2.0 * h.x + 2.0 * h.y + h.x - p.x) / round2;
+  }
+`
 const glass = /* glsl */ `
-  #define START ${HERO.touch[1].toFixed(2)}
+  ${around}
   uniform sampler2D uView;
   uniform sampler2D uWaves;
   uniform sampler2D uNoise;
@@ -83,7 +105,7 @@ const glass = /* glsl */ `
     }
     // Even at rest it flows a little, like old glass that never set.
     vec2 q = uv * vec2(5.0, 8.7);
-    g += 0.0025 * vec2(cos(q.x * 1.1 + q.y * 0.5 + uTime * 0.35) + 0.6 * cos(q.x * 2.3 - q.y * 1.3 - uTime * 0.27), cos(q.y * 0.9 - q.x * 0.7 - uTime * 0.31) + 0.6 * sin(q.y * 1.9 + q.x * 1.7 + uTime * 0.23));
+    g += 0.014 * vec2(cos(q.x * 1.1 + q.y * 0.5 + uTime * 0.35) + 0.6 * cos(q.x * 2.3 - q.y * 1.3 - uTime * 0.27), cos(q.y * 0.9 - q.x * 0.7 - uTime * 0.31) + 0.6 * sin(q.y * 1.9 + q.x * 1.7 + uTime * 0.23));
     return g;
   }
   vec3 film(float c) {
@@ -95,22 +117,18 @@ const glass = /* glsl */ `
     vec2 p = vLocal.xy;
     float edge = min(uHalf.x - abs(p.x), uHalf.y - abs(p.y));
     float face = smoothstep(0.96, 0.999, nl.z);
-    // The light draws the frame: from the left edge both ways round, until the ends meet.
-    vec2 k = p / uHalf;
-    float way = abs(k.x) * uHalf.x > abs(k.y) * uHalf.x + (uHalf.x - uHalf.y) * 0.0 && abs(k.x) > abs(k.y)
-      ? (k.x < 0.0 ? abs(p.y - START) : 2.0 * uHalf.y + 2.0 * uHalf.x - abs(p.y) * 1.0 - uHalf.y * 0.0)
-      : uHalf.y + sign(k.y) * -START + p.x + uHalf.x;
-    float along = way / (2.0 * uHalf.y + 2.0 * uHalf.x);
-    float drawn = smoothstep(uDraw + 0.002, uDraw - 0.03, along);
-    float head = exp(-abs(along - uDraw) * 26.0) * step(uDraw, 0.999) * smoothstep(0.0, 0.02, uDraw);
+    // The light draws the frame: once all the way round.
+    float along = around(p, uHalf);
+    float drawn = smoothstep(uDraw + 0.001, uDraw - 0.004, along);
+    float head = exp(-max(uDraw - along, 0.0) * 34.0) * drawn * smoothstep(1.12, 1.0, uDraw);
     // The liquid spreads from the spot that was touched.
-    float r = length(p - uTouch.xy);
+    float r = length(p - uTouch.xy), r0 = length(p - TOUCH);
     float wob = (textureLod(uNoise, p * 0.06 + 0.3, 0.0).y - 0.5) * 2.2;
-    float full = smoothstep(uFill, uFill - 0.12, r + wob);
-    float lip = exp(-pow((r + wob - uFill + 0.1) * 7.0, 2.0)) * step(uFill, 7.5);
+    float full = smoothstep(uFill, uFill - 0.12, r0 + wob) * step(0.001, uFill);
+    float lip = exp(-pow((r0 + wob - uFill + 0.1) * 7.0, 2.0)) * step(uFill, 7.5) * smoothstep(0.0, 0.3, uFill);
 
     vec2 g = slope(p / uHalf * 0.5 + 0.5) * face;
-    g += normalize(p - uTouch.xy + 0.0001) * lip * 1.6;
+    g += normalize(p - TOUCH + 0.0001) * lip * 1.6;
     vec3 n = normalize(vTurn * normalize(nl - vec3(g, 0.0) * 0.6));
     float nv = clamp(dot(n, v), 0.0, 1.0);
     float fresnel = 0.035 + 0.965 * pow(1.0 - nv, 5.0);
@@ -126,11 +144,11 @@ const glass = /* glsl */ `
     float steep = length(g);
     vec3 c = world * (1.0 - fresnel) * (0.92 + 0.35 * clamp(-g.y, -0.6, 1.0));
     c += studio(m) * (fresnel * 0.75 + 0.05 * smoothstep(0.03, 0.8, steep));
-    c += film(nv * 1.4 + g.x * 0.5 + g.y * 0.35) * vec3(0.55, 0.6, 1.0) * (0.045 * smoothstep(0.06, 0.9, steep));
+    c += film(nv * 1.4 + g.x * 0.5 + g.y * 0.35) * vec3(0.55, 0.6, 1.0) * (fresnel * 0.04 + 0.045 * smoothstep(0.06, 0.9, steep));
     // Crests catch the light of the line.
     vec3 to = vec3(uTouch.xy, uTouch.z + 0.75) - vLocal;
     float shine = pow(max(dot(normalize(vTurn * normalize(to)), m), 0.0), 60.0);
-    c += vec3(0.62, 0.84, 1.0) * shine * uPower * 0.35 / (1.0 + dot(to, to) * 0.35);
+    c += vec3(0.62, 0.84, 1.0) * shine * uPower * 0.3 / (1.0 + dot(to, to) * 0.35);
     c += vec3(0.5, 0.78, 1.0) * uPower * (exp(-r * r * 26.0) * 1.7 + exp(-r * 2.6) * 0.16);
     c = mix(studio(reflect(-v, normalize(vTurn * nl))) * fresnel, c, full);
     c += vec3(0.6, 0.86, 1.0) * lip * 1.7;
@@ -148,26 +166,12 @@ const glass = /* glsl */ `
     float bevel = smoothstep(0.0, 0.5, 1.0 - max(abs(nl.x), max(abs(nl.y), abs(nl.z)))) * 2.2;
     float hair = face * smoothstep(0.06, 0.035, edge);
     c += light * (bevel * 1.6 + hair * 0.9) * drawn + vec3(0.7, 0.9, 1.0) * head * (bevel + hair + 0.25 * border + (1.0 - face) * 0.6) * 5.0;
-    // Marks along the frame, like a ruler, and heavier corners.
-    float side2 = uHalf.x - abs(p.x) < uHalf.y - abs(p.y) ? p.y : p.x;
-    float each = abs(fract(side2 * 5.0) - 0.5), fifth = step(abs(fract(side2) - 0.5), 0.05);
-    float mark = face * step(0.42, each) * smoothstep(0.012, 0.0, edge - 0.17 - 0.07 * fifth) * step(0.115, edge);
-    c += light * mark * drawn * 0.55;
-    vec2 in2 = uHalf - abs(p);
-    float corner = face * step(max(in2.x, in2.y), 0.95) * smoothstep(0.012, 0.0, edge - 0.075);
-    c += (light + 0.3) * corner * drawn * 1.3;
-    // Light keeps running round the frame.
-    float lap = fract(uTime * 0.11), gone = abs(fract(along * 0.5 * sign(p.y - START) - lap + 0.5) - 0.5);
-    c += vec3(0.7, 0.9, 1.0) * exp(-gone * 60.0) * (hair + bevel) * drawn * 3.0;
-    // The glass is made of pixels. They light up where it moves.
-    vec2 cellAt = (fract(p * 9.0) - 0.5);
-    float dotted = smoothstep(0.17, 0.09, max(abs(cellAt.x), abs(cellAt.y)));
-    c += light * dotted * face * full * (0.012 + 0.5 * smoothstep(0.12, 1.2, steep)) * (1.0 - border);
     float there = clamp(max(max(full * face, drawn * (1.0 - face * (1.0 - border))), max(lip, head * 0.7)), 0.0, 1.0);
     gl_FragColor = vec4(max(c, 0.0), there);
   }
 `
 const water = /* glsl */ `
+  ${around}
   uniform sampler2D uView;
   uniform sampler2D uNoise;
   uniform mat4 uCamera;
@@ -220,13 +224,13 @@ const water = /* glsl */ `
         vec3 q = o + d * s;
         vec2 far2 = abs(q.xy) - uHalf;
         float outside = max(far2.x, far2.y);
-        float rim = exp(-abs(outside + 0.05) * 22.0) * step(outside, 0.12);
-        float shown = smoothstep(uFill, uFill - 0.3, length(q.xy));
+        float rim = exp(-abs(outside + 0.05) * 22.0) * step(outside, 0.12) * smoothstep(uDraw + 0.01, uDraw - 0.01, around(q.xy, uHalf));
+        float shown = smoothstep(uFill, uFill - 0.3, length(q.xy - TOUCH)) * step(0.001, uFill);
         if (outside < 0.0 && d.z < 0.0) {
           vec4 on = uCamera * uDoor * vec4(q, 1.0);
           back += texture2D(uView, clamp(on.xy / on.w * 0.5 + 0.5, 0.0, 1.0)).rgb * shown;
         }
-        back += (uShine * 1.5 + vec3(0.2, 0.36, 0.55)) * rim * uDraw + uShine * exp(-max(outside, 0.0) * 1.7) * 0.05 * shown;
+        back += (uShine * 1.5 + vec3(0.2, 0.36, 0.55)) * rim + uShine * exp(-max(outside, 0.0) * 1.7) * 0.05 * shown;
       }
     }
     c += back * 0.25;
@@ -248,40 +252,6 @@ const water = /* glsl */ `
     c += uShine * beam * front * glitter * 0.16 + uShine * exp(-away * 0.9) * 0.035 * uDraw;
     float alpha = smoothstep(46.0, 15.0, far) * smoothstep(26.0, 9.0, abs(p.x - 2.0));
     gl_FragColor = vec4(max(c, 0.0), alpha);
-  }
-`
-// The edges of the cubes in five dimensions: rods of glass with light in them.
-const dropVertex = /* glsl */ `
-  attribute vec2 aNear;
-  varying vec3 vN;
-  varying vec3 vWorld;
-  varying float vNear;
-  void main() {
-    mat3 m = mat3(instanceMatrix);
-    vN = normalize(mat3(modelMatrix) * m * (normal / vec3(dot(m[0], m[0]), dot(m[1], m[1]), dot(m[2], m[2]))));
-    vNear = mix(aNear.x, aNear.y, position.y + 0.5);
-    vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.0);
-    vWorld = world.xyz;
-    gl_Position = projectionMatrix * viewMatrix * world;
-  }
-`
-const drop = /* glsl */ `
-  uniform vec3 uShine;
-  uniform vec3 uCore;
-  uniform float uPower;
-  varying vec3 vN;
-  varying vec3 vWorld;
-  varying float vNear;
-  ${studio}
-  void main() {
-    vec3 n = normalize(vN), v = normalize(cameraPosition - vWorld);
-    float nv = clamp(dot(n, v), 0.0, 1.0);
-    // What is near in the hidden directions is bright, what is far away in them is deep blue.
-    vec3 c = mix(uShine * 0.55 + vec3(0.006, 0.02, 0.07), uShine * 2.6 + vec3(0.34, 0.66, 0.95), vNear * vNear) * (0.35 + 0.65 * nv);
-    c += studio(reflect(-v, n)) * (0.05 + 0.4 * pow(1.0 - nv, 3.0));
-    vec3 to = uCore - vWorld;
-    c += vec3(0.6, 0.85, 1.0) * uPower * max(dot(n, normalize(to)), 0.0) * 0.8 / (1.0 + dot(to, to) * 0.5);
-    gl_FragColor = vec4(max(c, 0.0), 1.0);
   }
 `
 const inside = /* glsl */ `
@@ -319,10 +289,6 @@ const mote = /* glsl */ `
   }
 `
 
-const UP = new Vector3(0, 1, 0)
-
-type Drop = { home: Vector3; at: Vector3; speed: Vector3; size: number; luck: number }
-
 export function Hero({ still, light }: { still: boolean; light: boolean }) {
   const [few] = useState(light)
   const root = useRef<Group>(null)
@@ -350,22 +316,8 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     }))
     floor.position.set(2, HERO.at[1] - TALL / 2 + 0.02, -14)
     floor.renderOrder = -0.3
-    // The drops: a few large ones, and small ones that keep them company.
     let seed = 5
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-    const drops: Drop[] = Array.from({ length: few ? 7 : 11 }, (_, i) => {
-      const a = [0.35, 5.75, 2.75, 1.05][i] ?? random() * Math.PI * 2, out = 0.45 + random() * 1.3
-      const home = new Vector3(Math.cos(a) * (WIDE / 2 + out), Math.sin(a) * (TALL / 2 - 0.4) + 0.5, 0.5 + random() * 2.6)
-      if (home.x < 0) home.x *= 0.92
-      home.y = Math.max(home.y, -TALL / 2 + 0.7)
-      return { home, at: new Vector3(), speed: new Vector3(), size: i < 4 ? 0.5 + random() * 0.14 : 0.13 + random() * 0.12, luck: random() }
-    })
-    const rod = new CylinderGeometry(1, 1, 1, 7, 1, true)
-    const near = new InstancedBufferAttribute(new Float32Array(drops.length * EDGES.length * 2), 2).setUsage(DynamicDrawUsage)
-    rod.setAttribute('aNear', near)
-    const beads = new InstancedMesh(rod, new ShaderMaterial({ uniforms: { ...shared, uCore: { value: ride.tip } }, vertexShader: dropVertex, fragmentShader: drop }), drops.length * EDGES.length)
-    beads.instanceMatrix.setUsage(DynamicDrawUsage)
-    beads.frustumCulled = false
     const beyond = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({
       uniforms: { uView: shared.uView, uShow: { value: 1 } }, transparent: true, depthWrite: false, depthTest: false,
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.99999, 1.0); }', fragmentShader: inside,
@@ -382,14 +334,14 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     air.renderOrder = -0.6
     const luck = Float32Array.from({ length: (few ? 90 : 240) * 4 }, random)
     const motes = new ShaderMaterial({ uniforms: { ...shared, uScale: { value: 1000 } }, vertexShader: moteVertex, fragmentShader: mote, transparent: true, depthWrite: false, blending: AdditiveBlending })
-    return { door, undoor, valley, liquid, shared, slab, floor, drops, beads, beyond, air, luck, motes }
+    return { door, undoor, valley, liquid, shared, slab, floor, beyond, air, luck, motes }
   }, [few])
   useEffect(() => () => {
     things.valley.dispose()
     things.liquid.dispose()
   }, [things])
-  const state = useRef({ age: 0, again: ride.again, idle: 99, down: false, held: 0, flash: 0, ring: 99, ringPower: 0, beat: 0, turn: 0, push: 0, here: false, quick: 3, over: false, start: new Vector2() })
-  const tools = useMemo(() => ({ pointer: new Vector2(), hand: new Vector2(), last: new Vector2(), goal: new Vector3(), way: new Vector3(), spot: new Vector3(), eye: new Vector3(), matrix: new Matrix4(), scale: new Vector3(), spin: new Quaternion(), corners: new Float32Array(CORNERS * 4), rect: [0, 0, 1, 1] }), [])
+  const state = useRef({ age: 0, again: ride.again, idle: 99, down: false, held: 0, flash: 0, ring: 99, ringPower: 0, beat: 0, here: false, quick: 3, over: false, dot: new Vector3(), start: new Vector2() })
+  const tools = useMemo(() => ({ pointer: new Vector2(), hand: new Vector2(), last: new Vector2(), goal: new Vector3(), way: new Vector3(), spot: new Vector3(), eye: new Vector3(), ahead: new Vector3(), base: new Vector3(), rect: [0, 0, 1, 1] }), [])
 
   useEffect(() => {
     if (still) return
@@ -448,7 +400,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
 
   useFrame(({ camera }, delta) => {
     if (!root.current) return
-    const { door, undoor, valley, liquid, shared, slab, floor, drops, beads, beyond, motes } = things
+    const { door, undoor, valley, liquid, shared, slab, floor, beyond, motes } = things
     const s = state.current
     const u = ride.u
     root.current.visible = still ? u < 0.5 : u < 1.75
@@ -476,31 +428,49 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     const awake = !still && s.idle < 6
     tools.eye.copy(camera.position).applyMatrix4(undoor)
     tools.last.copy(tools.hand)
-    let dotX = 0, dotY = 0
     if (awake || s.here) {
       const tall = Math.tan(MathUtils.degToRad(lens.fov / 2))
       tools.way.set(tools.pointer.x * tall * lens.aspect, tools.pointer.y * tall, -1).transformDirection(camera.matrixWorld).transformDirection(undoor)
       const t = (FRONT - tools.eye.z) / tools.way.z
       tools.spot.copy(tools.eye).addScaledVector(tools.way, t)
       tools.hand.set(tools.spot.x, tools.spot.y)
-      // The dot hangs just in front of the glass, so it has its own spot under the mouse.
-      tools.spot.copy(tools.eye).addScaledVector(tools.way, (0.2 - tools.eye.z) / tools.way.z)
-      dotX = tools.spot.x
-      dotY = tools.spot.y
+      // The dot hangs just in front of the glass. Beside the door it stays as far away as the edge of the door,
+      // and over the water it comes nearer, so that it never sinks.
+      let far = (0.2 - tools.eye.z) / tools.way.z
+      const x = tools.eye.x + tools.way.x * far, edge = MathUtils.clamp(x, -WIDE / 2, WIDE / 2 + 0.8)
+      if (x !== edge) {
+        tools.ahead.set(0, 0, -1).transformDirection(camera.matrixWorld).transformDirection(undoor)
+        const deep = (edge - tools.eye.x) * tools.ahead.x + (tools.eye.y + tools.way.y * far - tools.eye.y) * tools.ahead.y + (0.2 - tools.eye.z) * tools.ahead.z
+        far = deep / tools.way.dot(tools.ahead)
+      }
+      if (tools.way.y < 0) far = Math.min(far, (0.22 - TALL / 2 - tools.eye.y) / tools.way.y)
+      s.dot.copy(tools.eye).addScaledVector(tools.way, far)
     }
     const over = !still && (awake || s.here) && Math.abs(tools.hand.x) < WIDE / 2 && Math.abs(tools.hand.y) < TALL / 2
-    const ready = s.age > TOUCH + 1.2 && u < 0.4
+    const ready = s.age > FILL + 0.6 && u < 0.4
     if (over && s.over && ready) liquid.hand(tools.last, tools.hand, Math.min(tools.last.distanceTo(tools.hand) * 0.17, 0.026) + (s.down ? 0.012 : 0))
     s.over = over
 
-    // The end of the line follows the mouse on the door. When the mouse leaves, it goes home.
-    const follow = over && s.here && s.age > TOUCH + 1.2 && u < 0.05
-    if (follow) tools.goal.set(MathUtils.clamp(dotX, 0.12 - WIDE / 2, WIDE / 2 - 0.12) - HERO.touch[0], MathUtils.clamp(dotY, 0.12 - TALL / 2, TALL / 2 - 0.12) - HERO.touch[1], 0)
-    else tools.goal.set(Math.sin(s.age * 0.5) * 0.12, Math.cos(s.age * 0.37) * 0.16, 0)
-    tools.goal.multiplyScalar(still ? 0 : stay).applyQuaternion(slab.quaternion)
-    // Quick on the glass, and in no hurry on the way home.
-    s.quick = MathUtils.damp(s.quick, follow ? 16 : 3, follow ? 5 : 12, dt)
-    ride.lead.lerp(tools.goal, 1 - Math.exp(-s.quick * dt))
+    // Where the line would end without a lead. It is still on its last bit of way when it arrives.
+    tools.base.copy(ride.tip).sub(ride.lead)
+    const draw = MathUtils.clamp((s.age - TOUCH) / (BUILT - TOUCH), 0, 1) ** 1.25
+    if (still || u >= 0.2) ride.lead.multiplyScalar(still ? 0 : stay)
+    else if (s.age < BUILT) {
+      // The light comes, and draws the frame: once all the way round.
+      onFrame(draw, tools.goal).applyMatrix4(door)
+      const late = 1 - ease(s.age, TOUCH - 0.5, TOUCH)
+      tools.base.lerp(tools.spot.set(...HERO.core), late)
+      ride.lead.copy(tools.goal).sub(tools.base).multiplyScalar(stay)
+      s.quick = 9
+    } else {
+      // Then it follows the mouse, wherever that goes. Without a mouse it waits on the glass.
+      const follow = s.here && s.age > FILL + 0.35 && u < 0.05
+      if (follow) tools.goal.copy(s.dot)
+      else tools.goal.set(HERO.touch[0] + Math.sin(s.age * 0.5) * 0.12, HERO.touch[1] + Math.cos(s.age * 0.37) * 0.16, 0.2)
+      tools.goal.applyMatrix4(door).sub(tools.spot.set(...HERO.core)).multiplyScalar(stay)
+      s.quick = MathUtils.damp(s.quick, follow ? 14 : s.age < FILL + 0.6 ? 9 : 3, 6, dt)
+      ride.lead.lerp(tools.goal, 1 - Math.exp(-s.quick * dt))
+    }
     tools.spot.copy(ride.tip).applyMatrix4(undoor)
     const tipX = u < 0.05 && s.age > TOUCH ? tools.spot.x : HERO.touch[0], tipY = u < 0.05 && s.age > TOUCH ? tools.spot.y : HERO.touch[1]
     ;(slab.material as ShaderMaterial).uniforms.uTouch.value.set(tipX, tipY, FRONT)
@@ -508,31 +478,26 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     if (!still) {
       // The line keeps the glass moving, like a finger on a drum.
       s.beat -= dt
-      if (s.beat < 0 && s.age > TOUCH && u < 0.4) {
-        s.beat = 1.7
-        liquid.drop(tipX, tipY, 0.09, -0.032, true)
+      if (s.beat < 0 && s.age > FILL + 0.2 && u < 0.4) {
+        s.beat = 1.1
+        if (Math.abs(tipX) < WIDE / 2 && Math.abs(tipY) < TALL / 2) liquid.drop(tipX, tipY, 0.1, -0.07, true)
       }
-      if (before < TOUCH && s.age >= TOUCH) {
+      if (before < TOUCH && s.age >= TOUCH) s.flash = 0.5
+      if (before < FILL && s.age >= FILL) {
         s.flash = 1.6
         s.ring = 0
         s.ringPower = 0.22
-        liquid.drop(tipX, tipY, 0.2, -0.5)
+        liquid.drop(HERO.touch[0], HERO.touch[1], 0.2, -0.5)
       }
       // A touch: a wave runs out from it, drops fly off, and another hour of the day washes in.
       if (s.held && ready) {
-        const x = over ? tools.hand.x : tipX, y = over ? tools.hand.y : tipY
+        const x = MathUtils.clamp(tipX, -WIDE / 2, WIDE / 2), y = MathUtils.clamp(tipY, -TALL / 2, TALL / 2)
         liquid.drop(x, y, 0.2, -0.75)
         valley.turn(x, y)
-        s.push = 1
         s.flash = 1
         s.ring = 0
         s.ringPower = 0.3
         play('open')
-        for (const bead of drops) {
-          tools.way.set(bead.at.x - x, bead.at.y - y, 0.7)
-          const near = 1 / (0.5 + tools.way.length() * 0.35)
-          bead.speed.addScaledVector(tools.way.normalize(), (2.2 + bead.luck * 3.2) * near)
-        }
       }
       s.held = 0
       liquid.run(gl, dt)
@@ -541,17 +506,14 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     s.flash = MathUtils.damp(s.flash, 0, 2.2, dt)
     s.ring += dt
     shared.uPower.value = still ? 1 : ease(s.age, 0.5, TOUCH) * (0.85 + 0.08 * Math.sin(s.age * 2.1)) + s.flash
-    shared.uDraw.value = still ? 1.2 : ease(s.age, TOUCH - 0.05, TOUCH + 1.35) * 1.05
-    shared.uFill.value = still ? 20 : Math.max(s.age - TOUCH - 0.7, 0) ** 1.5 * 3.2
-    valley.rise = still ? 1 : 1 - (1 - MathUtils.clamp((s.age - TOUCH - 0.9) / 5.2, 0, 1)) ** 2.6
+    shared.uDraw.value = still ? 1.2 : Math.min(draw, 1) + ease(s.age, BUILT, BUILT + 0.5) * 0.2
+    shared.uFill.value = still ? 20 : Math.max(s.age - FILL, 0) ** 1.5 * 3.6
+    valley.rise = still ? 1 : 1 - (1 - MathUtils.clamp((s.age - FILL - 0.1) / 4.6, 0, 1)) ** 2.6
     valley.shine(shared.uShine.value).multiplyScalar(Math.min(shared.uFill.value / 5, 1))
-
-    s.push = MathUtils.damp(s.push, 0, 0.9, dt)
-    s.turn += dt * (1 + s.push * 7)
 
     // Through the glass: on the other side the world is all around.
     const through = !still && tools.eye.z < FRONT + 0.12 && u > 0.2
-    slab.visible = floor.visible = beads.visible = things.air.visible = !through
+    slab.visible = floor.visible = things.air.visible = !through
     beyond.visible = through
     ;(beyond.material as ShaderMaterial).uniforms.uShow.value = 1 - ease(u, 1.02, 1.62)
     // Only the part of the screen with the door in it has to be drawn.
@@ -575,7 +537,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     }
     if (shared.uFill.value > 0 || through) {
       const room = through ? 0 : 0.04
-      valley.draw(gl, lens, still ? 0 : dt, few || light ? 0.5 : through ? 0.55 : 0.68, [rect[0] - room, rect[1] - room, rect[2] + room, rect[3] + room])
+      valley.draw(gl, lens, still ? 0 : dt, few || light ? 0.5 : through ? 0.55 : 0.62, [rect[0] - room, rect[1] - room, rect[2] + room, rect[3] + room])
     }
 
     const own = (slab.material as ShaderMaterial).uniforms
@@ -589,39 +551,6 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     wet.uLineB.value.copy(ride.tip)
     wet.uLineA.value.set(...HERO.from)
     wet.uRing.value.set(s.ring * 3.4, s.ringPower * Math.exp(-s.ring * 0.9), 0, 0)
-
-    // The drops hang in the air. They come out of the glass, and always find their way back.
-    drops.forEach((bead, i) => {
-      const { home, at, speed, luck } = bead
-      if (still) at.copy(home)
-      else if (s.age < TOUCH + 1.1) at.set(home.x * 0.4, home.y * 0.6, 0)
-      else {
-        tools.way.set(home.x + Math.sin(s.age * 0.31 + luck * 40) * 0.22, home.y + Math.sin(s.age * 0.43 + luck * 70) * 0.28, home.z + Math.cos(s.age * 0.27 + luck * 20) * 0.25).sub(at)
-        speed.addScaledVector(tools.way, dt * (0.9 + luck)).multiplyScalar(Math.exp(-1.15 * dt))
-        // The mouse pushes them aside, softly.
-        if (awake) {
-          tools.way.set(at.x - tools.hand.x, at.y - tools.hand.y, 0)
-          speed.addScaledVector(tools.way, dt * 3.2 * Math.exp(-tools.way.lengthSq() * 2.2) * stay)
-        }
-        at.addScaledVector(speed, dt)
-      }
-      const grown = still ? 1 : ease(s.age, TOUCH + 1.1 + luck * 1.4, TOUCH + 2.6 + luck * 1.8)
-      const size = Math.max(bead.size * grown, 0.0001)
-      shadow(still ? 4 : s.turn, luck, tools.corners)
-      const p = tools.corners, near = beads.geometry.attributes.aNear as InstancedBufferAttribute
-      EDGES.forEach(([a, b], k) => {
-        tools.goal.set(p[a * 4], p[a * 4 + 1], p[a * 4 + 2])
-        tools.way.set(p[b * 4], p[b * 4 + 1], p[b * 4 + 2]).sub(tools.goal)
-        const long = Math.max(tools.way.length(), 0.0001)
-        tools.spot.copy(tools.goal).addScaledVector(tools.way, 0.5).multiplyScalar(size).add(at).applyMatrix4(door)
-        tools.spin.setFromUnitVectors(UP, tools.way.divideScalar(long)).premultiply(slab.quaternion)
-        const thick = Math.min(size * (0.007 + 0.017 * (p[a * 4 + 3] + p[b * 4 + 3])), 0.02) + 0.0015 * grown
-        beads.setMatrixAt(i * EDGES.length + k, tools.matrix.compose(tools.spot, tools.spin, tools.scale.set(thick, long * size, thick)))
-        near.setXY(i * EDGES.length + k, p[a * 4 + 3], p[b * 4 + 3])
-      })
-      near.needsUpdate = true
-    })
-    beads.instanceMatrix.needsUpdate = true
   })
 
   return (
@@ -630,7 +559,6 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       <primitive object={things.beyond} />
       <primitive object={things.floor} />
       <primitive object={things.slab} />
-      <primitive object={things.beads} />
       <points frustumCulled={false} material={things.motes}>
         <bufferGeometry>
           <bufferAttribute attach="attributes-position" args={[new Float32Array((things.luck.length / 4) * 3), 3]} />
