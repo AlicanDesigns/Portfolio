@@ -1,5 +1,6 @@
-import { type BufferGeometry, type IUniform, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, ShaderMaterial, type Vector3 } from 'three'
+import { type IUniform, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, ShaderMaterial } from 'three'
 import { cracks } from './cracks'
+import type { Part } from './forms'
 
 // Thin smoke over the lava. Every wisp stands on a crack that has lava in it, thickens where
 // the crust is torn open and thins out where it closes. It leaves the crack straight, then the
@@ -15,6 +16,7 @@ const vertexShader = /* glsl */ `
   uniform float uTime;
   uniform float uHeat;
   uniform float uPower;
+  uniform float uSmoke;
   varying vec2 vAt;
   varying float vSeed;
   varying float vHot;
@@ -36,7 +38,7 @@ const vertexShader = /* glsl */ `
     // No crack here, or one without lava: no smoke.
     float there = smoothstep(0.02, 0.045, wide) * (1.0 - smoothstep(wide * 0.6, wide * 1.2, gap));
     vHot = tornAt(p - aOut * DEEP, uTime) * uHeat;
-    vThick = there * (0.04 + 0.96 * tornAt(p - aOut * DEEP, uTime - 0.8)) * smoothstep(0.35, 1.0, uHeat);
+    vThick = there * (0.04 + 0.96 * tornAt(p - aOut * DEEP, uTime - 0.8)) * smoothstep(0.35, 1.0, uHeat) * uSmoke;
     if (vThick < 0.02) return;
 
     float t = uv.y, k = aLook.y;
@@ -91,16 +93,13 @@ const fragmentShader = /* glsl */ `
   }
 `
 
-export function makeSmoke(plate: { geometry: BufferGeometry; home: Vector3 }, shared: Record<string, IUniform>, count: number) {
-  const { position, normal, aEdge, aWay } = plate.geometry.attributes
+export function makeSmoke(plate: Part, shared: Record<string, IUniform>, count: number) {
+  const { position, normal, info, way: aWay } = plate.fine
   const { x, y, z } = plate.home
   // Spots on the outside of the plate, evenly picked.
   const outside: number[] = []
   for (let i = 0; i < position.count; i++) {
-    const [px, py, pz] = [position.getX(i) + x, position.getY(i) + y, position.getZ(i) + z]
-    const high = Math.hypot(px, py, pz)
-    const facing = (normal.getX(i) * px + normal.getY(i) * py + normal.getZ(i) * pz) / high
-    if (high > 3 && facing > 0.72 && aEdge.getX(i) > 0.08 && aEdge.getX(i) < 0.8) outside.push(i)
+    if (info.getY(i) < 0.05 && info.getX(i) > 0.08 && info.getX(i) < 0.8) outside.push(i)
   }
   const spot = new Float32Array(count * 3)
   const out = new Float32Array(count * 3)
@@ -112,7 +111,7 @@ export function makeSmoke(plate: { geometry: BufferGeometry; home: Vector3 }, sh
     spot.set([position.getX(i) + x, position.getY(i) + y, position.getZ(i) + z], n * 3)
     out.set([normal.getX(i), normal.getY(i), normal.getZ(i)], n * 3)
     way.set([aWay.getX(i), aWay.getY(i), aWay.getZ(i)], n * 3)
-    look.set([aEdge.getX(i), (n * 0.618 + Math.abs(x) * 3.1) % 1], n * 2)
+    look.set([info.getX(i), (n * 0.618 + Math.abs(x) * 3.1) % 1], n * 2)
   }
   const strip = new PlaneGeometry(1, 1, 1, 14)
   const g = new InstancedBufferGeometry()

@@ -1,27 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { type CubeTexture, Euler, Group, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Mesh, Quaternion, ShaderMaterial, Vector2, Vector3, type PerspectiveCamera } from 'three'
+import { AdditiveBlending, type CubeTexture, Euler, Group, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Mesh, PlaneGeometry, Quaternion, ShaderMaterial, Vector2, Vector3, type PerspectiveCamera } from 'three'
 import { HERO } from '../journey'
 import { play } from '../sound'
 import { touch } from '../touch'
 import { cracks } from './cracks'
 import { makeSmoke } from './smoke'
 import { Beams } from './beams'
-import { makeShell, MOUTH } from './shell'
-import { makePieces, makeSplinters } from './fragments'
+import { type Form, makeForms, POINTER_TIP, ROCKS } from './forms'
+import { makeSplinters } from './fragments'
+import { morphing, Rock } from './rock'
 import { ride } from './ride'
 import { Glow } from './screens'
 
 // The hero: where the line of light begins.
-// - A moon of dark stone, broken open from the inside: the only light is the end of the
-//   line, which has gone in from behind.
-// - In its hollow float nine more pieces, turned away and out of order. They are Alican's
-//   logo, for those who find it.
-// - The end of the line follows the mouse, and its light travels over the stone.
-// - A click drives the plates apart. Press and hold, and the moon opens and the pieces
-//   inside come together as the logo.
-// - Scrolling follows the line through the opening, down to the first project. At the very
-//   end of the site the same line draws the logo again.
+// - A jagged block of dark stone comes flying in, past the camera. The end of the line gets
+//   inside it, and it breaks.
+// - Its forty rocks build a giant mouse pointer around the light: interfaces.
+// - A click makes the stone pointer click, and drives its rocks apart. Press and hold, and the
+//   same rocks build an eye, with the light as its pupil: the people. It looks at the mouse, and blinks.
+// - Scrolling follows the line through the light, down to the first project. At the very
+//   end of the site the line draws Alican's logo.
 
 const ease = MathUtils.smoothstep
 
@@ -34,13 +33,14 @@ const stone = /* glsl */ `
   uniform float uShell;
   uniform float uHeat;
   uniform float uTone;
+  uniform float uIris;
   uniform vec3 uLineA;
   uniform vec3 uLineB;
   varying vec3 vWorld;
   varying vec3 vLocal;
   varying vec3 vNormalLocal;
   varying mat3 vTurn;
-  varying float vEdge;
+  varying vec2 vInfo;
   varying vec3 vWay;
   uniform float uSeal;
 ${cracks}  /** How far down the eye gets into a crack before it meets a wall: 0 at the top, 1 at the bottom. The walls lean in. */
@@ -72,19 +72,17 @@ ${cracks}  /** How far down the eye gets into a crack before it meets a wall: 0 
     float foot = length(fwidth(vLocal));
     float f3 = 1.0 - smoothstep(0.03, 0.09, foot), f4 = 1.0 - smoothstep(0.011, 0.034, foot), f5 = 1.0 - smoothstep(0.004, 0.012, foot);
     vec4 n1 = noised(vLocal * 1.7), n2 = noised(vLocal * 5.1 + 3.0), n3 = noised(vLocal * 14.0), n4 = noised(vLocal * 37.0), n5 = noised(vLocal * 96.0);
-    // The moon: weathered outside, and glassy like obsidian where it broke.
-    float high = length(vLocal);
-    float skin = mix(1.0, smoothstep(2.85, 3.4, high + (n2.x - 0.5) * 0.16), uShell);
+    // Weathered outside, and glassy like obsidian where it broke.
+    float skin = mix(1.0, 1.0 - smoothstep(0.1, 0.5, vInfo.y + (n2.x - 0.5) * 0.16), uShell);
     float glass = 1.0 - skin;
     vec3 slope = n1.yzw * 0.22 + n2.yzw * mix(0.26, 0.17, glass) + n3.yzw * f3 * mix(0.24, 0.06, glass) + n4.yzw * f4 * mix(0.15, 0.02, glass) + n5.yzw * f5 * mix(0.07, 0.012, glass);
     // Breaks in glass run in fine shells.
     float shells = sin(length(vLocal - vec3(1.3, 4.1, 2.2)) * 21.0 + n1.x * 9.0);
     slope += normalize(vLocal - vec3(1.3, 4.1, 2.2)) * shells * 0.16 * glass * smoothstep(0.35, 0.7, n2.x);
-    // The lines where the moon breaks: how far this spot is from the nearest one. On the broken
-    // sides that is the way back to the outside, or to the hollow, and there is no line on them.
-    float outer = smoothstep(0.3, 0.62, abs(dot(nl, vLocal)) / max(high, 0.001));
-    float under = min(max(3.2 - high, 0.0), max(high - 2.66, 0.0));
-    float off = length(vec2(max(vEdge, 0.0), under)) + (1.0 - uShell) * 9.0;
+    // The lines where the block breaks: how far this spot is from the nearest one. On the broken
+    // sides that is the way back to the outside, and there is no line on them.
+    float outer = 1.0 - smoothstep(0.06, 0.2, vInfo.y);
+    float off = length(vec2(max(vInfo.x, 0.0), max(vInfo.y - 0.05, 0.0))) + (1.0 - uShell) * 9.0;
     vec3 jag = n2.yzw * 0.06 + n3.yzw * 0.035;
     float rough = off + (n3.x - 0.5) * 0.035 + (n2.x - 0.5) * 0.03;
     // Where the eye ends up at the bottom of a crack: further along, the more it looks from the side.
@@ -141,6 +139,17 @@ ${cracks}  /** How far down the eye gets into a crack before it meets a wall: 0 
     float fresnel = 0.05 + 0.95 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 5.0);
     vec3 mirror = vec3(0.55, 0.75, 1.0) * 1.5 * smoothstep(0.62, 0.9, m.y) * smoothstep(0.9, 0.2, abs(m.x + 0.2)) + vec3(0.08, 0.3, 1.0) * 1.3 * smoothstep(0.35, 0.95, m.x);
     c += mirror * fresnel * mix(0.1, 1.0, glass) * (0.5 + 0.5 * n2.x) * min(uPower + 0.15, 1.3);
+    c *= min(uTone, 1.0);
+    if (uIris > 0.0) {
+      // An iris: fine threads run from the pupil to its dark edge.
+      vec2 from = vWorld.xy - uCore.xy;
+      float r = length(from);
+      vec2 way = from / max(r, 0.01);
+      float fine = noised(vec3(way * 9.0, r * 0.7)).x, finer = noised(vec3(way * 24.0, r * 1.6 + 4.0)).x;
+      float thread = smoothstep(0.25, 0.8, fine * 0.55 + finer * 0.45);
+      vec3 iris = c * mix(vec3(0.12, 0.26, 0.8), vec3(1.0, 1.25, 1.5), thread) * mix(1.0, 0.12, smoothstep(1.15, 1.95, r));
+      c = mix(c, iris, uIris);
+    }
     // No light from outside gets down into a crack.
     c *= 1.0 - groove;
     // Lava. It is at the bottom of the breaks and their branches and nowhere else. The near wall hides a part of it.
@@ -170,19 +179,23 @@ const pieceVertex = /* glsl */ `
   varying vec3 vLocal;
   varying vec3 vNormalLocal;
   varying mat3 vTurn;
-  attribute float aEdge;
+  ${morphing}
+  attribute vec2 aInfo;
+  attribute vec2 aInfo2;
   attribute vec3 aWay;
-  varying float vEdge;
+  attribute vec3 aWay2;
+  varying vec2 vInfo;
   varying vec3 vWay;
   uniform vec3 uHome;
   void main() {
-    vEdge = aEdge;
-    vWay = aWay;
-    // The pattern runs on from piece to piece, as in one block.
-    vLocal = position + uHome;
-    vNormalLocal = normal;
+    vInfo = mix(aInfo, aInfo2, uMorph);
+    vWay = mix(aWay, aWay2, uMorph);
+    vec3 p = morphed();
+    // Every rock keeps its own pattern, whatever it becomes.
+    vLocal = p + uHome;
+    vNormalLocal = mix(normal, aNormal2, uMorph);
     vTurn = mat3(modelMatrix);
-    vec4 world = modelMatrix * vec4(position, 1.0);
+    vec4 world = modelMatrix * vec4(p, 1.0);
     vWorld = world.xyz;
     gl_Position = projectionMatrix * viewMatrix * world;
   }
@@ -193,20 +206,19 @@ const splinterVertex = /* glsl */ `
   uniform float uPush;
   uniform float uBurst;
   uniform vec3 uMoon;
-  uniform vec3 uMouth;
   uniform vec3 uCore;
   varying vec3 vWorld;
   varying vec3 vLocal;
   varying vec3 vNormalLocal;
   varying mat3 vTurn;
-  varying float vEdge;
+  varying vec2 vInfo;
   varying vec3 vWay;
   void main() {
-    vEdge = 1.0;
+    vInfo = vec2(1.0, 0.0);
     vWay = vec3(0.0);
     float luck = fract(aAt.x * 3.71 + aAt.y * 1.93);
     float other = fract(aAt.y * 5.13 + aAt.z * 2.37), third = fract(aAt.z * 7.77 + aAt.x * 1.31);
-    // All of them start in the hollow of the moon, and fly out when it breaks.
+    // All of them start inside the block, and fly out when it breaks.
     vec3 start = uMoon + (vec3(luck, other, third) - 0.5) * 2.4;
     float gone = max(uBurst - other * 0.35, 0.0);
     float k = 1.0 - exp(-gone * (0.55 + luck * 0.9));
@@ -230,6 +242,36 @@ const splinterVertex = /* glsl */ `
   }
 `
 
+// A click leaves a ring of light in the air, as pointers do.
+const rippleVertex = /* glsl */ `
+  varying vec2 vAt;
+  void main() {
+    vAt = position.xy * 2.0;
+    vec4 view = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+    view.xy += position.xy * 9.0;
+    gl_Position = projectionMatrix * view;
+  }
+`
+const rippleFragment = /* glsl */ `
+  uniform float uAge;
+  varying vec2 vAt;
+  float ring(float r, float at, float thin) { float d = (r - at) / thin; return exp(-d * d) + 0.1 * exp(-abs(r - at) * 16.0) * step(r, at); }
+  void main() {
+    float r = length(vAt);
+    float t = 1.0 - exp(-uAge * 2.6), t2 = 1.0 - exp(-max(uAge - 0.13, 0.0) * 2.4);
+    float light = ring(r, t * 0.92, 0.009) * pow(1.0 - t, 1.2) + ring(r, t2 * 0.62, 0.006) * pow(1.0 - t2, 1.4) * 0.6 * step(0.13, uAge);
+    // It writes its depth, or the lens would blur it with the background.
+    if (light < 0.03) discard;
+    gl_FragColor = vec4(vec3(0.45, 0.72, 1.0) * light * 6.0 * smoothstep(1.0, 0.9, r), 1.0);
+  }
+`
+
+const HEART = new Vector3(...HERO.core)
+const MIDDLE = new Vector3(...HERO.at)
+/** When the block is there, and when it breaks. */
+const LANDED = 2.0
+const BUILT = 1.7
+
 export function Hero({ still, light }: { still: boolean; light: boolean }) {
   const [few] = useState(light)
   const root = useRef<Group>(null)
@@ -245,20 +287,20 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       uPush: { value: 0 },
       uBurst: { value: 0 },
       uTone: { value: 1 },
+      uIris: { value: 0 },
+      uSmoke: { value: 0 },
       uSeal: { value: 1 },
       uMoon: { value: new Vector3(...HERO.at) },
-      uMouth: { value: MOUTH },
       uLineA: { value: new Vector3(...HERO.from) },
       uLineB: { value: new Vector3(...HERO.core) },
     }
-    const pieces = makePieces(few ? 0.3 : 0.17).map((piece) => {
-      const mesh = new Mesh(piece.geometry, new ShaderMaterial({ uniforms: { ...shared, uHome: { value: piece.home }, uSeam: { value: 1 }, uShell: { value: 0 } }, vertexShader: pieceVertex, fragmentShader: stone }))
-      return { ...piece, mesh, shove: new Vector3() }
-    })
-    const plates = makeShell(few ? 12 : 20).map((plate) => {
-      const mesh = new Mesh(plate.geometry, new ShaderMaterial({ uniforms: { ...shared, uHome: { value: plate.home }, uSeam: { value: 0 }, uShell: { value: 1 }, uSeal: { value: 1 } }, vertexShader: pieceVertex, fragmentShader: stone }))
-      mesh.add(makeSmoke(plate, shared, few ? 10 : 20))
-      return { ...plate, mesh, shove: new Vector3() }
+    const forms = makeForms(few ? 11 : 16)
+    const rocks = Array.from({ length: ROCKS }, (_, i) => {
+      const material = new ShaderMaterial({ uniforms: { ...shared, uHome: { value: forms.pointer[i].home }, uSeam: { value: 0 }, uShell: { value: 1 }, uSeal: { value: 1 }, uTone: { value: 1 }, uIris: { value: 0 }, uMorph: { value: 0 } }, vertexShader: pieceVertex, fragmentShader: stone })
+      const rock = new Rock(material, forms.balls, i)
+      rock.show(forms.raw[i], forms.pointer[i])
+      rock.mesh.add(makeSmoke(forms.pointer[i], shared, few ? 6 : 11))
+      return rock
     })
     // Larger splinters, and many small rocks.
     const splinters = [false, true].map((small) => {
@@ -272,13 +314,16 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       mesh.frustumCulled = false
       return mesh
     })
-    const beams = new Beams([...plates, ...pieces], few ? 0.34 : 0.5, few ? 14 : 24)
+    const beams = new Beams(rocks, few ? 0.34 : 0.5, few ? 14 : 24)
     cast.value = beams.cast.texture
-    return { shared, plates, pieces, splinters, beams }
+    const ripple = new Mesh(new PlaneGeometry(1, 1), new ShaderMaterial({ uniforms: { uAge: { value: 9 } }, vertexShader: rippleVertex, fragmentShader: rippleFragment, transparent: true, blending: AdditiveBlending }))
+    ripple.frustumCulled = false
+    ripple.renderOrder = 3
+    return { shared, forms, rocks, splinters, beams, ripple }
   }, [few])
   useEffect(() => () => things.beams.dispose(), [things])
-  const state = useRef({ age: 0, again: ride.again, idle: 99, down: false, held: 0, gather: 0, apart: 0, speed: 0, flash: 0, start: new Vector2() })
-  const tools = useMemo(() => ({ pointer: new Vector2(), goal: new Vector3(), spot: new Vector3(), way: new Vector3(), hub: new Quaternion(), euler: new Euler() }), [])
+  const state = useRef({ age: 0, again: ride.again, idle: 99, down: false, held: 0, gather: 0, apart: 0, speed: 0, flash: 0, broken: false, building: false, build: 0, press: 0, ripple: 9, start: new Vector2() })
+  const tools = useMemo(() => ({ pointer: new Vector2(), goal: new Vector3(), spot: new Vector3(), way: new Vector3(), euler: new Euler(), spin: new Quaternion(), a: new Vector3(), b: new Vector3(), qa: new Quaternion(), qb: new Quaternion(), flight: new Vector3(), tumble: new Quaternion(), stand: new Quaternion(), face: new Quaternion() }), [])
 
   useEffect(() => {
     if (still) return
@@ -311,6 +356,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       s.down = false
       s.speed += s.held > 0.4 ? 11 : 6.5
       s.flash = s.held > 0.4 ? 1.6 : 1
+      if (s.held <= 0.4 && s.building) s.ripple = 0
       play(s.held > 0.4 ? 'open' : 'pop')
       s.held = 0
     }
@@ -333,7 +379,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
 
   useFrame(({ camera }, delta) => {
     if (!root.current) return
-    const { shared, plates, pieces } = things
+    const { shared, forms, rocks, ripple } = things
     const s = state.current
     const u = ride.u
     root.current.visible = still ? u < 0.5 : u < 1.3
@@ -345,7 +391,8 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     const dt = Math.min(delta, 0.05)
     if (s.again !== ride.again) {
       s.again = ride.again
-      s.age = 0
+      s.age = s.speed = 0
+      s.broken = false
     }
     if (ride.hurry && s.age < 1.6) s.age = 1.6
     s.age = still ? 20 : s.age + dt
@@ -373,7 +420,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     s.flash = MathUtils.damp(s.flash, 0, 2.6, dt)
     s.gather = MathUtils.damp(s.gather, s.down && s.held > 0.15 ? 1 : 0, s.down ? 3.2 : 2.2, dt)
     const gather = s.gather
-    const rest = still ? 0.46 : ease(s.age, 1.9, 3.4) * (0.46 + 0.07 * Math.sin(s.age * 0.6)) + ease(u, 0.05, 0.5) * 0.9
+    const rest = still ? 0.46 : ease(s.age, LANDED, LANDED + 1.4) * (0.46 + 0.07 * Math.sin(s.age * 0.6)) + ease(u, 0.05, 0.5) * 0.9
     if (still) s.apart = rest
     else
       for (let i = 0; i < 2; i++) {
@@ -381,46 +428,106 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
         s.speed += ((rest - s.apart) * 26 - s.speed * 6.4) * (dt / 2)
         s.apart = Math.max(s.apart + s.speed * (dt / 2), 0)
       }
+    if (!s.broken && !still && s.age > LANDED + 0.1 && s.age < LANDED + 1) {
+      // It breaks.
+      s.broken = true
+      s.flash = 1.3
+      s.speed += 7
+    }
     shared.uPower.value = lit * (1 + 0.06 * Math.sin(s.age * 2.1) + s.flash * 1.1 + gather * 0.7)
-    // Embers first, then the cracks light up from inside before the moon breaks.
+    // Embers first, then the cracks light up from inside before the block breaks.
     shared.uHeat.value = still ? 1 : (0.1 + 0.9 * ease(s.age, 0.8, 2.2)) * (1 + 0.08 * Math.sin(s.age * 1.3) + s.flash * 0.35 + gather * 0.15)
     // The rocks leave as the plates come apart.
-    shared.uBurst.value = still ? 200 : Math.max(s.age - 2.15, 0)
+    shared.uBurst.value = still ? 200 : Math.max(s.age - LANDED - 0.1, 0)
     shared.uPush.value = Math.max(s.apart - 0.46, 0) * 1.6
 
-    // The logo in the hollow: small, turned away and out of order, until someone holds.
-    const whole = ease(gather, 0, 1)
-    tools.hub.setFromEuler(tools.euler.set((1 - whole) * 0.5, (1 - whole) * (-0.95 + Math.sin(s.age * 0.12) * 0.3), (1 - whole) * 0.7))
-    const small = MathUtils.lerp(0.5, 0.92, whole)
+    // First the block becomes the pointer. From then on every hold turns the pointer into the eye.
+    const first = still ? 1 : MathUtils.clamp((s.age - LANDED - 0.1) / BUILT, 0, 1)
+    if (first < 1) s.building = false
+    else if (!s.building) {
+      s.building = true
+      s.build = 0
+      rocks.forEach((rock, i) => rock.show(forms.pointer[i], forms.eye[i]))
+    }
+    if (first < 1 && rocks[0].from !== forms.raw[0]) rocks.forEach((rock, i) => rock.show(forms.raw[i], forms.pointer[i]))
+    const wanted = s.down && s.held > 0.18 ? 1 : 0
+    s.build = MathUtils.clamp(s.build + (wanted ? dt / 1.5 : -dt / 1.15), 0, 1)
+    s.press = MathUtils.damp(s.press, s.down ? 1 : 0, s.down ? 16 : 7, dt)
+    const [from, to]: [Form, Form] = s.building ? [forms.pointer, forms.eye] : [forms.raw, forms.pointer]
+    const progress = s.building ? s.build : first
+    shared.uSmoke.value = s.building ? 1 - ease(progress, 0, 0.4) : ease(first, 0.6, 1)
 
-    plates.forEach(({ mesh, home, away, axis, turn, shove }, i) => {
-      const out = (s.apart / 0.46) * (1 + whole * 1.5)
-      mesh.position.set(...HERO.at).add(home).addScaledVector(away, out)
-      ;(mesh.material as ShaderMaterial).uniforms.uSeal.value = 1 - ease(away.length() * out + whole * 2, 0.12, 0.6)
-      // Held open, every plate leaves room for what is inside.
-      mesh.position.addScaledVector(tools.way.copy(home).setZ(home.z * 0.4).normalize(), whole * 2.1)
-      mesh.position.y += Math.sin(s.age * 0.4 + i * 1.7) * 0.05 * Math.min(s.apart, 1)
+    // The block comes from behind the camera, over the visitor's shoulder, and slows down.
+    const fly = still ? 0 : (1 - MathUtils.clamp(s.age / LANDED, 0, 1)) ** 3
+    tools.flight.copy(MIDDLE).add(tools.way.set(11.5, 7.5, 21).multiplyScalar(fly))
+    tools.tumble.setFromEuler(tools.euler.set(0.3 + fly * 4.2, -0.4 - fly * 2.6, 0.75 + fly * 1.7))
+    // The pointer stands a little turned, so its weight shows. It breathes.
+    tools.stand.setFromEuler(tools.euler.set(-0.1 + Math.sin(s.age * 0.31) * 0.025 + s.press * 0.1, -0.36 + Math.sin(s.age * 0.23) * 0.05, 0.04))
+    // The eye turns to the mouse.
+    const look = tools.goal
+    tools.face.setFromEuler(tools.euler.set(-look.y * 0.16, look.x * 0.2, 0.03))
+    const blink = Math.max(1 - Math.abs(((s.age + 1.3) % 4.4) - 0.12) / 0.12, 0) ** 0.6
+    const size = ride.narrow ? 0.66 : 1
+    const loose = s.apart / 0.46
+
+    /** Where a rock is in a form, and how it is turned. */
+    const place = (form: Form, i: number, at: Vector3, turned: Quaternion) => {
+      const { home, away, axis, turn, group } = form[i]
+      if (form === forms.raw) {
+        at.copy(home).addScaledVector(away, loose).applyQuaternion(tools.tumble).add(tools.flight)
+        return turned.copy(tools.tumble)
+      }
+      if (form === forms.pointer) {
+        at.copy(home).addScaledVector(away, loose)
+        at.y += Math.sin(s.age * 0.4 + i * 1.7) * 0.045 * Math.min(s.apart, 1)
+        at.sub(HEART).add(MIDDLE).applyQuaternion(tools.stand).add(HEART)
+        at.z -= s.press * 0.9
+        return turned.setFromAxisAngle(axis, turn * loose * (1 + 0.2 * Math.sin(s.age * 0.27 + i))).premultiply(tools.stand)
+      }
+      at.copy(home).addScaledVector(away, loose)
+      // The lids open last, and blink.
+      if (group === 0) at.y *= 1 - Math.max(blink * 0.62, 1 - ease(s.build, 0.8, 1)) * (home.y > 0 ? 0.72 : 0.5)
+      if (group === 1) at.add(tools.way.copy(shared.uCore.value).sub(HEART).setZ(0).multiplyScalar(1 / size))
+      at.multiplyScalar(size).applyQuaternion(tools.face).add(HEART)
+      return turned.setFromAxisAngle(axis, turn * (1 + Math.sin(s.age * 0.5 + i))).premultiply(tools.face)
+    }
+
+    rocks.forEach((rock, i) => {
+      const { mesh, shove, late, wild } = rock
+      const k = ease(MathUtils.clamp(progress * 1.5 - late * 0.5, 0, 1), 0, 1)
+      const swell = Math.sin(k * Math.PI)
+      place(from, i, tools.a, tools.qa)
+      place(to, i, tools.b, tools.qb)
+      mesh.position.lerpVectors(tools.a, tools.b, k)
+      if (swell > 0.001) {
+        // On the way they swing out and around the light.
+        tools.way.copy(mesh.position).sub(HEART)
+        const [r, a] = [Math.hypot(tools.way.x, tools.way.y) + swell * (0.9 + late * 1.7), Math.atan2(tools.way.y, tools.way.x) + swell * (0.55 + late * 0.5)]
+        mesh.position.set(HEART.x + Math.cos(a) * r, HEART.y + Math.sin(a) * r, mesh.position.z + swell * wild.z * 1.8)
+      }
+      mesh.quaternion.slerpQuaternions(tools.qa, tools.qb, k).premultiply(tools.spin.setFromAxisAngle(wild, swell * 2.1))
+      mesh.scale.setScalar(MathUtils.lerp(1, to === forms.eye ? size : 1, k))
+      const u2 = (mesh.material as ShaderMaterial).uniforms
+      u2.uMorph.value = k
+      // Whole, the lava stands in its breaks. Apart, it goes out there.
+      const seal = (form: Form) => (form === forms.pointer ? 1 - ease(form[i].away.length() * loose, 0.2, 0.75) : form === forms.eye ? (form[i].group === 0 ? 0.8 : 0) : 1)
+      u2.uSeal.value = MathUtils.lerp(seal(from), seal(to), k) * (1 - swell * 0.7)
+      // The iris is so close to the light that it would burn out.
+      const tone = (form: Form) => (form === forms.eye ? [1, 0.5, 0.75][form[i].group] : 1)
+      u2.uIris.value = to === forms.eye && to[i].group === 1 ? k : 0
+      u2.uTone.value = MathUtils.lerp(tone(from), tone(to), k)
+      // Stone near the mouse gives way a little.
       tools.way.copy(mesh.position).sub(tools.spot).setZ(0)
       const near = awake && !s.down ? Math.exp(-tools.way.lengthSq() * 0.4) * 0.4 * stay : 0
       tools.way.setLength(near).z = 0
       shove.lerp(tools.way, 1 - Math.exp(-4 * dt))
       mesh.position.add(shove)
-      mesh.quaternion.setFromAxisAngle(axis, turn * out * (1 + 0.2 * Math.sin(s.age * 0.27 + i)) + shove.length() * 0.3)
+      mesh.quaternion.premultiply(tools.spin.setFromAxisAngle(wild, shove.length() * 0.3))
     })
-
-    pieces.forEach(({ mesh, home, away, axis, turn, shove }, i) => {
-      const loose = s.apart * 1.7 * (1 - whole)
-      mesh.position.copy(home).addScaledVector(away, loose).multiplyScalar(small).applyQuaternion(tools.hub).add(tools.way.set(...HERO.at))
-      mesh.scale.setScalar(small)
-      mesh.position.y += Math.sin(s.age * 0.5 + i * 1.7) * 0.07 * Math.min(s.apart, 1)
-      // Stone near the mouse gives way.
-      tools.way.copy(mesh.position).sub(tools.spot).setZ(0)
-      const near = awake && !s.down ? Math.exp(-tools.way.lengthSq() * 0.3) * 0.3 * stay : 0
-      tools.way.setLength(near).z = -near * 0.9
-      shove.lerp(tools.way, 1 - Math.exp(-4 * dt))
-      mesh.position.add(shove)
-      mesh.quaternion.setFromAxisAngle(axis, turn * loose * 3 * (1 + 0.25 * Math.sin(s.age * 0.33 + i)) + shove.length() * 0.35).premultiply(tools.hub)
-    })
+    s.ripple += dt
+    ripple.visible = s.ripple < 2.2
+    ;(ripple.material as ShaderMaterial).uniforms.uAge.value = s.ripple
+    ripple.position.copy(POINTER_TIP).add(MIDDLE).sub(HEART).applyQuaternion(tools.stand).add(HEART)
     // In the dive the camera passes through the light, so the haze thins out.
     // A computer that turns out to be slow gets softer beams.
     things.beams.share = few ? 0.34 : light ? 0.25 : 0.5
@@ -430,15 +537,13 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
   return (
     <group ref={root} userData={{ warmUp: true }}>
       <Glow at={[HERO.at[0], HERO.at[1], -22]} size={[56, 38]} color="#1a49e0" strength={0.05} hide={[0.25, 0.65]} />
-      {things.plates.map(({ mesh }, i) => (
-        <primitive key={i} object={mesh} />
-      ))}
-      {things.pieces.map(({ mesh }, i) => (
+      {things.rocks.map(({ mesh }, i) => (
         <primitive key={i} object={mesh} />
       ))}
       {things.splinters.map((mesh, i) => (
         <primitive key={i} object={mesh} />
       ))}
+      <primitive object={things.ripple} />
       <primitive object={things.beams.mesh} />
     </group>
   )

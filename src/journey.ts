@@ -60,12 +60,9 @@ const LOGO_CORNERS = [
 export const LOGO: Point[] = LOGO_CORNERS.map(([x, y]) => [5.4 + (x - 464) * 0.0155, 17.6 - (y - 494) * 0.0155, -720])
 
 const HERO_AT: Point = [2.7, 1.42, -4]
-const HERO_SCALE = 0.0117
-/** The hero: the logo in pieces. Its middle, size and depth, the end of the line in its opening, and where the line comes from. */
+/** The hero: its middle, the end of the line inside it, and where the line comes from. */
 export const HERO = {
   at: HERO_AT,
-  scale: HERO_SCALE,
-  deep: 1.5,
   core: [HERO_AT[0] + 0.18, HERO_AT[1] - 1.05, HERO_AT[2] + 0.3] as Point,
   from: [-9, 3.4, -9] as Point,
 }
@@ -119,7 +116,7 @@ function addStraight(list: Point[], corner: number) {
   })
 }
 
-// It comes from the dark on the left, swings behind the stone and ends in the opening of the logo.
+// It comes from the dark on the left, swings behind the stone and ends inside it.
 add([-46, 15, -30], [-24, 7.5, -17], HERO.from, [-1.5, 0.3, -8.4], [1.4, -0.1, -6.4], HERO.core)
 mark('core')
 // From there it leads down into the valley.

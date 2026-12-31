@@ -1,4 +1,5 @@
 import { AdditiveBlending, BufferGeometry, Camera, CubeCamera, HalfFloatType, Matrix4, Mesh, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, Vector2, Vector3, WebGLCubeRenderTarget, WebGLRenderer, WebGLRenderTarget } from 'three'
+import { morphing, type Rock } from './rock'
 
 // The light of the hero, as in a film: the stone throws real shadows, and the air is hazy,
 // so the light stands in it as beams that come through the gaps.
@@ -8,8 +9,9 @@ import { AdditiveBlending, BufferGeometry, Camera, CubeCamera, HalfFloatType, Ma
 
 const distanceVertex = /* glsl */ `
   varying vec3 vWorld;
+  ${morphing}
   void main() {
-    vec4 world = modelMatrix * vec4(position, 1.0);
+    vec4 world = modelMatrix * vec4(morphed(), 1.0);
     vWorld = world.xyz;
     gl_Position = projectionMatrix * viewMatrix * world;
   }
@@ -99,12 +101,12 @@ export class Beams {
   private size = new Vector2()
   private pairs: [Mesh, Mesh][]
 
-  constructor(pieces: { mesh: Mesh; rough?: BufferGeometry }[], public share: number, steps: number) {
+  constructor(rocks: Rock[], public share: number, steps: number) {
     this.cast = new WebGLCubeRenderTarget(steps > 16 ? 384 : 256, { type: HalfFloatType })
     this.around = new CubeCamera(0.45, 60, this.cast)
-    const material = new ShaderMaterial({ uniforms: { uEye: this.eye }, vertexShader: distanceVertex, fragmentShader: distanceFragment })
-    this.pairs = pieces.map(({ mesh, rough }) => {
-      const twin = new Mesh(rough ?? mesh.geometry, material)
+    this.pairs = rocks.map(({ mesh, rough }) => {
+      const twin = new Mesh(rough, new ShaderMaterial({ uniforms: { uEye: this.eye, uMorph: (mesh.material as ShaderMaterial).uniforms.uMorph }, vertexShader: distanceVertex, fragmentShader: distanceFragment }))
+      twin.frustumCulled = false
       twin.matrixAutoUpdate = false
       this.stones.add(twin)
       return [mesh, twin]

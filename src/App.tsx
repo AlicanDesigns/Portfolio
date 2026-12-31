@@ -515,10 +515,10 @@ export default function App() {
                     <b>{setup.light ? 'Swipe' : 'Move'}</b> to look around
                   </li>
                   <li>
-                    <b>{setup.light ? 'Tap' : 'Click'}</b> to blast the rocks
+                    <b>{setup.light ? 'Tap' : 'Click'}</b> to make it click
                   </li>
                   <li>
-                    <b>Hold</b> to build my logo
+                    <b>Hold</b> to see the user
                   </li>
                 </ul>
               )}
