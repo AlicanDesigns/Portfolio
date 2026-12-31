@@ -4,7 +4,7 @@ import { Environment, Lightformer, PerformanceMonitor } from '@react-three/drei'
 import { Bloom, EffectComposer, Noise, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { DepthOfFieldEffect, EffectPass, ToneMappingMode } from 'postprocessing'
 import { Color, MathUtils, PerspectiveCamera, Vector2, Vector3, Vector4 } from 'three'
-import { APOLLO, cameraAt, CHAT, CLIENT_AT, CLIENTS, darkAt, HERO, lampAt, liquidAt, PGE, QUOTE_GAP, quoteWeight, restAt, scroll, SHOP, SPE, THREAD, threadAt, threadShapes, threadSides, waterAt } from '../journey'
+import { APOLLO, cameraAt, CHAT, CLIENT_AT, CLIENTS, darkAt, HERO, lampAt, PGE, QUOTE_GAP, quoteWeight, restAt, scroll, SHOP, SPE, THREAD, threadAt, threadShapes, threadSides, waterAt } from '../journey'
 import { Apollo } from './Apollo'
 import { Atmosphere } from './Atmosphere'
 import { Clients } from './Clients'
@@ -196,7 +196,6 @@ function Effects({ still, small, simple }: { still: boolean; small: boolean; sim
       light.lampOn.set(lamp.on, lamp.dark)
     } else light.lampOn.set(0, 0)
     lens.set({
-      liquid: still ? 0 : liquidAt(ride.u),
       water: still ? 0 : waterAt(ride.u),
       ember: MathUtils.smoothstep(ride.u, 5.97, 6.05),
       thread: light.thread,

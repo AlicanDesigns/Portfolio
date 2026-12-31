@@ -185,7 +185,7 @@ function useObject(code: string, unit: number, step: (dt: number, still: boolean
     const size = gl.getUniformLocation(program, 'uSize')
     const mouse = gl.getUniformLocation(program, 'uMouse')
 
-    const still = calm()
+    const asleep = calm()
     const goal = [0, 0]
     const at = [0, 0]
     // It looks at the mouse, wherever that is on the page.
@@ -196,11 +196,14 @@ function useObject(code: string, unit: number, step: (dt: number, still: boolean
       goal[0] = x / far
       goal[1] = y / far
     }
-    if (!still) window.addEventListener('pointermove', look)
+    if (!asleep) window.addEventListener('pointermove', look)
 
     let frame = 0
     let last = performance.now()
     const run = (now: number) => {
+      // In Classic nothing moves by itself.
+      const still = asleep || !!surface.closest('.flat')
+      if (still) goal.fill(0)
       const dt = still ? 9 : Math.min((now - last) / 1000, 0.05)
       last = now
       const sharp = Math.min(Math.max(devicePixelRatio, 1.5), 3)
@@ -217,11 +220,11 @@ function useObject(code: string, unit: number, step: (dt: number, still: boolean
       set('uTime', still ? 4 : now / 1000)
       Object.entries(latest.current(dt, still)).forEach(([name, n]) => set(name, n))
       gl.drawArrays(gl.TRIANGLES, 0, 3)
-      if (!still) frame = requestAnimationFrame(run)
+      if (!asleep) frame = requestAnimationFrame(run)
     }
     frame = requestAnimationFrame(run)
     redraw.current = () => {
-      if (still) requestAnimationFrame(run)
+      if (asleep) requestAnimationFrame(run)
     }
     return () => {
       cancelAnimationFrame(frame)

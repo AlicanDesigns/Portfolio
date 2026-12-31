@@ -1,7 +1,6 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { ExtrudeGeometry, Group, MathUtils, Matrix4, PerspectiveCamera, Quaternion, ShaderMaterial, Shape, Vector2, Vector3 } from 'three'
-import { OUT } from '../journey'
+import { ExtrudeGeometry, Group, MathUtils, Matrix4, PerspectiveCamera, Quaternion, Shape, Vector3 } from 'three'
 import { PHONES, phones, SCREEN } from '../phones'
 import { ride } from './ride'
 
@@ -14,9 +13,9 @@ const RIM = 0.13
 const FACE = 0.175
 
 const PLACES = [
-  { at: [1.25, -17.7, -104.9], turn: 0.2, show: 1.64 },
-  { at: [5.3, -17.2, -105.6], turn: 0.02, show: OUT - 0.1 },
-  { at: [9.15, -17.7, -104.8], turn: -0.18, show: 1.8 },
+  { at: [1.25, -17.7, -104.9], turn: 0.2, show: 1.78 },
+  { at: [5.3, -17.2, -105.6], turn: 0.02, show: 1.86 },
+  { at: [9.15, -17.7, -104.8], turn: -0.18, show: 1.94 },
 ]
 
 function plate(width: number, height: number, radius: number) {
@@ -42,27 +41,10 @@ function useShapes() {
     return {
       body: solid(WIDTH + RIM * 2, HEIGHT + RIM * 2, 0.6, 0.32, 0.06),
       glass: solid(WIDTH + RIM * 1.1, HEIGHT + RIM * 1.1, 0.53, 0.03, 0.01),
-      map: solid(WIDTH, HEIGHT, 0.47, 0.02, 0.004),
       camera: solid(1.35, 1.35, 0.34, 0.1, 0.03),
     }
   }, [])
 }
-
-/** The city of the hero, on the middle phone. At first it fills the whole picture, just as it did before. Then it takes its place on the glass. */
-const mapVertex = 'varying vec2 vAt; void main() { vAt = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'
-const map = /* glsl */ `
-  uniform sampler2D uView;
-  uniform vec2 uScreen;
-  uniform float uPlace;
-  uniform float uShow;
-  varying vec2 vAt;
-  void main() {
-    vec2 on = vAt / vec2(${WIDTH.toFixed(3)}, ${HEIGHT.toFixed(3)});
-    vec2 glass = vec2(on.x * ${(WIDTH / HEIGHT).toFixed(4)} * uScreen.y / uScreen.x, on.y) + 0.5;
-    vec3 c = texture2D(uView, mix(gl_FragCoord.xy / uScreen, glass, uPlace)).rgb;
-    gl_FragColor = vec4(c, uShow);
-  }
-`
 
 /** Where a point of the screen design ends up on the visitor's screen, as a CSS matrix. */
 const toPage = (() => {
@@ -86,16 +68,15 @@ const toPage = (() => {
 })()
 
 export function PgePhones({ still }: { still: boolean }) {
-  const { body, glass, map: sheet, camera: bump } = useShapes()
-  const city = useMemo(() => new ShaderMaterial({ uniforms: { uView: { value: null }, uScreen: { value: new Vector2() }, uPlace: { value: 0 }, uShow: { value: 1 } }, vertexShader: mapVertex, fragmentShader: map, transparent: true }), [])
+  const { body, glass, camera: bump } = useShapes()
   const groups = useRef<(Group | null)[]>([])
   const state = useMemo(() => PLACES.map(() => ({ held: 0, away: 0, night: 1, lean: { x: 0, y: 0 } })), [])
   const t = useMemo(() => ({ place: new Vector3(), hand: new Vector3(), away: new Vector3(), face: new Vector3(), turn: new Quaternion(), spin: new Quaternion(), up: new Vector3(0, 1, 0), side: new Vector3(1, 0, 0) }), [])
 
-  useFrame(({ camera: any, clock, gl, pointer, size }, delta) => {
+  useFrame(({ camera: any, clock, pointer, size }, delta) => {
     const camera = any as PerspectiveCamera
     const dt = Math.min(delta, 0.05)
-    const awake = ride.u > OUT - 0.05 && ride.u < 2.9
+    const awake = ride.u > 1.75 && ride.u < 2.9
     if (awake !== phones.awake) {
       phones.awake = awake
       phones.onAwake(awake)
@@ -106,13 +87,6 @@ export function PgePhones({ still }: { still: boolean }) {
       return
     }
     camera.updateMatrixWorld()
-    city.visible = !still && ride.u < 2.2
-    if (city.visible) {
-      city.uniforms.uView.value = ride.view
-      gl.getDrawingBufferSize(city.uniforms.uScreen.value)
-      city.uniforms.uPlace.value = MathUtils.smootherstep(ride.u, OUT, 1.66)
-      city.uniforms.uShow.value = 1 - MathUtils.smoothstep(ride.u, 2.06, 2.18)
-    }
     PLACES.forEach(({ at, turn, show }, i) => {
       const group = groups.current[i]
       const slot = phones.slots[i]
@@ -189,9 +163,7 @@ export function PgePhones({ still }: { still: boolean }) {
       slot.style.transform = toPage(group, camera, size.width, size.height)
       slot.style.opacity = light.toFixed(3)
       slot.style.zIndex = mine || h > 0.02 ? '5' : '1'
-      // The city stays on the middle phone for a moment, before its app opens.
-      const open = i === 1 && !still ? MathUtils.smoothstep(ride.u, 1.98, 2.14) : shown * shown
-      slot.style.setProperty('--open', open.toFixed(3))
+      slot.style.setProperty('--open', (shown * shown).toFixed(3))
       // Dark mode comes first and gives way to light mode as the power comes on, or at the visitor's wish.
       const dusk = 1 - MathUtils.smoothstep(ride.u, 2.44 + i * 0.06, 2.56 + i * 0.06)
       if (phones.chosen !== null && h > 0.02) s.night = still ? phones.chosen : MathUtils.damp(s.night, phones.chosen, 3.4, dt)
@@ -218,7 +190,6 @@ export function PgePhones({ still }: { still: boolean }) {
           <mesh geometry={glass} position-z={FACE - 0.015}>
             <meshStandardMaterial color="#020306" roughness={0.12} metalness={0.2} />
           </mesh>
-          {i === 1 && <mesh geometry={sheet} position-z={FACE + 0.004} material={city} />}
           {/* The back, for the moment it turns. */}
           <mesh geometry={glass} position-z={-FACE + 0.012}>
             <meshStandardMaterial color="#0b2740" roughness={0.35} metalness={0.6} envMapIntensity={1.5} />

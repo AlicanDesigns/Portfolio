@@ -10,8 +10,8 @@ export const FLIGHT = 1
 export const PGE = 2
 /** Where the dive ends. One scroll plays all of it: see App. */
 export const LANDING = 2.3
-/** When the city in the mirror turns out to be a picture on a phone, and the ride comes out of it. */
-export const OUT = 1.3
+/** When the clouds of the planet in the mirror have opened, and the valley of the first project lies below. */
+export const OUT = 1.34
 export const SHOP = 3
 export const SPE = 4
 export const CHAT = 5
@@ -63,7 +63,7 @@ export const LOGO: Point[] = LOGO_CORNERS.map(([x, y]) => [5.4 + (x - 464) * 0.0
 
 const HERO_AT: Point = [2.55, 0.62, -4]
 const HERO_TURN = 0.22
-const HERO_THICK = 0.3
+const HERO_THICK = 0.16
 /** The dot of light hangs just in front of the glass. */
 const HERO_DOT = HERO_THICK / 2 + 0.03
 /** Where on the door the line touches it, from its middle. */
@@ -73,8 +73,8 @@ export const HERO = {
   at: HERO_AT,
   turn: HERO_TURN,
   door: [4.75, 9.9] as [number, number],
-  /** Its round corners. It has the shape of the phones in the first project, and that is no accident. */
-  round: 0.8,
+  /** Its corners are sharp: only as round as cut glass is. */
+  round: 0.03,
   thick: HERO_THICK,
   dot: HERO_DOT,
   touch: HERO_TOUCH,
@@ -134,11 +134,10 @@ function addStraight(list: Point[], corner: number) {
 // It comes from the dark on the left, over the water, and touches the door.
 add([-46, 15, -22], [-24, 8.2, -10], HERO.from, [-3.4, 1.1, -1.9], [-0.4, 0.16, -2.4], HERO.core)
 mark('core')
-// From there it leads down into the valley.
-add(
-  [2.6, -0.5, -5.6], [3.4, -1.8, -9], [3.4, -4.4, -15], [2.4, -7.4, -23], [1, -13, -38], [-7, -17.5, -58], [-17, -15.5, -82],
-)
+// From there it goes up, and comes down from the sky to the first tower.
+add([2.6, 0.4, -6], [1.4, 4, -13], [-8, 17, -28], [-30, 34, -50], [-52, 34, -74])
 mark('about')
+add([-55, 20, -96], [-43, 1, -112])
 POLES.forEach((pole, i) => {
   add(pole)
   mark('pole' + i)
@@ -269,13 +268,13 @@ const cameraKeys = smoothKeys([
   [0.26, 2.1, 0.45, 4.4, 2.5, 0.55, -8],
   [0.42, 2.5, 0.6, -3.2, 2.5, 0.6, -18],
   [0.5, 2.5, 0.6, -6, 2.5, 0.6, -20],
-  // Now the flight over the city fills the picture: see city.ts. Meanwhile the camera goes to the phone
-  // that this city is on. It starts with its glass in front of the eyes, and moves back.
+  // Now the flight to the planet fills the picture: see cosmos.ts. Meanwhile the camera goes to where
+  // that ends, high over the valley. It comes down behind the line, which strikes the first tower.
   [0.8, 2.5, 0.6, -6, 2.5, 0.6, -20],
-  [0.82, 5.3, -17.2, -104.2, 5.3, -17.2, -112],
-  [OUT, 5.3, -17.2, -104.2, 5.3, -17.2, -112],
-  [1.62, 4.2, -17.1, -98.5, 4.9, -17.3, -112],
-  [1.95, -2.4, -16.6, -87.6, 2.6, -17.2, -112],
+  [0.82, -46, 17, -64, -29, -6, -119],
+  [1.1, -46, 16.5, -65, -29, -7, -119],
+  [1.5, -35, -1, -78, -23, -13, -119],
+  [1.85, -20, -13, -84, -10, -15, -118],
   // PGE
   [2.2, -5.6, -17.6, -87.6, 1.9, -17.4, -112],
   [2.3, -4.4, -17.9, -88.4, 1.8, -17.7, -112],
@@ -370,7 +369,7 @@ export function cameraAt(u: number, position: Vector3, look: Vector3, narrow: bo
 // --- The bright tip of the line -------------------------------------------
 
 const tipAt = smoothKeys([
-    [0, along('core')], [0.6, along('core')], [1.2, along('about') - 6], [1.6, along('pole0') + 2], [2.2, along('pole1') - 3], [2.3, along('pole1') - 1],
+    [0, along('core')], [0.6, along('core')], [1.12, along('about')], [1.52, along('pole0')], [1.6, along('pole0') + 2], [2.2, along('pole1') - 3], [2.3, along('pole1') - 1],
     [2.74, along('pole3') + 3], [2.88, along('pole4') - 1], [2.99, along('pole4')],
     [3.02, along('mapStart') + 30], [3.38, along('mapStart') + 72], [3.54, along('mapStart') + 75], [3.84, along('mapEnd') - 10], [4.04, along('mapEnd') + 34],
     [4.2, along('locoIn') + 1], [4.58, along('locoOut') - 9], [4.8, along('locoOut')], [5.0, along('waveIn') - 4], [5.24, along('waveIn') + 24], [5.8, along('waveOut')],
@@ -411,7 +410,7 @@ export function colourAt(u: number) {
 }
 
 // Every place is entered through something that belongs to the one before it:
-// - the line lights a city in the mirror of the hero. The ride goes in, rises until the city is a map, and comes out of the phone that shows it, at PGE
+// - the line lights another world in the mirror of the hero, and runs on to the planet there. The ride follows it into the clouds, and below them the line strikes the first tower of PGE
 // - the city goes dark until only the line is left, which swings round and becomes the first rail of the Shop Map
 // - a railway tunnel leads to the locomotive
 // - the headlight of the locomotive becomes the moon over the AI booking sea
@@ -420,11 +419,6 @@ export function colourAt(u: number) {
 // - the ceiling of sound over the quotes becomes a sea, and out of it rises the sculpture of the clients
 // - the sculpture sinks back into the line, and the line goes on to draw the logo
 
-/** Strength of that ripple. */
-export function liquidAt(u: number) {
-  if (u < 1.4) return 0.35 * MathUtils.smoothstep(u, 0.36, 0.44) * (1 - MathUtils.smoothstep(u, 0.44, 0.62))
-  return 0
-}
 /**
  * A cut from the power line to the railway: all falls dark but the line, it swings
  * round, and where it comes to rest it is a rail.

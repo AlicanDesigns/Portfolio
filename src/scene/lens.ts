@@ -5,13 +5,11 @@ import { THREAD } from '../journey'
 // Everything the "camera lens" does to the finished picture:
 // - streaks outwards when the ride is fast
 // - splits colours slightly towards the edges
-// - bends the image like liquid as the camera falls into the black hole
 // - darkens all but the line, which swings round from a power line into a rail
 // - darkens all but the headlight, which becomes the moon
 // - lets water rise and fall over it
 // - darkens all but the line inside the guitar
 const shader = /* glsl */ `
-  uniform float uLiquid;
   uniform float uClock;
   uniform float uStreak;
   uniform vec2 uThread[THREAD];
@@ -22,13 +20,6 @@ const shader = /* glsl */ `
   uniform vec2 uWater;
   uniform float uDark;
   uniform vec2 uHeading;
-
-  vec2 bend(vec2 uv) {
-    vec2 q = uv * vec2(aspect, 1.0) * 3.2;
-    q += 0.7 * sin(q.yx * 1.6 + uClock * 0.6);
-    q += 0.45 * sin(q.yx * 3.1 - uClock * 0.8);
-    return vec2(sin(q.y * 1.8 + uClock * 0.5), cos(q.x * 1.6 - uClock * 0.4));
-  }
 
   float hash1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float bubbles(vec2 uv, float size, float speed) {
@@ -83,8 +74,7 @@ const shader = /* glsl */ `
     vec2 away = uv - center;
     // Calm at the borders, where there is no picture left to pull in.
     vec2 border = smoothstep(0.0, 0.12, uv) * smoothstep(0.0, 0.12, 1.0 - uv);
-    vec2 flow = bend(uv) * border.x * border.y * uLiquid * 0.055;
-    vec2 split = dir * edge * (0.004 + uStreak * 0.05) + flow * 0.07;
+    vec2 flow = vec2(0.0), split = dir * edge * (0.004 + uStreak * 0.05);
     vec2 red = vec2(0.0), blue = vec2(0.0);
     // Under the surface everything sways.
     float sway = 0.012 * sin(uv.x * 9.0 + uClock * 1.3) + 0.007 * sin(uv.x * 23.0 - uClock * 2.1);
@@ -167,7 +157,6 @@ const shader = /* glsl */ `
 `
 
 type LensState = {
-  liquid: number
   dark: number
   streak: number
   clock: number
@@ -196,7 +185,6 @@ export class LensEffect extends Effect {
         ['uLamp', new Uniform(new Vector4())],
         ['uLampOn', new Uniform(new Vector2())],
         ['uWater', new Uniform(new Vector2())],
-        ['uLiquid', new Uniform(0)],
         ['uClock', new Uniform(0)],
         ['uStreak', new Uniform(0)],
         ['uDark', new Uniform(0)],
@@ -205,7 +193,7 @@ export class LensEffect extends Effect {
     })
   }
 
-  set({ liquid, dark, streak, clock, heading, water, ember, thread, threadOn, lampColor, lamp, lampOn }: LensState) {
+  set({ dark, streak, clock, heading, water, ember, thread, threadOn, lampColor, lamp, lampOn }: LensState) {
     this.uniforms.get('uLamp')!.value.copy(lamp)
     this.uniforms.get('uLampOn')!.value.copy(lampOn)
     this.uniforms.get('uWater')!.value.set(water, ember)
@@ -214,7 +202,6 @@ export class LensEffect extends Effect {
     this.uniforms.get('uLampColor')!.value.copy(lampColor)
     this.uniforms.get('uDark')!.value = dark
     this.uniforms.get('uHeading')!.value.copy(heading)
-    this.uniforms.get('uLiquid')!.value = liquid
     this.uniforms.get('uStreak')!.value = streak
     this.uniforms.get('uClock')!.value = clock
   }

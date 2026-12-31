@@ -1,16 +1,11 @@
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import './classic.css'
 import { CLIENT_LOGOS, LINKEDIN, pictureUrl, PROJECTS, QUOTES } from './content'
 import { Quote } from './Quote'
 import { play } from './sound'
 
 // The Classic version: everything in plain sight, on one grid that starts below the logo and ends
-// below the controls. No 3D, so it also works on slow computers.
-
-/** The door of the hero as a photograph of the 3D scene. */
-export const DoorPicture = () => (
-  <img className="door-picture" src={`${import.meta.env.BASE_URL}hero/door.webp`} alt="" width="2560" height="1305" fetchPriority="high" />
-)
+// below the controls. No 3D, and nothing moves by itself: only what the mouse is on answers.
 
 /** What each card shows: phones side by side, or screens of a desktop app, front one last. */
 const SHOWS: Record<string, { kind: 'handsets' | 'screens'; files: string[] }> = {
@@ -63,7 +58,6 @@ function Cards() {
 function Voices() {
   const track = useRef<HTMLUListElement>(null)
   const [at, setAt] = useState(0)
-  const grip = useRef<{ x: number; left: number } | null>(null)
   const last = QUOTES.length - 1
 
   const place = (i: number) => {
@@ -77,27 +71,7 @@ function Voices() {
   const show = (i: number) => {
     const to = Math.max(0, Math.min(last, i))
     if (to !== at) play('step', to)
-    track.current!.scrollTo({ left: place(to), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
-  }
-
-  // A mouse can pull the cards too. Fingers and trackpads scroll them by themselves.
-  const take = (event: PointerEvent<HTMLUListElement>) => {
-    if (event.pointerType !== 'mouse' || event.button) return
-    grip.current = { x: event.clientX, left: track.current!.scrollLeft }
-    event.currentTarget.setPointerCapture(event.pointerId)
-    event.currentTarget.classList.add('pulled')
-  }
-  const pull = (event: PointerEvent) => {
-    if (grip.current) track.current!.scrollLeft = grip.current.left - (event.clientX - grip.current.x)
-  }
-  const drop = (event: PointerEvent) => {
-    if (!grip.current) return
-    const moved = event.clientX - grip.current.x
-    grip.current = null
-    const to = Math.abs(moved) > 60 && nearest() === at ? at - Math.sign(moved) : nearest()
-    show(to)
-    // Snapping comes back once the card has arrived, so it doesn't jump.
-    setTimeout(() => track.current?.classList.remove('pulled'), 600)
+    track.current!.scrollTo({ left: place(to), behavior: 'instant' })
   }
 
   return (
@@ -123,10 +97,6 @@ function Voices() {
         tabIndex={0}
         aria-label="Quotes"
         onScroll={() => setAt(nearest())}
-        onPointerDown={take}
-        onPointerMove={pull}
-        onPointerUp={drop}
-        onPointerCancel={drop}
         onKeyDown={(event) => {
           if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
           event.preventDefault()
@@ -145,13 +115,6 @@ function Voices() {
           </li>
         ))}
       </ul>
-      <div className="names" role="group" aria-label="Choose a quote">
-        {QUOTES.map((item, i) => (
-          <button key={item.name} type="button" className="who" aria-current={i === at ? 'true' : undefined} onClick={() => show(i)}>
-            <span>{item.name}</span>
-          </button>
-        ))}
-      </div>
     </section>
   )
 }
@@ -200,9 +163,6 @@ function Contact() {
         <h2>Let’s make something awesome together!</h2>
         <p>Tell me about your project, your team or the role you have in mind.</p>
         <p className="elsewhere">
-          <a href={LINKEDIN} target="_blank" rel="noreferrer">
-            Connect on LinkedIn
-          </a>
           <a href="#intro">Back to the top</a>
         </p>
       </div>

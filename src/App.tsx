@@ -5,10 +5,9 @@ import { useGSAP } from '@gsap/react'
 import Lenis from 'lenis'
 import logo from './assets/logo.svg'
 import { CaseStudy } from './CaseStudy'
-import { Classic, DoorPicture } from './Classic'
+import { Classic } from './Classic'
 import { SoundSwitch, VersionToggle } from './Controls'
 import { ClientWall } from './ClientWall'
-import { LivingTitle } from './LivingTitle'
 import { ride } from './scene/ride'
 import { LivePhones } from './LivePhones'
 import { LivingQuote } from './LivingQuote'
@@ -489,14 +488,13 @@ export default function App() {
 
       <main onFocus={onFocus}>
         <section id="intro" style={size(0)}>
-          {!has3D && <DoorPicture />}
           <div className="copy">
             <h1>
-              <LivingTitle still={setup.still} />{' '}
+              <span className="name">Alican Tasdemir</span>{' '}
               <span className="role">
-                Sr. Designer of{' '}
+                <span className="of">Sr. Designer of</span>{' '}
                 <span className="craft">
-                  Experiences <b>+ Interfaces</b>
+                  <span>Experiences</span> <b>+ Interfaces</b>
                 </span>
               </span>
             </h1>
