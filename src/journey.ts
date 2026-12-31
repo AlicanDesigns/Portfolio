@@ -60,7 +60,7 @@ const LOGO_CORNERS = [
 export const LOGO: Point[] = LOGO_CORNERS.map(([x, y]) => [5.4 + (x - 464) * 0.0155, 17.6 - (y - 494) * 0.0155, -720])
 
 const HERO_AT: Point = [2.22, 0.62, -4]
-const HERO_TURN = -0.6
+const HERO_TURN = -0.51
 /** Where on the door the line touches it, from its middle. */
 const HERO_TOUCH = [-1.45, -0.5] as const
 /** The hero, a door: its middle, how far it is turned, its size, where the line touches it, and where that comes from. */
