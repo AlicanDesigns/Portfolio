@@ -19,6 +19,7 @@ import { wayAt } from '../wave'
 import { ride } from './ride'
 import { Preload } from './screens'
 import { ShopMap } from './ShopMap'
+import { Soundtrack } from './Soundtrack'
 import { Tunnel } from './Tunnel'
 
 // The depth blur focuses on the screens, so the designs on them stay sharp:
@@ -245,6 +246,7 @@ const World = memo(function World({ still, light, simple }: { still: boolean; li
       <Voices still={still} light={light} />
       <Clients still={still} light={light} />
       <Contact />
+      <Soundtrack still={still} />
       <Preload samples={light ? 2 : 4} />
       <Effects still={still} small={light} simple={simple} />
     </>

@@ -130,7 +130,7 @@ const HOLD = '#ff4a38'
 const TEST = '#4aa0ff'
 
 /** [place on the map (across, down), livery, status, when it arrives] */
-const YARD: [number, number, string, string, number][] = [
+export const YARD: [number, number, string, string, number][] = [
   [1000, 327.5, BLACK, READY, 3.3], [1094, 327.5, MAROON, WORK, 3.26],
   [1012, 345, GREEN, WORK, 3.33], [1106, 345, BLACK, READY, 3.28],
   [996, 362.5, ORANGE, READY, 3.35], [1090, 362.5, BLUE, HOLD, 3.29],

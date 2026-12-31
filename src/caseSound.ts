@@ -1,0 +1,380 @@
+import { APOLLO, CHAT, POLES, SHOP, SPE } from './journey'
+import { HARP, smooth, Studio } from './studio'
+
+// The sound of the case studies. Every sound belongs to something that moves on screen:
+// - PGE: lightning at every tower, the hum of the power that comes on, the houses that light up, the phones
+// - Shop Map: locomotives that roll in and couple, one that follows the line, the tunnel
+// - SP&E: the engine, wheels over the joints of the rails, the door that opens, a horn as it leaves
+// - AI booking: the headlight that becomes the moon, the sea, the messages of the conversation, the dive
+// - Apollo: a strum on arrival, the line that climbs from fret to fret, the fall into the guitar
+// It only listens to the scene (see scene/Soundtrack.tsx) and changes nothing in it.
+
+/** What the scene is doing right now. */
+export type Moment = {
+  /** The ride, in chapters. */
+  u: number
+  /** How fast the camera goes. */
+  speed: number
+  /** The bright end of the line: across, and into the distance. */
+  tipX: number
+  tipZ: number
+  /** How long the line is by now. */
+  drawn: number
+  /** Where the camera is, into the distance. */
+  eyeZ: number
+  /** Where the locomotive of SP&E is. */
+  train: number
+  /** The three PGE phones: dark mode is 1. And the one in the hand, or -1. */
+  night: number[]
+  held: number
+  /** Seconds without a visitor's hand. */
+  idle: number
+  on: boolean
+}
+
+/** When things on screen begin, in chapters. */
+export type Cues = { yard: number[]; talk: { when: number; mine: boolean }[]; frets: number[] }
+
+/** Screens and phones that switch on: when, and how far to the right. */
+const SCREENS: [number, number][] = [
+  [1.78, -0.2], [1.86, 0.2], [1.94, 0.6], [3.26, -0.2], [3.32, 0.6], [4.13, -0.4], [4.4, 0.3], [5.14, 0.5], [6.18, 0], [6.21, 0.3], [6.24, 0.6],
+]
+/** The frets that make a melody, from low to high. */
+const MELODY = [0, 3, 5, 7, 10, 12, 15]
+const STRINGS = [82.41, 110, 146.83, 196, 246.94, 329.63]
+/** The four towers on the way each have their own note. */
+const TOWERS = [392, 440, 493.88, 587.33, 659.25]
+const LAST = APOLLO + 1.02
+
+type Bed = { from: number; to: number; make: () => (m: Moment, d: Moving, inside: number) => void }
+type Moving = { ride: number; tip: number; train: number }
+type Playing = { gain: GainNode; sources: AudioScheduledSourceNode[]; move: (m: Moment, d: Moving, inside: number) => void; gone: number }
+
+export class CaseSound extends Studio {
+  private readonly cues: Cues
+  private before: Moment | null = null
+  private last = -1
+  private now = 0
+  private readonly beds: Bed[]
+  private readonly playing = new Map<Bed, Playing>()
+  private bus: AudioNode
+  private knocked = 0
+
+  constructor(audio: BaseAudioContext, target: AudioNode, cues: Cues) {
+    super(audio, target)
+    this.cues = cues
+    this.bus = this.dry
+    this.beds = [
+      { from: 1.36, to: SHOP, make: () => this.power() },
+      { from: SHOP - 0.02, to: SHOP + 0.95, make: () => this.yard() },
+      { from: SHOP + 0.8, to: SPE + 0.14, make: () => this.tunnel() },
+      { from: SPE + 0.04, to: CHAT - 0.02, make: () => this.engine() },
+      { from: CHAT - 0.03, to: APOLLO - 0.02, make: () => this.sea() },
+      { from: APOLLO - 0.03, to: LAST, make: () => this.guitar() },
+    ]
+  }
+
+  private set(param: AudioParam, value: number, slow = 0.1) {
+    param.cancelScheduledValues(this.now)
+    param.setTargetAtTime(value, this.now, slow)
+  }
+  /** A steady tone that belongs to a bed. */
+  private tone(type: OscillatorType, pitch: number, loud: number, target: AudioNode) {
+    const voice = this.audio.createOscillator()
+    voice.type = type
+    voice.frequency.value = pitch
+    const gain = this.gain(loud, target)
+    this.start(voice).connect(gain)
+    return gain.gain
+  }
+  private filter(type: BiquadFilterType, pitch: number, target: AudioNode, sharp = 0.5) {
+    const filter = this.audio.createBiquadFilter()
+    filter.type = type
+    filter.frequency.value = pitch
+    filter.Q.value = sharp
+    filter.connect(target)
+    return filter
+  }
+
+  // --- What goes on underneath, chapter by chapter ---
+
+  /** Night wind, and the hum of the power line, which grows as the power comes on. */
+  private power() {
+    const low = this.filter('lowpass', 420, this.bus)
+    const hum = [this.tone('sawtooth', 120, 0, low), this.tone('sine', 60, 0, this.bus), this.tone('sawtooth', 240.6, 0, low)]
+    const wind = this.air('bandpass', 420, 0.6, this.bus)
+    this.wobble(0.09, 160, wind.filter.frequency)
+    const spark = this.air('highpass', 3400, 0.7, this.bus)
+    return (m: Moment, d: Moving) => {
+      const power = 0.25 * smooth(m.u, 1.44, 1.52) + 0.75 * smooth(m.u, 2.34, 2.76)
+      ;[0.016, 0.022, 0.006].forEach((loud, i) => this.set(hum[i], loud * power))
+      this.set(wind.gain.gain, 0.04)
+      // The current itself can be heard while it runs.
+      this.set(spark.gain.gain, m.u > 1.4 && m.u < 2.96 ? 0.07 * Math.min(d.tip / 14, 1) : 0, 0.05)
+    }
+  }
+  /** Engines in the distance, and many wheels rolling in. */
+  private yard() {
+    const low = this.filter('lowpass', 150, this.bus)
+    this.tone('sawtooth', 43, 0.03, low)
+    this.tone('sawtooth', 57.6, 0.022, low)
+    const roll = this.air('bandpass', 230, 0.7, this.bus)
+    const steel = this.air('bandpass', 2100, 3, this.bus)
+    return (m: Moment, d: Moving) => {
+      const rolling = Math.min(d.ride * 4, 1) * smooth(m.u, 3.03, 3.1) * (1 - smooth(m.u, 3.36, 3.44))
+      this.set(roll.gain.gain, 0.02 + 0.42 * rolling)
+      this.set(steel.gain.gain, 0.06 * rolling)
+    }
+  }
+  private tunnel() {
+    const boom = this.air('lowpass', 190, 2.4, this.bus)
+    const walls = this.air('bandpass', 620, 1.2, this.bus)
+    return (m: Moment, _: Moving) => {
+      const inside = smooth(-m.eyeZ, 288, 304) * (1 - smooth(-m.eyeZ, 330, 341))
+      this.set(boom.gain.gain, inside * (0.16 + 0.5 * Math.min(m.speed * 1.5, 1)))
+      this.set(walls.gain.gain, inside * 0.22 * Math.min(m.speed * 1.5, 1))
+    }
+  }
+  /** A diesel engine: a low note that beats. It is louder and brighter with the door open. */
+  private engine() {
+    const low = this.filter('lowpass', 150, this.bus, 1)
+    const beat = this.gain(0.7, low)
+    this.wobble(9.2, 0.06, beat.gain)
+    for (const [pitch, loud] of [[41.2, 0.16], [61.9, 0.1], [82.9, 0.05]]) this.tone('sawtooth', pitch, loud, beat)
+    const roll = this.air('bandpass', 260, 0.7, this.bus)
+    const scan = this.air('bandpass', 2600, 5, this.bus)
+    return (m: Moment, d: Moving, inside: number) => {
+      const door = smooth(m.u, 4.33, 4.46), leaves = smooth(m.u, 4.58, 4.7)
+      this.set(low.frequency, 130 + 260 * door + 120 * leaves)
+      this.set(beat.gain, inside * (0.17 + 0.09 * door + 0.22 * leaves))
+      this.set(roll.gain.gain, 0.3 * Math.min(d.train / 9, 1))
+      // The light that the line sweeps over the metal.
+      this.set(scan.gain.gain, m.u > 4.12 && m.u < 4.84 ? 0.16 * Math.min(d.tip / 12, 1) : 0, 0.06)
+      this.set(scan.filter.frequency, 2000 + 90 * (m.tipX + 20), 0.06)
+    }
+  }
+  /** Waves, and northern lights: high, far notes that come and go. */
+  private sea() {
+    const waves = this.air('lowpass', 420, 0.4, this.bus)
+    this.wobble(0.1, 0.028, waves.gain.gain)
+    this.wobble(0.07, 170, waves.filter.frequency)
+    const lights = this.gain(1, this.bus)
+    ;[220, 329.63, 493.88, 659.25, 987.77].forEach((pitch, i) => this.wobble(0.05 + i * 0.023, 0.005, this.tone('sine', pitch, 0.006, this.side((i % 2 ? 1 : -1) * 0.2 * i, lights))))
+    const under = this.air('lowpass', 210, 3, this.bus)
+    return (m: Moment, _: Moving) => {
+      const down = smooth(m.u, 5.85, 5.95)
+      this.set(waves.gain.gain, 0.06 * (1 - down))
+      this.set(under.gain.gain, 0.3 * down)
+    }
+  }
+  /** The body of the guitar: it sounds along very softly. */
+  private guitar() {
+    for (const [i, pitch] of [73.42, 110, 146.83, 220].entries()) this.wobble(0.06 + i * 0.021, 0.005, this.tone('triangle', pitch, 0.009 - i * 0.001, this.bus))
+    const hole = this.air('bandpass', 190, 2.5, this.bus)
+    return (m: Moment, _: Moving) => this.set(hole.gain.gain, 0.8 * smooth(m.u, 6.64, 6.9) * Math.min(m.speed * 1.6, 1))
+  }
+
+  // --- What happens ---
+
+  private pan(x: number) {
+    return Math.min(Math.max(x, -0.9), 0.9)
+  }
+  /** Lightning at a tower: a crack, a crackle, and thunder that rolls away. */
+  private strike(index: number, side: number, at: number) {
+    const loud = index ? 0.62 : 1
+    this.hit(0.4 * loud, 130, 43, 1.9, at)
+    for (let i = 0, t = 0; i < 9; i++) {
+      this.burst('highpass', 3200, 1500, 0.34 * loud * 0.78 ** i, 0.05 + Math.random() * 0.05, at + t, this.pan(side + Math.random() * 0.6 - 0.3))
+      // The second and third stroke come where the picture has them.
+      t += i === 2 ? 0.08 : 0.03 + Math.random() * 0.03 * (i + 1)
+    }
+    this.burst('lowpass', 420, 70, 0.3 * loud, 2.6, at + 0.12, side * 0.5)
+    const note = TOWERS[index]
+    this.ring(note, this.pan(side - 0.3), 0.14 * loud, at)
+    this.ring(note / 2, this.pan(side + 0.3), 0.14 * loud, at + 0.02)
+    this.ring(note * 1.5, side, 0.08 * loud, at + 0.09)
+  }
+  /** A screen opens from a thin line of light, or closes into one. */
+  private screen(side: number, up: boolean, at: number) {
+    this.burst('bandpass', up ? 500 : 2200, up ? 3200 : 500, 0.07, 0.28, at, side)
+    this.ring(HARP[up ? 11 : 8] , side, 0.045, at + (up ? 0.12 : 0))
+    if (up) this.ring(HARP[14], side, 0.035, at + 0.2)
+  }
+  /** Something large swings through the air. */
+  private swing(up: boolean, at: number) {
+    this.burst('bandpass', up ? 260 : 1100, up ? 1300 : 240, 0.2, up ? 0.7 : 0.5, at)
+  }
+  /** Dark mode to light mode runs up, and back runs down. */
+  private flip(light: boolean, side: number, at: number) {
+    const run = light ? [9, 11, 13, 16] : [13, 11, 9, 6]
+    run.forEach((n, i) => this.ring(HARP[n], side, 0.04, at + i * 0.045))
+  }
+  /** Steel on steel. */
+  private clank(side: number, loud: number, pitch: number, at: number) {
+    this.hit(0.16 * loud, 150, 62, 0.22, at)
+    this.burst('bandpass', 1900 * pitch, 900 * pitch, 0.3 * loud, 0.07, at, side)
+    // The notes of a bar of steel are no neat multiples of each other.
+    for (const [k, part] of [1, 2.76, 5.4].entries()) this.hit(0.028 * loud / (k + 1), 410 * pitch * part, 408 * pitch * part, 0.5 / (k + 1), at)
+  }
+  /** A pair of wheels over a joint in the rails. */
+  private joint(side: number, loud: number, at: number) {
+    if (at - this.knocked < 0.13) return
+    this.knocked = at
+    for (const late of [0, 0.075]) {
+      this.hit(0.13 * loud, 120, 70, 0.1, at + late)
+      this.burst('bandpass', 1500, 800, 0.2 * loud, 0.045, at + late, side)
+    }
+  }
+  /** The horn of a locomotive, some way off. */
+  private horn(at: number) {
+    const soft = this.audio.createBiquadFilter()
+    soft.type = 'lowpass'
+    soft.frequency.value = 1100
+    const out = this.gain(0, this.dry)
+    out.connect(this.gain(2.2, this.far))
+    soft.connect(out)
+    out.gain.setValueAtTime(0, at)
+    out.gain.linearRampToValueAtTime(0.018, at + 0.12)
+    out.gain.setValueAtTime(0.018, at + 1.15)
+    out.gain.linearRampToValueAtTime(0, at + 1.5)
+    for (const pitch of [311.13, 369.99, 415.3, 493.88, 622.25]) {
+      const pipe = this.audio.createOscillator()
+      pipe.type = 'sawtooth'
+      pipe.frequency.setValueAtTime(pitch * 0.985, at)
+      pipe.frequency.linearRampToValueAtTime(pitch, at + 0.15)
+      pipe.frequency.setValueAtTime(pitch, at + 1.15)
+      pipe.frequency.linearRampToValueAtTime(pitch * 0.96, at + 1.5)
+      pipe.connect(soft)
+      pipe.start(at)
+      pipe.stop(at + 1.6)
+      pipe.onended = () => pipe.disconnect()
+    }
+  }
+  /** A message. The assistant asks: it goes up. The visitor says yes, up, or no, down. */
+  private message(index: number, mine: boolean, at: number) {
+    const tune = mine ? (index > 1 ? [440, 329.63] : [440, 587.33]) : index ? [587.33, 659.25, 880] : [493.88, 659.25, 783.99]
+    tune.forEach((pitch, i) => {
+      this.hit(mine ? 0.06 : 0.05, pitch * 0.97, pitch, mine ? 0.2 : 0.3, at + i * 0.075)
+      if (!mine) this.ring(pitch, -0.35, 0.035, at + i * 0.075)
+    })
+  }
+  /** Under water, or out of it: a wave closes, and air goes up. */
+  private dive(at: number) {
+    this.burst('lowpass', 1500, 130, 0.34, 1.3, at)
+    for (let i = 0; i < 9; i++) {
+      const pitch = 260 + Math.random() * 520
+      this.hit(0.035, pitch, pitch * 1.9, 0.09, at + 0.25 + i * 0.07 + Math.random() * 0.05)
+    }
+  }
+
+  private happen(m: Moment, b: Moment, now: number) {
+    const { u } = m
+    const forth = (at: number) => b.u < at && u >= at
+    const back = (at: number) => b.u >= at && u < at
+    const across = (at: number, from: number, to: number) => from < at !== to < at
+
+    for (const [show, side] of SCREENS) if (forth(show + 0.01) || back(show + 0.03)) this.screen(side, u > b.u, now)
+
+    if (u > 1.36 && u < 2.98) {
+      // Lightning only strikes forwards, as in the picture.
+      POLES.forEach(([x], i) => {
+        if (u > b.u && b.tipX <= x && m.tipX > x) this.strike(i, this.pan((x + (i ? 0 : 22)) / 26), now)
+      })
+      // Every few steps the current lights up another house.
+      const step = (x: number) => Math.floor(x / 2.4)
+      if (u > 2.31 && u < 2.82 && m.tipX > b.tipX && step(m.tipX) !== step(b.tipX)) this.ring(HARP[9 + ((step(m.tipX) * 5) % 8 + 8) % 8], this.pan(m.tipX / 24), 0.03, now)
+      m.night.forEach((night, i) => {
+        if (across(0.5, b.night[i], night) && u > 1.8) this.flip(night < 0.5, i * 0.35, now)
+      })
+      if (m.held !== b.held) this.swing(m.held >= 0, now)
+    }
+
+    if (u > SHOP && u < SPE) {
+      this.cues.yard.forEach((when, i) => {
+        if (forth(when + 0.045)) {
+          this.clank(this.pan(((i * 7) % 11) / 6 - 0.8), 0.6, 0.8 + ((i * 5) % 7) * 0.08, now)
+          this.ring(HARP[4 + ((i * 3) % 8)], this.pan(((i * 7) % 11) / 6 - 0.8), 0.03, now + 0.06)
+        }
+      })
+      if (u > 3.06 && Math.floor(m.drawn / 5) !== Math.floor(b.drawn / 5)) this.joint(0, u < 3.4 ? 0.35 : 0.5, now)
+    }
+
+    if (u > SPE + 0.02 && u < CHAT - 0.03) {
+      if (Math.floor(m.train / 3.2) !== Math.floor(b.train / 3.2)) this.joint(this.pan(m.train / 24), 0.8, now)
+      if (forth(4.34) || back(4.44)) {
+        this.burst('highpass', 4200, 1400, 0.12, 0.7, now)
+        this.clank(0, 0.5, 0.7, now + (u > b.u ? 0 : 0.5))
+      }
+      if (forth(4.59)) this.horn(now)
+    }
+
+    // The headlight closes to a disc, and that disc is the moon.
+    if (forth(CHAT - 0.08) || back(CHAT + 0.05)) {
+      this.hit(0.16, 98, 65.4, 2.6, now)
+      ;[196, 293.66, 440].forEach((pitch, i) => this.ring(pitch, 0, 0.07, now + i * 0.16))
+    }
+    this.cues.talk.forEach(({ when, mine }, i) => {
+      if (forth(when + 0.02)) this.message(i, mine, now)
+    })
+    if (forth(5.86) || back(5.94)) this.dive(now)
+
+    if (forth(APOLLO + 0.02)) STRINGS.forEach((pitch, i) => this.ring(pitch, (i - 2.5) * 0.22, 0.12, now + i * 0.045))
+    if (u > APOLLO && u < APOLLO + 0.95)
+      for (const fret of MELODY) if (across(this.cues.frets[fret], b.tipZ, m.tipZ)) this.ring(STRINGS[2] * 2 ** (1 + fret / 12), -0.1, 0.1, now)
+    if (forth(APOLLO + 0.93)) {
+      this.hit(0.3, 98, 41, 2.4, now)
+      this.burst('lowpass', 700, 90, 0.2, 1.8, now)
+    }
+  }
+
+  /** Called while the page is on screen. If the calls stop, for instance under an open case study, it goes quiet by itself. */
+  follow(m: Moment, now = this.audio.currentTime) {
+    if (now - this.last < 0.03 && this.last >= 0) return
+    const dt = Math.max(now - this.last, 0.001)
+    const b = this.before
+    this.now = now
+    // Whoever jumps to another chapter has not seen what lies between.
+    const jumped = !b || Math.abs(m.u - b.u) > 0.25 || dt > 0.6
+    const here = m.u > 1.34 && m.u < LAST
+    const d: Moving = jumped ? { ride: 0, tip: 0, train: 0 } : { ride: Math.abs(m.u - b.u) / dt, tip: Math.hypot(m.tipX - b.tipX, m.tipZ - b.tipZ) / dt, train: Math.abs(m.train - b.train) / dt }
+    if (!jumped && m.on && here) this.happen(m, b, now)
+    this.last = now
+    this.before = { ...m, night: [...m.night] }
+
+    for (const bed of this.beds) {
+      const inside = smooth(m.u, bed.from, bed.from + 0.06) * (1 - smooth(m.u, bed.to - 0.06, bed.to))
+      let play = this.playing.get(bed)
+      if (!play) {
+        if (inside <= 0 || !m.on) continue
+        const gain = this.gain(0, this.dry)
+        gain.connect(this.gain(0.3, this.far))
+        this.bus = gain
+        this.running = []
+        play = { gain, move: bed.make(), sources: this.running, gone: 0 }
+        this.playing.set(bed, play)
+      }
+      play.gone = inside > 0 && m.on ? 0 : play.gone + dt
+      // The beds step back when nobody is there.
+      this.set(play.gain.gain, inside * (1 - 0.6 * smooth(m.idle, 12, 35)), 0.15)
+      play.gain.gain.setTargetAtTime(0, now + 1.2, 0.4)
+      if (play.gone > 1.5) {
+        for (const source of play.sources) source.stop()
+        play.gain.disconnect()
+        this.playing.delete(bed)
+      } else play.move(m, d, inside)
+    }
+
+    const level = m.on && here ? 1 : 0
+    this.set(this.all.gain, level, !m.on ? 0.08 : level ? 0.4 : 0.9)
+  }
+
+  stop() {
+    for (const { sources, gain } of this.playing.values()) {
+      for (const source of sources) source.stop()
+      gain.disconnect()
+    }
+    this.playing.clear()
+    this.running = []
+    super.stop()
+  }
+}

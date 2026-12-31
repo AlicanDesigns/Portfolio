@@ -1,4 +1,4 @@
-import { Component, Fragment, lazy, memo, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { Component, Fragment, lazy, memo, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { useGSAP } from '@gsap/react'
@@ -15,7 +15,7 @@ import { Quote } from './Quote'
 import { LINKEDIN, PROJECTS, QUOTES } from './content'
 import { APOLLO, CHAPTERS, CLIENTS, CONTACT, copyAt, copyParts, FLIGHT, introTime, INTRO, pageAt, PGE, scroll, STATIONS, VOICES } from './journey'
 import { phones } from './phones'
-import { play, setMuted, setStrings, wakeSound } from './sound'
+import { isHeard, onMuted, play, setMuted, setStrings, wakeSound } from './sound'
 import { touch } from './touch'
 
 gsap.registerPlugin(ScrollTrigger, useGSAP)
@@ -75,6 +75,34 @@ const Letters = memo(function Letters({ text }: { text: string }) {
   )
 })
 
+/** The strings of the guitar ring under the mouse. This turns them off and on. */
+function StringsButton() {
+  const heard = useSyncExternalStore(onMuted, isHeard)
+  const [chosen, setChosen] = useState(true)
+  const playing = chosen && heard
+  // The press itself allows the browser to play sound, so what counts is how it was before.
+  const was = useRef(playing)
+  const note = () => void (was.current = playing)
+  return (
+    <button
+      type="button"
+      className="button quiet"
+      aria-pressed={playing}
+      onPointerDown={note}
+      onKeyDown={note}
+      onClick={() => {
+        const on = !was.current
+        was.current = on
+        setStrings(on)
+        setChosen(on)
+        if (on) setMuted(false)
+      }}
+    >
+      {playing ? 'Sound on: brush the strings' : 'Play the strings'}
+    </button>
+  )
+}
+
 export default function App() {
   const root = useRef<HTMLDivElement>(null)
   const lenis = useRef<Lenis | null>(null)
@@ -88,7 +116,6 @@ export default function App() {
   const [failed, setFailed] = useState(false)
   /** The chapter to stay at when the version changes. */
   const stay = useRef(-1)
-  const [playing, setPlaying] = useState(false)
   const [project, setProject] = useState(openProject)
   const [setup] = useState(() => ({
     still: matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -531,20 +558,7 @@ export default function App() {
                     <a className="button" href={`#work/${item.id}`} aria-label={`View case study: ${item.name}`}>
                       View case study
                     </a>
-                    {!setup.still && PGE + i === APOLLO && (
-                      <button
-                        type="button"
-                        className="button quiet"
-                        aria-pressed={playing}
-                        onClick={() => {
-                          setStrings(!playing)
-                          setPlaying(!playing)
-                          if (!playing) setMuted(false)
-                        }}
-                      >
-                        {playing ? 'Sound on: brush the strings' : 'Play the strings'}
-                      </button>
-                    )}
+                    {!setup.still && PGE + i === APOLLO && <StringsButton />}
                   </p>
                 </div>
                 {PGE + i === PGE && <LivePhones still={setup.still} />}

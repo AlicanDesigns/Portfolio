@@ -13,7 +13,7 @@ import { Chapter, Float, Glow, Screen } from './screens'
 const NEAR = -467
 const LENGTH = 73
 // Frets get closer together towards the body, as on a real guitar.
-const FRETS = Array.from({ length: 17 }, (_, i) => NEAR + 4 - 88 * (1 - 2 ** (-i / 12)))
+export const FRETS = Array.from({ length: 17 }, (_, i) => NEAR + 4 - 88 * (1 - 2 ** (-i / 12)))
 const DOTS = [3, 5, 7, 9, 12, 15].filter((n) => n < FRETS.length)
 
 const stringVertex = /* glsl */ `

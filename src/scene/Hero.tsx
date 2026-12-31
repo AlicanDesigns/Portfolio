@@ -244,7 +244,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       mesh.material.dispose()
     }
   }, [things])
-  const state = useRef({ age: 0, again: ride.again, here: false, down: false, click: false, ring: 0, start: new Vector2(), pointer: new Vector2(), last: new Vector2(), hold: 0, wait: 0, string: 0, rest: 0, u: 0, quiet: 0, idle: 0 })
+  const state = useRef({ age: 0, again: ride.again, here: false, down: false, click: false, ring: 0, start: new Vector2(), pointer: new Vector2(), last: new Vector2(), hold: 0, wait: 0, string: 0, rest: 0, quiet: 0, idle: 0 })
   const sound = useRef<WaveSound | null>(null)
   useEffect(() => () => {
     sound.current?.stop()
@@ -316,9 +316,6 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
         sound.current = null
       } else sound.current.follow(u, still ? 0 : ride.speed * 1.6, s.hold * Math.min(s.last.distanceTo(s.pointer) * 6, 1), on, s.idle)
     }
-    // Forwards only: on the way back nothing strikes.
-    if (!still && on && s.u < 1.5 && u >= 1.5 && u < 1.7) sound.current?.strike()
-    s.u = u
     wave.visible = air.visible = still ? u < 0.5 : u < OUT
     if (!wave.visible) return
     const dt = Math.min(delta, 0.05)

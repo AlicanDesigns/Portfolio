@@ -11,6 +11,8 @@ try {
 }
 
 export const isMuted = () => muted
+/** Whether anything can be heard: the switch is on, and the browser allows it. */
+export const isHeard = () => !muted && context?.state === 'running'
 const listeners = new Set<() => void>()
 /** Tells the switch at the top when something else turns the sound on. */
 export function onMuted(listener: () => void) {
@@ -31,6 +33,7 @@ export function setMuted(off: boolean) {
 /** Browsers only allow sound after the visitor has clicked or pressed a key. */
 export function wakeSound() {
   context ??= new AudioContext()
+  context.onstatechange = () => listeners.forEach((listener) => listener())
   if (context.state === 'suspended') void context.resume()
 }
 
@@ -121,11 +124,11 @@ export function play(name: keyof typeof SOUNDS, index = 0) {
   }
 }
 
-// --- Guitar strings, silent until the visitor presses "Play the strings" ---
+// --- Guitar strings. They ring under the mouse, unless the visitor presses the button next to them ---
 
 const NOTES = [82.41, 110, 146.83, 196, 246.94, 329.63]
 const samples = new Map<number, AudioBuffer>()
-const strings = { on: false }
+const strings = { on: true }
 
 export function setStrings(on: boolean) {
   strings.on = on
@@ -150,7 +153,7 @@ export function pluckSound(index: number) {
   if (!strings.on || muted || !context) return
   const source = context.createBufferSource()
   const volume = context.createGain()
-  volume.gain.value = 0.28
+  volume.gain.value = 0.22
   source.buffer = sample(context, index)
   source.connect(volume).connect(output(context))
   source.start()

@@ -135,7 +135,7 @@ function bubbleTexture(text: string, mine: boolean) {
 }
 
 // Lines from the prototype itself.
-const TALK: { text: string; mine: boolean; at: Triple; when: number }[] = [
+export const TALK: { text: string; mine: boolean; at: Triple; when: number }[] = [
   { text: 'Shall we book your next vacation?', mine: false, at: [-5.2, -23.4, -429.5], when: 5.15 },
   { text: 'Yes', mine: true, at: [-2.6, -24.8, -428], when: 5.18 },
   { text: 'Would you like to go back to Orlando?', mine: false, at: [-5.1, -26.1, -429], when: 5.21 },
