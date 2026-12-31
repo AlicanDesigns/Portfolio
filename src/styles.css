@@ -1535,3 +1535,14 @@ html:has(.case[open]) {
   stroke: var(--line);
   stroke-width: 1.5;
 }
+
+/* On a small laptop the door is close: the text beside it steps aside. */
+@media (min-width: 64rem) and (max-width: 100rem) {
+  .page:not(.flat) .about {
+    margin-left: 2.25rem;
+  }
+
+  .page:not(.flat) .about .pitch {
+    font-size: 1rem;
+  }
+}

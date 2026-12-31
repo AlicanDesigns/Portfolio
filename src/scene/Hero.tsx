@@ -19,7 +19,7 @@ import { Valley } from './valley'
 
 const ease = MathUtils.smoothstep
 const [WIDE, TALL] = HERO.door
-const THICK = 0.34
+const THICK = HERO.thick
 const FRONT = THICK / 2
 /** When the line arrives. */
 const TOUCH = 1.55
@@ -29,14 +29,14 @@ const FILL = BUILT + 0.3
 
 /** A spot on the frame, this far along it. The shaders have the same way round, see around(). */
 function onFrame(share: number, target: Vector3) {
-  const x = WIDE / 2 - 0.03, y = TALL / 2 - 0.03
+  const x = WIDE / 2 - 0.06, y = TALL / 2 - 0.06
   let way = (share % 1) * 4 * (x + y)
   const up = y - HERO.touch[1]
-  if (way < up) return target.set(-x, HERO.touch[1] + way, 0.2)
-  if ((way -= up) < 2 * x) return target.set(way - x, y, 0.2)
-  if ((way -= 2 * x) < 2 * y) return target.set(x, y - way, 0.2)
-  if ((way -= 2 * y) < 2 * x) return target.set(x - way, -y, 0.2)
-  return target.set(-x, way - 2 * x - y, 0.2)
+  if (way < up) return target.set(-x, HERO.touch[1] + way, HERO.dot)
+  if ((way -= up) < 2 * x) return target.set(way - x, y, HERO.dot)
+  if ((way -= 2 * x) < 2 * y) return target.set(x, y - way, HERO.dot)
+  if ((way -= 2 * y) < 2 * x) return target.set(x - way, -y, HERO.dot)
+  return target.set(-x, way - 2 * x - y, HERO.dot)
 }
 
 const studio = /* glsl */ `
@@ -66,12 +66,49 @@ const localVertex = /* glsl */ `
 `
 /** How far along the frame a spot is, from 0 to 1. The light starts on the left edge, goes up, and comes back from below. */
 const around = /* glsl */ `
+  #define SCALE ${(WIDE / 2 / 1.02).toFixed(4)}
+  #define DEEP ${(THICK / 2).toFixed(3)}
+  #define GAIN 1.0
   #define TOUCH vec2(${HERO.touch[0].toFixed(2)}, ${HERO.touch[1].toFixed(2)})
   float around(vec2 p, vec2 h) {
     vec2 in2 = h - abs(p);
     float up = h.y - TOUCH.y, round2 = 4.0 * (h.x + h.y);
     if (in2.x < in2.y) return (p.x > 0.0 ? up + 2.0 * h.x + h.y - p.y : p.y > TOUCH.y ? p.y - TOUCH.y : round2 + p.y - TOUCH.y) / round2;
     return (p.y > 0.0 ? up + p.x + h.x : up + 2.0 * h.x + 2.0 * h.y + h.x - p.x) / round2;
+  }
+`
+// The picture in the glass: light between dark hills, seen through liquid. It is painted right here, not a real place.
+// While the ride goes in, it becomes the real valley of valley.ts.
+const dream = /* glsl */ `
+  uniform vec2 uHours;
+  uniform vec3 uWash;
+  float grain(vec3 p) { p = fract(p * 0.3183099 + 0.1) * 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+  float soft(vec3 v) {
+    vec3 i = floor(v), f = fract(v);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(grain(i), grain(i + vec3(1, 0, 0)), f.x), mix(grain(i + vec3(0, 1, 0)), grain(i + vec3(1, 1, 0)), f.x), f.y),
+      mix(mix(grain(i + vec3(0, 0, 1)), grain(i + vec3(1, 0, 1)), f.x), mix(grain(i + vec3(0, 1, 1)), grain(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+  }
+  vec3 at(float hour, vec3 a, vec3 b, vec3 c) { return hour < 0.5 ? a : hour < 1.5 ? b : c; }
+  vec3 tone(float m, vec3 a, vec3 b, vec3 c) { return mix(at(uHours.x, a, b, c), at(uHours.y, a, b, c), m); }
+  vec3 dream(vec3 p, vec3 d, float m) {
+    vec2 s = p.xy + d.xy / max(-d.z, 0.15) * 1.5;
+    float y = s.y - 0.05;
+    vec3 c = mix(tone(m, vec3(0.12, 0.315, 0.75), vec3(0.85, 0.12, 0.05), vec3(0.05, 0.5, 0.42)), tone(m, vec3(0.004, 0.018, 0.15), vec3(0.13, 0.008, 0.03), vec3(0.003, 0.06, 0.09)), smoothstep(-0.4, 0.75, y));
+    c = mix(c, tone(m, vec3(0.0015, 0.004, 0.03), vec3(0.02, 0.001, 0.012), vec3(0.001, 0.008, 0.02)), smoothstep(0.8, 2.1, y));
+    float cloud = soft(vec3(s * vec2(1.1, 2.8) + 3.0, 2.0 + uTime * 0.02)) * 0.6 + soft(vec3(s * vec2(2.6, 6.0) + 9.0, 4.0 + uTime * 0.03)) * 0.4;
+    c += tone(m, vec3(0.72, 0.096, 0.096), vec3(0.9, 0.3, 0.05), vec3(0.05, 0.75, 0.45)) * smoothstep(0.5, 0.8, cloud) * exp(-pow(y - 0.42, 2.0) * 5.0)
+      + tone(m, vec3(0.07, 0.12, 0.35), vec3(0.4, 0.03, 0.12), vec3(0.2, 0.1, 0.5)) * smoothstep(0.55, 0.85, cloud) * exp(-pow(y - 0.85, 2.0) * 3.0);
+    float sun = length(s - vec2(0.12, -0.02));
+    c += tone(m, vec3(1.0, 0.97, 0.95), vec3(1.0, 0.42, 0.24), vec3(0.85, 1.0, 0.95)) * (smoothstep(0.2, 0.185, sun) * 2.6 + exp(-sun * 3.6) * 0.55);
+    for (int i = 0; i < 4; i++) {
+      float k = float(i);
+      float h = -0.02 - k * 0.17 + (soft(vec3(s.x * (1.2 + k * 0.5) + k * 9.0, k, 1.0)) - 0.5) * (0.62 - k * 0.06) + (soft(vec3(s.x * 7.0 + k * 5.0, k, 3.0)) - 0.5) * 0.08;
+      c = mix(c, mix(tone(m, vec3(0.05, 0.13, 0.4), vec3(0.3, 0.025, 0.03), vec3(0.015, 0.17, 0.18)), tone(m, vec3(0.001, 0.003, 0.012), vec3(0.008, 0.001, 0.003), vec3(0.001, 0.006, 0.008)), k / 3.2), smoothstep(h + 0.012, h - 0.012, s.y));
+    }
+    vec2 g = floor(s * 26.0);
+    c += vec3(0.7, 0.85, 1.0) * step(0.985, grain(vec3(g, 3.0))) * smoothstep(0.12, 0.0, length(fract(s * 26.0) - 0.5)) * smoothstep(0.7, 1.6, y) * 1.5;
+    return c;
   }
 `
 const glass = /* glsl */ `
@@ -83,98 +120,89 @@ const glass = /* glsl */ `
   uniform vec2 uHalf;
   uniform vec2 uCell;
   uniform vec3 uTouch;
+  uniform vec3 uEye;
   uniform float uDraw;
   uniform float uFill;
   uniform float uTime;
   uniform float uNear;
+  uniform float uDeep;
   uniform float uPower;
-  uniform vec3 uShine;
   uniform mat4 uLook;
   varying vec3 vLocal;
   varying vec3 vNormalLocal;
-  varying vec3 vWorld;
   varying mat3 vTurn;
-  ${studio}
-  vec2 slope(vec2 uv) {
-    vec2 g = vec2(0.0);
-    // Two distances, so the waves are smooth and still have fine crests.
-    for (int i = 1; i < 3; i++) {
-      vec2 s = uCell * (float(i) * 1.5 - 0.3);
-      g += vec2(texture2D(uWaves, uv + vec2(s.x, 0.0)).x - texture2D(uWaves, uv - vec2(s.x, 0.0)).x,
-                texture2D(uWaves, uv + vec2(0.0, s.y)).x - texture2D(uWaves, uv - vec2(0.0, s.y)).x) / (0.086 * (float(i) * 1.5 - 0.3));
-    }
-    // Even at rest it flows a little, like old glass that never set.
-    vec2 q = uv * vec2(5.0, 8.7);
-    g += 0.014 * vec2(cos(q.x * 1.1 + q.y * 0.5 + uTime * 0.35) + 0.6 * cos(q.x * 2.3 - q.y * 1.3 - uTime * 0.27), cos(q.y * 0.9 - q.x * 0.7 - uTime * 0.31) + 0.6 * sin(q.y * 1.9 + q.x * 1.7 + uTime * 0.23));
-    return g;
+  ${dream}
+  // The room the glass reflects: a big soft light, a thin tube, some red and blue.
+  vec3 room(vec3 d) {
+    float k = smoothstep(0.35, 0.95, dot(d, normalize(vec3(-0.55, 0.8, 0.25))));
+    vec3 c = vec3(0.006, 0.012, 0.04) + vec3(0.02, 0.05, 0.16) * (0.5 + 0.5 * d.y) + vec3(1.42, 1.72, 2.25) * k * k;
+    c += vec3(0.09, 0.11, 0.15) * smoothstep(0.06, 0.0, abs(d.x * 0.8 + d.y * 0.35 - 0.32)) * step(0.0, d.y);
+    c += vec3(1.7, 0.08, 0.045) * pow(max(dot(d, normalize(vec3(0.9, -0.32, 0.12))), 0.0), 7.0);
+    return c + vec3(0.05, 0.24, 1.04) * pow(max(dot(d, normalize(vec3(0.45, 0.4, -0.8))), 0.0), 5.0);
   }
-  vec3 film(float c) {
-    return 0.5 + 0.5 * cos(6.2832 * (c * 1.35 + vec3(0.02, 0.3, 0.62)));
+  // Rings run out from the light, all the time.
+  float wave(vec2 q, vec2 from) {
+    float r = length(q - from);
+    float w = sin(r * 26.0 - 1.0 - uTime * 1.5) * exp(-r * 1.55) * 0.05 / (1.0 + r * 0.4);
+    return w + (soft(vec3(q * 1.7, 1.0 + uTime * 0.07)) - 0.5) * 0.085 + (soft(vec3(q * vec2(4.2, 2.6) + w * 3.0, 5.0 + uTime * 0.09)) - 0.5) * 0.022;
   }
   void main() {
-    vec3 nl = normalize(vNormalLocal);
-    vec3 v = normalize(cameraPosition - vWorld);
-    vec2 p = vLocal.xy;
-    float edge = min(uHalf.x - abs(p.x), uHalf.y - abs(p.y));
-    float face = smoothstep(0.96, 0.999, nl.z);
+    vec3 nl = normalize(vNormalLocal), rd = normalize(vLocal - uEye);
+    vec2 p = vLocal.xy, q = p / SCALE, half1 = uHalf / SCALE, from = uTouch.xy / SCALE;
+    float face = smoothstep(0.8, 1.0, nl.z);
+    float edge = min(half1.x - abs(q.x), half1.y - abs(q.y));
     // The light draws the frame: once all the way round.
     float along = around(p, uHalf);
     float drawn = smoothstep(uDraw + 0.001, uDraw - 0.004, along);
     float head = exp(-max(uDraw - along, 0.0) * 34.0) * drawn * smoothstep(1.12, 1.0, uDraw);
     // The liquid spreads from the spot that was touched.
-    float r = length(p - uTouch.xy), r0 = length(p - TOUCH);
-    float wob = (textureLod(uNoise, p * 0.06 + 0.3, 0.0).y - 0.5) * 2.2;
+    float r0 = length(p - TOUCH), wob = (textureLod(uNoise, p * 0.06 + 0.3, 0.0).y - 0.5) * 2.2;
     float full = smoothstep(uFill, uFill - 0.12, r0 + wob) * step(0.001, uFill);
-    float lip = exp(-pow((r0 + wob - uFill + 0.1) * 7.0, 2.0)) * step(uFill, 7.5) * smoothstep(0.0, 0.3, uFill);
+    float lip = exp(-pow((r0 + wob - uFill + 0.1) * 7.0, 2.0)) * step(uFill, 8.5) * smoothstep(0.0, 0.3, uFill);
 
-    vec2 g = slope(p / uHalf * 0.5 + 0.5) * face;
-    g += normalize(p - TOUCH + 0.0001) * lip * 1.6;
-    vec3 n = normalize(vTurn * normalize(nl - vec3(g, 0.0) * 0.6));
-    float nv = clamp(dot(n, v), 0.0, 1.0);
-    float fresnel = 0.035 + 0.965 * pow(1.0 - nv, 5.0);
-    vec3 m = reflect(-v, n);
+    vec2 e = vec2(0.004, 0.0);
+    vec2 g = vec2(wave(q + e.xy, from) - wave(q - e.xy, from), wave(q + e.yx, from) - wave(q - e.yx, from)) / 0.008;
+    // What the mouse and the clicks stir up.
+    vec2 uv = p / uHalf * 0.5 + 0.5;
+    for (int i = 1; i < 3; i++) {
+      vec2 s = uCell * (float(i) * 1.5 - 0.3);
+      g += 0.5 * vec2(texture2D(uWaves, uv + vec2(s.x, 0.0)).x - texture2D(uWaves, uv - vec2(s.x, 0.0)).x,
+        texture2D(uWaves, uv + vec2(0.0, s.y)).x - texture2D(uWaves, uv - vec2(0.0, s.y)).x) / (0.086 * (float(i) * 1.5 - 0.3));
+    }
+    g += normalize(p - TOUCH + 0.0001) * lip;
+    vec3 n = normalize(nl - vec3(g, 0.0) * face * 1.05);
+    float nv = clamp(dot(n, -rd), 0.0, 1.0), fresnel = 0.04 + 0.96 * pow(1.0 - nv, 4.0);
+    vec3 mirror = room(vTurn * reflect(rd, n));
 
-    // What is behind it, bent by the waves. Red bends less than blue.
-    vec2 at = gl_FragCoord.xy / uScreen;
-    vec2 bend = (uLook * vec4(vTurn * vec3(g, 0.0), 0.0)).xy * vec2(uScreen.y / uScreen.x, 1.0) * -0.042 * uNear;
-    // The glass gets thicker towards the frame, like a lens.
-    vec2 thick = sign(p) * exp(-(uHalf - abs(p)) * 7.0);
-    bend += thick * vec2(uScreen.y / uScreen.x, 1.0) * -0.022 * uNear;
-    vec3 world = vec3(texture2D(uView, at + bend * 0.93).r, texture2D(uView, at + bend).g, texture2D(uView, at + bend * 1.08).b);
-    float steep = length(g);
-    vec3 c = world * (1.0 - fresnel) * (0.92 + 0.35 * clamp(-g.y, -0.6, 1.0));
-    c += studio(m) * (fresnel * 0.75 + 0.05 * smoothstep(0.03, 0.8, steep));
-    c += film(nv * 1.4 + g.x * 0.5 + g.y * 0.35) * vec3(0.55, 0.6, 1.0) * (fresnel * 0.04 + 0.045 * smoothstep(0.06, 0.9, steep));
-    // Crests catch the light of the line.
-    vec3 to = vec3(uTouch.xy, uTouch.z + 0.75) - vLocal;
-    float shine = pow(max(dot(normalize(vTurn * normalize(to)), m), 0.0), 60.0);
-    c += vec3(0.62, 0.84, 1.0) * shine * uPower * 0.3 / (1.0 + dot(to, to) * 0.35);
-    c += vec3(0.5, 0.78, 1.0) * uPower * (exp(-r * r * 26.0) * 1.7 + exp(-r * 2.6) * 0.16);
-    c = mix(studio(reflect(-v, normalize(vTurn * nl))) * fresnel, c, full);
-    c += vec3(0.6, 0.86, 1.0) * lip * 1.7;
+    // Another hour of the day washes in, in a ring that runs out from the touch.
+    float rw = length(p - uWash.xy) + (textureLod(uNoise, p * 0.05, 0.0).y - 0.5) * 1.3;
+    float m = smoothstep(uWash.z + 0.12, uWash.z - 0.5, rw);
+    vec3 c = vec3(0.0), at3 = vLocal / SCALE;
+    if (uDeep < 0.999) c = vec3(dream(at3, refract(rd, n, 1.0 / 1.22), m).r, dream(at3, refract(rd, n, 1.0 / 1.255), m).g, dream(at3, refract(rd, n, 1.0 / 1.29), m).b);
+    if (uDeep > 0.001) {
+      vec2 bend = (uLook * vec4(vTurn * vec3(g, 0.0), 0.0)).xy * vec2(uScreen.y / uScreen.x, 1.0) * -0.03 * uNear;
+      c = mix(c, texture2D(uView, gl_FragCoord.xy / uScreen + bend).rgb, uDeep);
+    }
+    c *= mix(1.0, 0.55, exp(-edge * 9.0));
+    c += mirror * fresnel * 1.1 + (0.5 + 0.5 * cos(6.2832 * ((nv * 1.4 + g.x * 0.6 + g.y * 0.4) * 1.35 + vec3(0.02, 0.3, 0.62)))) * vec3(0.6, 0.6, 1.0) * (fresnel * 0.5 + 0.05 * min(length(g), 2.0));
+    float r = length(q - from);
+    c += vec3(0.6, 0.85, 1.0) * uPower * (exp(-r * r * 180.0) * 3.2 + exp(-r * 4.5) * 0.28);
+    c += vec3(0.6, 0.85, 1.0) * pow(max(dot(n, normalize(vec3(-0.3, 0.45, 0.85))), 0.0), 90.0) * 0.35;
+    c += tone(m, vec3(0.5, 0.75, 1.0), vec3(1.0, 0.45, 0.3), vec3(0.4, 1.0, 0.8)) * exp(-pow((rw - uWash.z + 0.2) * 9.0, 2.0)) * smoothstep(0.0, 0.4, uWash.z) * smoothstep(9.5, 5.0, uWash.z);
+    c = mix(mirror * fresnel, c, full) + vec3(0.6, 0.86, 1.0) * lip * 1.7;
 
-    // The frame: thick, clear glass, with light running in it.
-    vec3 hard = normalize(vTurn * nl);
-    vec3 ms = reflect(-v, hard);
-    float fs = 0.06 + 0.94 * pow(1.0 - clamp(dot(hard, v), 0.0, 1.0), 3.0);
-    float layers = 0.6 + 0.4 * smoothstep(0.35, 0.65, fract((vLocal.z + 0.17) * 9.0));
-    vec3 side = studio(ms) * (0.22 + 0.9 * fs) + uShine * (0.22 + 0.7 * smoothstep(-0.17, 0.17, -vLocal.z)) * layers + vec3(0.02, 0.07, 0.22);
-    float border = face * smoothstep(0.1, 0.075, edge);
-    vec3 frame = mix(side, c * 0.75 + side * 0.4, face);
-    c = mix(mix(side, c, face), frame, border);
-    vec3 light = mix(vec3(0.5, 0.78, 1.0), uShine * 2.2 + 0.25, 0.45);
-    float bevel = smoothstep(0.0, 0.5, 1.0 - max(abs(nl.x), max(abs(nl.y), abs(nl.z)))) * 2.2;
-    float hair = face * smoothstep(0.06, 0.035, edge);
-    c += light * (bevel * 1.6 + hair * 0.9) * drawn + vec3(0.7, 0.9, 1.0) * head * (bevel + hair + 0.25 * border + (1.0 - face) * 0.6) * 5.0;
-    float there = clamp(max(max(full * face, drawn * (1.0 - face * (1.0 - border))), max(lip, head * 0.7)), 0.0, 1.0);
-    gl_FragColor = vec4(max(c, 0.0), there);
+    // The frame: thick, clear glass.
+    vec3 side = mirror * (0.25 + 0.75 * fresnel) + vec3(0.0175, 0.077, 0.28) + vec3(0.21, 0.287, 0.35) * pow(1.0 - abs(nl.z), 2.0);
+    c = mix(side, c, face);
+    float hair = exp(-abs(edge - 0.05) * 140.0) * face;
+    c += vec3(0.6, 0.85, 1.0) * hair * 0.55 * drawn + vec3(0.7, 0.9, 1.0) * head * (hair + (1.0 - face) * 0.45) * 5.0;
+    float there = clamp(max(max(full * face, drawn * max(1.0 - face, hair)), max(lip * face, head * (1.0 - face))), 0.0, 1.0);
+    gl_FragColor = vec4(max(c, 0.0) * GAIN, there);
   }
 `
 const water = /* glsl */ `
   ${around}
-  uniform sampler2D uView;
   uniform sampler2D uNoise;
-  uniform mat4 uCamera;
   uniform mat4 uDoor;
   uniform mat4 uUndoor;
   uniform vec2 uHalf;
@@ -187,6 +215,7 @@ const water = /* glsl */ `
   uniform float uPower;
   uniform vec4 uRing;
   varying vec3 vWorld;
+  ${dream}
   ${studio}
   void main() {
     vec3 v = cameraPosition - vWorld;
@@ -202,7 +231,7 @@ const water = /* glsl */ `
       + vec2(textureLod(uNoise, b + e.xy, lod + 1.0).y - textureLod(uNoise, b - e.xy, lod + 1.0).y, textureLod(uNoise, b + e.yx, lod + 1.0).y - textureLod(uNoise, b - e.yx, lod + 1.0).y) * 0.32;
     // Rings run out from the door.
     vec3 lw = (uUndoor * vec4(vWorld, 1.0)).xyz;
-    float away = length(max(abs(lw.xz) - vec2(uHalf.x, 0.17), 0.0));
+    float away = length(max(abs(lw.xz) - vec2(uHalf.x, DEEP), 0.0));
     vec2 out2 = normalize(p - uDoor[3].xz);
     float ring = sin(away * 9.0 - t * 2.6) * exp(-away * 0.75) * 0.035 * smoothstep(0.0, 1.0, uDraw);
     float d2 = away - uRing.x;
@@ -219,17 +248,15 @@ const water = /* glsl */ `
       vec3 r = reflect(-v, normalize(n + vec3(0.0, 0.0, k * (0.006 + away * 0.004))));
       r.y = abs(r.y) + 0.001;
       vec3 o = (uUndoor * vec4(vWorld, 1.0)).xyz, d = mat3(uUndoor) * r;
-      float s = ((d.z < 0.0 ? 0.17 : -0.17) - o.z) / d.z;
+      float s = ((d.z < 0.0 ? DEEP : -DEEP) - o.z) / d.z;
       if (s > 0.0) {
         vec3 q = o + d * s;
         vec2 far2 = abs(q.xy) - uHalf;
         float outside = max(far2.x, far2.y);
         float rim = exp(-abs(outside + 0.05) * 22.0) * step(outside, 0.12) * smoothstep(uDraw + 0.01, uDraw - 0.01, around(q.xy, uHalf));
         float shown = smoothstep(uFill, uFill - 0.3, length(q.xy - TOUCH)) * step(0.001, uFill);
-        if (outside < 0.0 && d.z < 0.0) {
-          vec4 on = uCamera * uDoor * vec4(q, 1.0);
-          back += texture2D(uView, clamp(on.xy / on.w * 0.5 + 0.5, 0.0, 1.0)).rgb * shown;
-        }
+        // One look is enough for the picture: the water draws it out by itself.
+        if (i == 1 && outside < -0.1 && d.z < 0.0) back += 3.0 * GAIN * shown * dream(q / SCALE, normalize(vec3(d.xy * 0.8, d.z)), smoothstep(uWash.z + 0.12, uWash.z - 0.5, length(q.xy - uWash.xy)));
         back += (uShine * 1.5 + vec3(0.2, 0.36, 0.55)) * rim + uShine * exp(-max(outside, 0.0) * 1.7) * 0.05 * shown;
       }
     }
@@ -249,9 +276,30 @@ const water = /* glsl */ `
     float front = smoothstep(-0.2, 0.6, lw.z);
     float beam = exp(-pow(max(abs(lw.x) - uHalf.x * 0.7, 0.0) / (0.5 + max(lw.z, 0.0) * 0.32), 2.0)) * exp(-max(lw.z, 0.0) * 0.27);
     float glitter = 0.35 + 2.2 * pow(clamp(0.5 + (g.y + g.x * 0.5) * 7.0, 0.0, 1.0), 3.0);
-    c += uShine * beam * front * glitter * 0.16 + uShine * exp(-away * 0.9) * 0.035 * uDraw;
+    c += uShine * beam * front * glitter * 0.3 + vec3(0.01, 0.045, 0.17) * glitter * exp(-away * 0.22) * 0.22 + uShine * exp(-away * 0.9) * 0.035 * uDraw;
     float alpha = smoothstep(46.0, 15.0, far) * smoothstep(26.0, 9.0, abs(p.x - 2.0));
     gl_FragColor = vec4(max(c, 0.0), alpha);
+  }
+`
+const night = /* glsl */ `
+  uniform vec3 uShine;
+  uniform float uShow;
+  uniform float uTime;
+  varying vec2 vUv;
+  float grain(vec3 p) { p = fract(p * 0.3183099 + 0.1) * 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+  void main() {
+    float r = length(vUv);
+    vec3 c = (uShine * 0.42 + vec3(0.002, 0.01, 0.05)) * pow(max(1.0 - r, 0.0), 2.1);
+    // Small blue stars, brighter near the door.
+    vec2 f = vUv * vec2(17.0, 13.0);
+    for (int i = 0; i < 3; i++) {
+      float s = 1.1 + float(i) * 0.85;
+      vec2 q = f / s, id = floor(q);
+      float a = grain(vec3(id, float(i) + 3.0)), b = grain(vec3(id, float(i) + 9.0)), k = grain(vec3(id, float(i) + 17.0));
+      float w = 0.011 + k * k * k * 0.02;
+      c += vec3(0.12, 0.3, 1.0) * step(0.55, a) * smoothstep(w, w * 0.3, length((fract(q) - 0.2 - 0.6 * vec2(a, b)) * s)) * (0.35 + 1.6 * k * k) * (0.4 + 1.6 * exp(-r * r * 4.0)) * (0.8 + 0.2 * sin(uTime * 1.2 + a * 60.0));
+    }
+    gl_FragColor = vec4(c * uShow * smoothstep(1.0, 0.8, max(abs(vUv.x), abs(vUv.y))), 1.0);
   }
 `
 const inside = /* glsl */ `
@@ -301,16 +349,16 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     const half = new Vector2(WIDE / 2, TALL / 2)
     const shared = {
       uView: { value: valley.view.texture }, uNoise: valley.uniforms.uNoise, uTime: { value: 0 }, uDraw: { value: 0 }, uFill: { value: 0 }, uPower: { value: 0 },
-      uShine: { value: new Color() }, uHalf: { value: half }, uDoor: { value: door }, uLook: { value: new Matrix4() },
+      uShine: { value: new Color() }, uHalf: { value: half }, uHours: { value: new Vector2() }, uWash: valley.uniforms.uWash, uDoor: { value: door }, uLook: { value: new Matrix4() },
     }
-    const slab = new Mesh(new RoundedBoxGeometry(WIDE, TALL, THICK, 5, 0.07), new ShaderMaterial({
-      uniforms: { ...shared, uWaves: { value: liquid.texture }, uScreen: { value: new Vector2() }, uCell: { value: new Vector2(liquid.cell / WIDE, liquid.cell / TALL) }, uTouch: { value: new Vector3(HERO.touch[0], HERO.touch[1], FRONT) }, uNear: { value: 1 } },
+    const slab = new Mesh(new RoundedBoxGeometry(WIDE, TALL, THICK, 10, 0.255), new ShaderMaterial({
+      uniforms: { ...shared, uWaves: { value: liquid.texture }, uScreen: { value: new Vector2() }, uCell: { value: new Vector2(liquid.cell / WIDE, liquid.cell / TALL) }, uTouch: { value: new Vector3(HERO.touch[0], HERO.touch[1], FRONT) }, uNear: { value: 1 }, uDeep: { value: 0 }, uEye: { value: new Vector3() } },
       vertexShader: localVertex, fragmentShader: glass, transparent: true,
     }))
     slab.applyMatrix4(door)
     slab.renderOrder = -0.2
     const floor = new Mesh(new PlaneGeometry(64, 60).rotateX(-Math.PI / 2), new ShaderMaterial({
-      uniforms: { ...shared, uUndoor: { value: undoor }, uCamera: { value: new Matrix4() }, uLineA: { value: new Vector3() }, uLineB: { value: new Vector3() }, uRing: { value: new Vector4() } },
+      uniforms: { ...shared, uUndoor: { value: undoor }, uLineA: { value: new Vector3() }, uLineB: { value: new Vector3() }, uRing: { value: new Vector4() } },
       vertexShader: 'varying vec3 vWorld; void main() { vec4 world = modelMatrix * vec4(position, 1.0); vWorld = world.xyz; gl_Position = projectionMatrix * viewMatrix * world; }',
       fragmentShader: water, transparent: true, depthWrite: false,
     }))
@@ -328,7 +376,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     const air = new Mesh(new PlaneGeometry(34, 26), new ShaderMaterial({
       uniforms: { ...shared, uShow: { value: 1 } }, transparent: true, depthWrite: false, blending: AdditiveBlending,
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'uniform vec3 uShine; uniform float uShow; varying vec2 vUv; void main() { float r = length(vUv); gl_FragColor = vec4((uShine * 0.5 + vec3(0.004, 0.012, 0.05)) * uShow * pow(max(1.0 - r, 0.0), 2.4), 1.0); }',
+      fragmentShader: night,
     }))
     air.position.set(HERO.at[0], HERO.at[1] + 0.3, -9)
     air.renderOrder = -0.6
@@ -340,7 +388,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     things.valley.dispose()
     things.liquid.dispose()
   }, [things])
-  const state = useRef({ age: 0, again: ride.again, idle: 99, down: false, held: 0, flash: 0, ring: 99, ringPower: 0, beat: 0, here: false, quick: 3, over: false, dot: new Vector3(), start: new Vector2() })
+  const state = useRef({ age: 0, again: ride.again, idle: 99, down: false, held: 0, flash: 0, ring: 99, ringPower: 0, here: false, quick: 3, over: false, dot: new Vector3(), start: new Vector2() })
   const tools = useMemo(() => ({ pointer: new Vector2(), hand: new Vector2(), last: new Vector2(), goal: new Vector3(), way: new Vector3(), spot: new Vector3(), eye: new Vector3(), ahead: new Vector3(), base: new Vector3(), rect: [0, 0, 1, 1] }), [])
 
   useEffect(() => {
@@ -436,11 +484,11 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       tools.hand.set(tools.spot.x, tools.spot.y)
       // The dot hangs just in front of the glass. Beside the door it stays as far away as the edge of the door,
       // and over the water it comes nearer, so that it never sinks.
-      let far = (0.2 - tools.eye.z) / tools.way.z
+      let far = (HERO.dot - tools.eye.z) / tools.way.z
       const x = tools.eye.x + tools.way.x * far, edge = MathUtils.clamp(x, -WIDE / 2, WIDE / 2 + 0.8)
       if (x !== edge) {
         tools.ahead.set(0, 0, -1).transformDirection(camera.matrixWorld).transformDirection(undoor)
-        const deep = (edge - tools.eye.x) * tools.ahead.x + (tools.eye.y + tools.way.y * far - tools.eye.y) * tools.ahead.y + (0.2 - tools.eye.z) * tools.ahead.z
+        const deep = (edge - tools.eye.x) * tools.ahead.x + (tools.eye.y + tools.way.y * far - tools.eye.y) * tools.ahead.y + (HERO.dot - tools.eye.z) * tools.ahead.z
         far = deep / tools.way.dot(tools.ahead)
       }
       if (tools.way.y < 0) far = Math.min(far, (0.22 - TALL / 2 - tools.eye.y) / tools.way.y)
@@ -466,7 +514,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       // Then it follows the mouse, wherever that goes. Without a mouse it waits on the glass.
       const follow = s.here && s.age > FILL + 0.35 && u < 0.05
       if (follow) tools.goal.copy(s.dot)
-      else tools.goal.set(HERO.touch[0] + Math.sin(s.age * 0.5) * 0.12, HERO.touch[1] + Math.cos(s.age * 0.37) * 0.16, 0.2)
+      else tools.goal.set(HERO.touch[0] + Math.sin(s.age * 0.5) * 0.12, HERO.touch[1] + Math.cos(s.age * 0.37) * 0.16, HERO.dot)
       tools.goal.applyMatrix4(door).sub(tools.spot.set(...HERO.core)).multiplyScalar(stay)
       s.quick = MathUtils.damp(s.quick, follow ? 14 : s.age < FILL + 0.6 ? 9 : 3, 6, dt)
       ride.lead.lerp(tools.goal, 1 - Math.exp(-s.quick * dt))
@@ -476,12 +524,6 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     ;(slab.material as ShaderMaterial).uniforms.uTouch.value.set(tipX, tipY, FRONT)
 
     if (!still) {
-      // The line keeps the glass moving, like a finger on a drum.
-      s.beat -= dt
-      if (s.beat < 0 && s.age > FILL + 0.2 && u < 0.4) {
-        s.beat = 1.1
-        if (Math.abs(tipX) < WIDE / 2 && Math.abs(tipY) < TALL / 2) liquid.drop(tipX, tipY, 0.1, -0.07, true)
-      }
       if (before < TOUCH && s.age >= TOUCH) s.flash = 0.5
       if (before < FILL && s.age >= FILL) {
         s.flash = 1.6
@@ -508,6 +550,8 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     shared.uPower.value = still ? 1 : ease(s.age, 0.5, TOUCH) * (0.85 + 0.08 * Math.sin(s.age * 2.1)) + s.flash
     shared.uDraw.value = still ? 1.2 : Math.min(draw, 1) + ease(s.age, BUILT, BUILT + 0.5) * 0.2
     shared.uFill.value = still ? 20 : Math.max(s.age - FILL, 0) ** 1.5 * 3.6
+    valley.tick(still ? 0 : dt)
+    shared.uHours.value.set(valley.hour, valley.next)
     valley.rise = still ? 1 : 1 - (1 - MathUtils.clamp((s.age - FILL - 0.1) / 4.6, 0, 1)) ** 2.6
     valley.shine(shared.uShine.value).multiplyScalar(Math.min(shared.uFill.value / 5, 1))
 
@@ -535,19 +579,23 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
         rect[3] = Math.max(rect[3], y)
       }
     }
-    if (shared.uFill.value > 0 || through) {
+    // At rest the glass shows its own picture. On the way in, that becomes the valley.
+    // It is also drawn once at the start, so the graphics card is ready for it.
+    const deep = still ? 0 : ease(u, 0.05, 0.24)
+    if (deep > 0 || through || s.age < 0.3) {
       const room = through ? 0 : 0.04
-      valley.draw(gl, lens, still ? 0 : dt, few || light ? 0.5 : through ? 0.55 : 0.62, [rect[0] - room, rect[1] - room, rect[2] + room, rect[3] + room])
+      valley.draw(gl, lens, still ? 0 : dt, few || light ? 0.5 : 0.55, [rect[0] - room, rect[1] - room, rect[2] + room, rect[3] + room])
     }
 
     const own = (slab.material as ShaderMaterial).uniforms
     gl.getDrawingBufferSize(own.uScreen.value)
     motes.uniforms.uScale.value = own.uScreen.value.y * 1.2
     // Close to the glass the waves would tear the picture apart.
+    own.uDeep.value = deep
+    own.uEye.value.copy(tools.eye)
     own.uNear.value = ease(tools.eye.z, 0.2, 4)
     shared.uLook.value.copy(camera.matrixWorldInverse)
     const wet = (floor.material as ShaderMaterial).uniforms
-    wet.uCamera.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     wet.uLineB.value.copy(ride.tip)
     wet.uLineA.value.set(...HERO.from)
     wet.uRing.value.set(s.ring * 3.4, s.ringPower * Math.exp(-s.ring * 0.9), 0, 0)

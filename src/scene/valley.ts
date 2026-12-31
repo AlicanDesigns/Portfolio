@@ -8,7 +8,7 @@ import { Color, DataTexture, FloatType, HalfFloatType, LinearFilter, LinearMipma
 export type Hour = { zenith: string; high: string; horizon: string; sun: string; mist: string; lines: string; stone: string; size: number; aurora: number }
 export const HOURS: Hour[] = [
   // First light: ice blue, with a white sun.
-  { zenith: '#01040f', high: '#062066', horizon: '#3f86f0', sun: '#ffe9cf', mist: '#12409c', lines: '#6fc2ff', stone: '#050d22', size: 0.052, aurora: 0 },
+  { zenith: '#02030f', high: '#1a0f52', horizon: '#3f74ea', sun: '#fff2ea', mist: '#12409c', lines: '#7fb0ff', stone: '#050a1e', size: 0.052, aurora: 0 },
   // Dusk: a huge scarlet sun.
   { zenith: '#07010c', high: '#40071f', horizon: '#d63a1e', sun: '#ff2a10', mist: '#6d0f24', lines: '#ff7a5a', stone: '#160309', size: 0.105, aurora: 0 },
   // Deep night: a small moon, and the northern lights.
@@ -251,7 +251,7 @@ export class Valley {
   private flat = new OrthographicCamera(-1, 1, 1, -1, 0, 1)
   private noise: DataTexture
   private material: ShaderMaterial
-  private hour = 0
+  hour = 0
   private washing = 99
   private size = new Vector2()
   constructor(few: boolean, door: Matrix4) {
@@ -310,13 +310,18 @@ export class Valley {
     const u = this.uniforms, k = MathUtils.clamp(u.uWash.value.z / 6, 0, 1)
     return target.copy(u.uMist.value[0]).lerp(u.uMist.value[1], k).multiplyScalar(this.rise)
   }
+  get next() {
+    return (this.hour + 1) % HOURS.length
+  }
+  /** Lets the new hour spread. */
+  tick(dt: number) {
+    if (this.washing > 90) return
+    this.washing += dt
+    this.uniforms.uWash.value.z = this.washing * 3.1 + this.washing ** 2 * 1.4
+    if (this.uniforms.uWash.value.z > 12) this.settle()
+  }
   /** Draws the part of the screen where it can be seen: left, bottom, right, top, from 0 to 1. */
   draw(gl: WebGLRenderer, camera: PerspectiveCamera, dt: number, share: number, [x0, y0, x1, y1]: number[]) {
-    if (this.washing < 90) {
-      this.washing += dt
-      this.uniforms.uWash.value.z = this.washing * 3.1 + this.washing ** 2 * 1.4
-      if (this.uniforms.uWash.value.z > 11) this.settle()
-    }
     gl.getDrawingBufferSize(this.size)
     const width = Math.max(Math.round(this.size.x * share), 4), height = Math.max(Math.round(this.size.y * share), 4)
     if (this.view.width !== width || this.view.height !== height) this.view.setSize(width, height)

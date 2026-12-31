@@ -171,7 +171,7 @@ export function GuideLine({ still }: { still: boolean }) {
     const [inAt, ringAt] = [new Stretch('clientsIn', 'ring').from, new Stretch('clientsIn', 'ring').to]
     const uArrive = { value: inAt }
     const plain = { uBirth: { value: -200 }, uSlim: { value: 0 }, uStrand: { value: new Vector2() }, uGone: { value: -200 } }
-    const hero = { uBirth: { value: birth }, uSlim: { value: 0.017 }, uStrand: { value: new Vector2() }, uGone: { value: -200 } }
+    const hero = { uBirth: { value: birth }, uSlim: { value: 0.004 }, uStrand: { value: new Vector2() }, uGone: { value: -200 } }
     const strands = [0, 2.1, 4.4].map((phase, i) => {
       const stretch = new Stretch(0, 'core')
       const uniforms = {

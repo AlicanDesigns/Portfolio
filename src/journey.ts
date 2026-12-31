@@ -59,18 +59,23 @@ const LOGO_CORNERS = [
 ]
 export const LOGO: Point[] = LOGO_CORNERS.map(([x, y]) => [5.4 + (x - 464) * 0.0155, 17.6 - (y - 494) * 0.0155, -720])
 
-const HERO_AT: Point = [2.22, 0.62, -4]
-const HERO_TURN = -0.51
+const HERO_AT: Point = [2.42, 0.6, -4]
+const HERO_TURN = 0.22
+const HERO_THICK = 0.58
+/** The dot of light hangs just in front of the glass. */
+const HERO_DOT = HERO_THICK / 2 + 0.03
 /** Where on the door the line touches it, from its middle. */
-const HERO_TOUCH = [-1.45, -0.5] as const
+const HERO_TOUCH = [-1.29, -1.04] as const
 /** The hero, a door: its middle, how far it is turned, its size, where the line touches it, and where that comes from. */
 export const HERO = {
   at: HERO_AT,
   turn: HERO_TURN,
-  door: [5, 8.6] as [number, number],
+  door: [5.9, 9.72] as [number, number],
+  thick: HERO_THICK,
+  dot: HERO_DOT,
   touch: HERO_TOUCH,
-  core: [HERO_AT[0] + HERO_TOUCH[0] * Math.cos(HERO_TURN) + 0.2 * Math.sin(HERO_TURN), HERO_AT[1] + HERO_TOUCH[1], HERO_AT[2] - HERO_TOUCH[0] * Math.sin(HERO_TURN) + 0.2 * Math.cos(HERO_TURN)] as Point,
-  from: [-9, 3.7, -4.2] as Point,
+  core: [HERO_AT[0] + HERO_TOUCH[0] * Math.cos(HERO_TURN) + HERO_DOT * Math.sin(HERO_TURN), HERO_AT[1] + HERO_TOUCH[1], HERO_AT[2] - HERO_TOUCH[0] * Math.sin(HERO_TURN) + HERO_DOT * Math.cos(HERO_TURN)] as Point,
+  from: [-9, 2.75, -2.2] as Point,
 }
 
 /** Wooden power poles in the PGE scene, by the top of the pole. */
@@ -123,7 +128,7 @@ function addStraight(list: Point[], corner: number) {
 }
 
 // It comes from the dark on the left, over the water, and touches the door.
-add([-46, 15, -22], [-24, 8.2, -10], HERO.from, [-3.4, 1.9, -2.7], [-0.2, 0.75, -2.75], HERO.core)
+add([-46, 15, -22], [-24, 8.2, -10], HERO.from, [-3.4, 1.1, -1.9], [-0.4, 0.16, -2.4], HERO.core)
 mark('core')
 // From there it leads down into the valley.
 add(
