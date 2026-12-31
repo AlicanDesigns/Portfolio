@@ -28,7 +28,6 @@ const onLine = (index: number) => line.getPoint(index / (line.points.length - 1)
 type Lamp = { at: number[]; color: string; power: number; reach: number }
 const lamp = (at: number[], color: string, power: number, reach: number): Lamp => ({ at, color, power, reach })
 const LAMPS: Lamp[][] = [
-  // The hero's door brings its own light.
   [lamp([-5, 5, 6], '#5fa8ff', 45, 22), lamp([10, -3, 5], '#ff4f9a', 60, 22), lamp([3, -8, 6], '#8a5cff', 40, 22)],
   [5, 7, 8].map((i) => lamp(onLine(i), '#2f9dff', 55, 16)),
   [lamp([-10, -20, -112], '#ffb35c', 160, 30), lamp([12, -20, -114], '#ffb35c', 160, 30), lamp([4, -14, -96], '#9fd0ff', 80, 26)],
@@ -47,15 +46,9 @@ const bend = /* glsl */ `
   uniform float uWave;
   uniform float uPluck;
   uniform vec2 uVoice;
-  uniform vec3 uLead;
   uniform float uTip;
   uniform float uBirth;
-  uniform vec2 uStrand;
   vec3 bend(vec3 p, float along) {
-    p += uLead * smoothstep(9.0 + 0.7 * length(uLead), 0.0, uTip - along);
-    // Fine threads that wind around the line of the hero and join it at the end.
-    float loose = uStrand.y * (1.0 - smoothstep(uBirth - 6.0, uBirth - 0.4, along)) * (0.7 + 0.5 * sin(along * 0.31 + uStrand.x));
-    p.yz += vec2(cos(along * 0.62 - uTime * 0.7 + uStrand.x), sin(along * 0.62 - uTime * 0.7 + uStrand.x)) * loose;
     float speech = 0.55 + 0.45 * sin(uTime * 1.3 + p.x * 0.35) * sin(uTime * 0.7);
     float envelope = smoothstep(14.0, 6.0, p.x) * smoothstep(-13.0, -5.0, p.x);
     p.y += uWave * envelope * speech * (0.5 * sin(p.x * 2.3 + uTime * 3.1) + 0.34 * sin(p.x * 4.1 - uTime * 4.3) + 0.2 * sin(p.x * 7.3 + uTime * 6.0));
@@ -71,7 +64,6 @@ const bend = /* glsl */ `
 `
 function bendTip() {
   const p = ride.tip
-  p.add(ride.lead)
   if (ride.u > CHAT - 0.05 && ride.u < APOLLO - 0.1 && p.z > -429 && p.z < -427) {
     const t = clock.value
     const speech = 0.55 + 0.45 * Math.sin(t * 1.3 + p.x * 0.35) * Math.sin(t * 0.7)
@@ -106,7 +98,6 @@ const coreShader = /* glsl */ `
   uniform float uTime;
   uniform vec3 uColor;
   uniform float uBirth;
-  uniform vec2 uStrand;
   varying float vAlong;
   varying float vDist;
   void main() {
@@ -116,7 +107,7 @@ const coreShader = /* glsl */ `
     float pulse = pow(0.5 + 0.5 * sin(vAlong * 1.7 - uTime * 1.6), 12.0);
     vec3 color = uColor * (5.0 + pulse * 5.0) + vec3(1.6 + nearTip * 5.0);
     // The hero's line comes out of the dark.
-    color *= mix(0.09, 1.0, pow(smoothstep(uBirth - 24.0, uBirth, vAlong), 1.6)) * (uStrand.y > 0.0 ? 0.17 : 1.0);
+    color *= mix(0.09, 1.0, pow(smoothstep(uBirth - 24.0, uBirth, vAlong), 1.6));
     gl_FragColor = vec4(color, (1.0 - smoothstep(55.0, 120.0, vDist)) * smoothstep(uGone - 3.0, uGone, vAlong));
   }
 `
@@ -158,7 +149,7 @@ const flareShader = /* glsl */ `
 `
 
 export function GuideLine({ still }: { still: boolean }) {
-  const { pieces, strands, flare, uArrive, ringAt, uTip, uPluck, uVoice } = useMemo(() => {
+  const { pieces, flare, uArrive, ringAt, uTip, uPluck, uVoice } = useMemo(() => {
     // All pieces share these values, so they always move together.
     const uTip = { value: 0 }
     const uPluck = { value: 0 }
@@ -170,20 +161,9 @@ export function GuideLine({ still }: { still: boolean }) {
     // The way to the ring below the clients' sculpture goes dark when the ring is closed.
     const [inAt, ringAt] = [new Stretch('clientsIn', 'ring').from, new Stretch('clientsIn', 'ring').to]
     const uArrive = { value: inAt }
-    const plain = { uBirth: { value: -200 }, uSlim: { value: 0 }, uStrand: { value: new Vector2() }, uGone: { value: -200 } }
-    const hero = { uBirth: { value: birth }, uSlim: { value: 0.004 }, uStrand: { value: new Vector2() }, uGone: { value: -200 } }
-    const strands = [0, 2.1, 4.4].map((phase, i) => {
-      const stretch = new Stretch(0, 'core')
-      const uniforms = {
-        ...hero, uTip, uTime: clock, uColor, uLead: { value: ride.lead }, uPluck: { value: 0 }, uVoice: { value: new Vector2() }, uWave: { value: 0 },
-        uSlim: { value: 0 }, uStrand: { value: new Vector2(phase, 0.17 + i * 0.09) }, uFrom: { value: stretch.from }, uTo: { value: stretch.to },
-      }
-      const mesh = new Mesh(new TubeGeometry(stretch, 500, 0.011, 6, false), new ShaderMaterial({ uniforms, vertexShader, fragmentShader: coreShader, transparent: true }))
-      mesh.frustumCulled = false
-      return mesh
-    })
+    const plain = { uBirth: { value: -200 }, uSlim: { value: 0 }, uGone: { value: -200 } }
+    const hero = { uBirth: { value: birth }, uSlim: { value: 0.004 }, uGone: { value: -200 } }
     return {
-      strands,
       uArrive,
       ringAt: [inAt, ringAt],
       uTip,
@@ -198,7 +178,6 @@ export function GuideLine({ still }: { still: boolean }) {
           uTip,
           uTime: clock,
           uColor,
-          uLead: { value: ride.lead },
           uPluck: from === 'stringIn' ? uPluck : { value: 0 },
           uVoice: from === 'stringOut' ? uVoice : { value: new Vector2() },
           uWave: { value: from === 'waveIn' ? 1 : 0 },
@@ -241,8 +220,6 @@ export function GuideLine({ still }: { still: boolean }) {
     tipLight.current.position.copy(ride.tip).z += 1.2
     for (const { first, last, core, halo } of pieces) core.visible = halo.visible = ride.u > first && ride.u < last
 
-    for (const strand of strands) strand.visible = ride.u < 1
-
     // Lamps dim, move and come back while the picture is rippling between chapters.
     const chapter = MathUtils.clamp(Math.floor(ride.u + 0.02), 0, LAMPS.length - 1)
     const edge = Math.abs(ride.u + 0.02 - Math.round(ride.u + 0.02))
@@ -265,11 +242,6 @@ export function GuideLine({ still }: { still: boolean }) {
           <primitive object={halo} frustumCulled={false} />
         </group>
       ))}
-      <group userData={{ warmUp: true }}>
-        {strands.map((strand, i) => (
-          <primitive key={i} object={strand} />
-        ))}
-      </group>
       <group ref={tip}>
         <mesh>
           <sphereGeometry args={[0.06, 16, 16]} />

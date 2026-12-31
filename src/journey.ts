@@ -1,4 +1,5 @@
 import { CatmullRomCurve3, Curve, MathUtils, Vector3 } from 'three'
+import { lineAt, wayAt } from './wave'
 
 // Everything that shapes the ride lives here: where the line goes, where the
 // camera goes, and when. Time is counted in chapters: 2.5 is halfway through
@@ -10,8 +11,8 @@ export const FLIGHT = 1
 export const PGE = 2
 /** Where the dive ends. One scroll plays all of it: see App. */
 export const LANDING = 2.3
-/** When the clouds of the planet in the mirror have opened, and the valley of the first project lies below. */
-export const OUT = 1.34
+/** When the last thread of the hero's wave has gone dark, but for the line. */
+export const OUT = 1.3
 export const SHOP = 3
 export const SPE = 4
 export const CHAT = 5
@@ -60,27 +61,6 @@ const LOGO_CORNERS = [
   [184, 775], [511, 775], [467, 695], [323, 695], [511, 373], [606, 537], [514, 537], [558, 614], [744, 614], [511, 213], [184, 775],
 ]
 export const LOGO: Point[] = LOGO_CORNERS.map(([x, y]) => [5.4 + (x - 464) * 0.0155, 17.6 - (y - 494) * 0.0155, -720])
-
-const HERO_AT: Point = [2.55, 0.62, -4]
-const HERO_TURN = 0.22
-const HERO_THICK = 0.16
-/** The dot of light hangs just in front of the glass. */
-const HERO_DOT = HERO_THICK / 2 + 0.03
-/** Where on the door the line touches it, from its middle. */
-const HERO_TOUCH = [-0.86, -1.0] as const
-/** The hero, a mirror: its middle, how far it is turned, its size, where the line touches it, and where that comes from. */
-export const HERO = {
-  at: HERO_AT,
-  turn: HERO_TURN,
-  door: [4.75, 9.9] as [number, number],
-  /** Its corners are sharp: only as round as cut glass is. */
-  round: 0.03,
-  thick: HERO_THICK,
-  dot: HERO_DOT,
-  touch: HERO_TOUCH,
-  core: [HERO_AT[0] + HERO_TOUCH[0] * Math.cos(HERO_TURN) + HERO_DOT * Math.sin(HERO_TURN), HERO_AT[1] + HERO_TOUCH[1], HERO_AT[2] - HERO_TOUCH[0] * Math.sin(HERO_TURN) + HERO_DOT * Math.cos(HERO_TURN)] as Point,
-  from: [-9, 2.75, -2.2] as Point,
-}
 
 /** Wooden power poles in the PGE scene, by the top of the pole. */
 export const POLES: Point[] = [-26, -12, 2, 16, 30].map((x, i) => [x, -12.2, -119 - i * 3])
@@ -131,13 +111,13 @@ function addStraight(list: Point[], corner: number) {
   })
 }
 
-// It comes from the dark on the left, over the water, and touches the door.
-add([-46, 15, -22], [-24, 8.2, -10], HERO.from, [-3.4, 1.1, -1.9], [-0.4, 0.16, -2.4], HERO.core)
+// In the hero it is one of the threads of the wave, and runs through its tunnel.
+add(...[2, 9, 16, 23, 30, 37, 44, 51].map(lineAt))
 mark('core')
-// From there it goes up, and comes down from the sky to the first tower.
-add([2.6, 0.4, -6], [1.4, 4, -13], [-8, 17, -28], [-30, 34, -50], [-52, 34, -74])
+add(...[59, 67, 75, 83, 91, 99, 107, 115, 123].map(lineAt))
 mark('about')
-add([-55, 20, -96], [-43, 1, -112])
+// Out of the tunnel, and down to the first tower.
+add([-44, 1, -110])
 POLES.forEach((pole, i) => {
   add(pole)
   mark('pole' + i)
@@ -263,16 +243,10 @@ export function smoothKeys(keys: number[][]) {
 
 // [time, camera x y z, looking at x y z]
 const cameraKeys = smoothKeys([
-  // Up to the mirror, straight in front of it, and through the glass.
+  // Into the tunnel of the wave, and through it. It ends high over the valley, and the line runs down from there.
   [0, 0, 0, 11, 0, 0, 0],
-  [0.26, 2.1, 0.45, 4.4, 2.5, 0.55, -8],
-  [0.42, 2.5, 0.6, -3.2, 2.5, 0.6, -18],
-  [0.5, 2.5, 0.6, -6, 2.5, 0.6, -20],
-  // Now the flight to the planet fills the picture: see cosmos.ts. Meanwhile the camera goes to where
-  // that ends, high over the valley. It comes down behind the line, which strikes the first tower.
-  [0.8, 2.5, 0.6, -6, 2.5, 0.6, -20],
-  [0.82, -46, 17, -64, -29, -6, -119],
-  [1.1, -46, 16.5, -65, -29, -7, -119],
+  ...[[0.2, 24, 20], [0.36, 40, 16], [0.52, 56, 15], [0.68, 72, 15], [0.84, 88, 15], [1.0, 102, 15], [1.12, 111, 15]].map(([time, d, ahead]) => [time, ...wayAt(d).toArray(), ...wayAt(d + ahead).toArray()]),
+  [1.3, -42.5, 9.5, -70, -31, -3, -119],
   [1.5, -35, -1, -78, -23, -13, -119],
   [1.85, -20, -13, -84, -10, -15, -118],
   // PGE
@@ -369,7 +343,7 @@ export function cameraAt(u: number, position: Vector3, look: Vector3, narrow: bo
 // --- The bright tip of the line -------------------------------------------
 
 const tipAt = smoothKeys([
-    [0, along('core')], [0.6, along('core')], [1.12, along('about')], [1.52, along('pole0')], [1.6, along('pole0') + 2], [2.2, along('pole1') - 3], [2.3, along('pole1') - 1],
+    [0, along('core')], [0.36, along('core') + 3], [0.68, along('core') + 36], [1.0, along('about') - 7], [1.16, along('about') + 4], [1.5, along('pole0')], [1.6, along('pole0') + 2], [2.2, along('pole1') - 3], [2.3, along('pole1') - 1],
     [2.74, along('pole3') + 3], [2.88, along('pole4') - 1], [2.99, along('pole4')],
     [3.02, along('mapStart') + 30], [3.38, along('mapStart') + 72], [3.54, along('mapStart') + 75], [3.84, along('mapEnd') - 10], [4.04, along('mapEnd') + 34],
     [4.2, along('locoIn') + 1], [4.58, along('locoOut') - 9], [4.8, along('locoOut')], [5.0, along('waveIn') - 4], [5.24, along('waveIn') + 24], [5.8, along('waveOut')],
@@ -410,7 +384,7 @@ export function colourAt(u: number) {
 }
 
 // Every place is entered through something that belongs to the one before it:
-// - the line lights another world in the mirror of the hero, and runs on to the planet there. The ride follows it into the clouds, and below them the line strikes the first tower of PGE
+// - the ride goes through the tunnel of the hero's wave. Its threads go dark one by one, and the last one, the line, strikes the first tower of PGE
 // - the city goes dark until only the line is left, which swings round and becomes the first rail of the Shop Map
 // - a railway tunnel leads to the locomotive
 // - the headlight of the locomotive becomes the moon over the AI booking sea

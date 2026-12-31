@@ -140,8 +140,8 @@ function Ridges() {
         { z: -174, height: 21, color: '#113a55', seed: 9 },
       ].map((layer) => {
         const shape = new Shape()
-        shape.moveTo(-110, -20)
-        for (let x = -110; x <= 110; x += 1.5) {
+        shape.moveTo(-230, -20)
+        for (let x = -230; x <= 110; x += 1.5) {
           const s = layer.seed
           const rise = 0.5 + 0.24 * Math.sin(x * 0.06 + s) + 0.16 * Math.sin(x * 0.13 + s * 3) + 0.05 * Math.sin(x * 0.5 + s * 5) + 0.03 * Math.sin(x * 1.3 + s)
           // One tall, snow-capped peak on the far layer.

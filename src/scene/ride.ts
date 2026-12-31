@@ -18,8 +18,6 @@ export const ride = {
   drawn: 0,
   /** Where the bright end of the line is. */
   tip: new Vector3(),
-  /** In the hero the end of the line follows the mouse on the glass, this far. */
-  lead: new Vector3(),
   /** What the camera looks at, and so what is in focus. */
   look: new Vector3(),
   /** What is sharpest: the screens, when there are any. */

@@ -4,7 +4,7 @@ import { Environment, Lightformer, PerformanceMonitor } from '@react-three/drei'
 import { Bloom, EffectComposer, Noise, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { DepthOfFieldEffect, EffectPass, ToneMappingMode } from 'postprocessing'
 import { Color, MathUtils, PerspectiveCamera, Vector2, Vector3, Vector4 } from 'three'
-import { APOLLO, cameraAt, CHAT, CLIENT_AT, CLIENTS, darkAt, HERO, lampAt, PGE, QUOTE_GAP, quoteWeight, restAt, scroll, SHOP, SPE, THREAD, threadAt, threadShapes, threadSides, waterAt } from '../journey'
+import { APOLLO, cameraAt, CHAT, CLIENT_AT, CLIENTS, darkAt, lampAt, PGE, QUOTE_GAP, quoteWeight, restAt, scroll, SHOP, SPE, THREAD, threadAt, threadShapes, threadSides, waterAt } from '../journey'
 import { Apollo } from './Apollo'
 import { Atmosphere } from './Atmosphere'
 import { Clients } from './Clients'
@@ -15,6 +15,7 @@ import { Hero } from './Hero'
 import { LensEffect } from './lens'
 import { Locomotive } from './Locomotive'
 import { Pge } from './Pge'
+import { wayAt } from '../wave'
 import { ride } from './ride'
 import { Preload } from './screens'
 import { ShopMap } from './ShopMap'
@@ -31,7 +32,7 @@ const FOCUS: [number, number, Vector3][] = [
   [CLIENTS, 0, new Vector3(...CLIENT_AT)],
 ]
 
-const HERO_AT = new Vector3(...HERO.at)
+const HERO_AT = wayAt(40)
 
 const leanAt = (u: number) => Math.sin(u * Math.PI * 2) * MathUtils.lerp(0.07, 0.035, MathUtils.smoothstep(u, 1, 2))
 
@@ -65,7 +66,7 @@ function CameraRig({ still }: { still: boolean }) {
     ride.look.x += along
     ride.focus.copy(ride.look)
     ride.calm = quoteWeight(ride.u)
-    // The door in the hero is sharp, and what floats in front of it is not.
+    // The mouth of the tunnel is sharp, and the threads close to the camera are not.
     ride.focus.lerp(HERO_AT, 1 - MathUtils.smoothstep(ride.u, 0.1, 0.5))
     for (const [chapter, from, place] of FOCUS) {
       const t = ride.u - chapter
@@ -96,7 +97,7 @@ function CameraRig({ still }: { still: boolean }) {
       camera.position.y += sway.y * wide
     }
     if (!still) {
-      // The opening shot: a slow push towards the door, then the camera never quite stands still.
+      // The opening shot: a slow push towards the wave, then the camera never quite stands still.
       age.current = ride.hurry ? 99 : age.current + dt
       const hero = 1 - MathUtils.smoothstep(ride.u, 0, 0.35)
       const t = clock.elapsedTime
@@ -111,9 +112,9 @@ function CameraRig({ still }: { still: boolean }) {
 
     // Narrow screens see a wider angle, so the objects still fit.
     const lens = camera as PerspectiveCamera
-    // On the way to the mirror the view narrows, so the city behind it seems to come closer by itself.
-    const pull = still ? 0 : MathUtils.smoothstep(ride.u, 0.02, 0.26) * (1 - MathUtils.smoothstep(ride.u, 0.26, 0.5))
-    const fov = (ride.narrow ? 68 : 45) - 13 * pull
+    // In the tunnel the view widens, so it rushes past.
+    const rush = still ? 0 : MathUtils.smoothstep(ride.u, 0.1, 0.5) * (1 - MathUtils.smoothstep(ride.u, 0.9, 1.4))
+    const fov = (ride.narrow ? 68 : 45) + 17 * rush
     if (Math.abs(lens.fov - fov) > 0.01) {
       lens.fov = fov
       lens.updateProjectionMatrix()
@@ -153,9 +154,9 @@ function Effects({ still, small, simple }: { still: boolean; small: boolean; sim
       const yard = MathUtils.smoothstep(ride.u, 3.2, 3.36) * (1 - MathUtils.smoothstep(ride.u, 3.62, 3.78))
       // The lightning on the towers is far behind the phones, and has to be crisp.
       const storm = MathUtils.smoothstep(ride.u, 2.28, 2.34) * (1 - MathUtils.smoothstep(ride.u, 2.6, 2.74))
-      // The city in the mirror should be crisp.
-      const city = MathUtils.smoothstep(ride.u, 0.25, 0.4) * (1 - MathUtils.smoothstep(ride.u, 1.5, 1.9))
-      blurring.blur.bokehScale = 3.2 * (1 - Math.max(0.8 * yard, 0.8 * storm, city))
+      // The threads of the tunnel are fine, and should stay crisp.
+      const tunnel = MathUtils.smoothstep(ride.u, 0.1, 0.3) * (1 - MathUtils.smoothstep(ride.u, 1.5, 1.9))
+      blurring.blur.bokehScale = 3.2 * (1 - Math.max(0.8 * yard, 0.8 * storm, tunnel))
     }
     // The way to the first project keeps its own, stronger streak. Later there are designs to read.
     const most = ride.u < 2 ? 0.2 * (1 - ride.calm) : 0.15 * (1 - ride.calm * 0.7)

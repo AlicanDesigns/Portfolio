@@ -243,8 +243,8 @@ main {
 }
 
 .page:not(.flat) .about::before {
-  inset: -2.5rem -3rem -2rem;
-  opacity: 0.8;
+  inset: -5rem -6rem -5rem -7rem;
+  background: radial-gradient(closest-side, rgb(0 2 12 / 0.86), rgb(0 2 12 / 0.7) 45%, transparent);
 }
 
 .word {
@@ -294,7 +294,7 @@ main {
   column-gap: 0.4rem;
 }
 
-/* Clicks on the mirror should not mark words. */
+/* Clicks on the wave should not mark words. */
 .page:not(.flat) #intro {
   user-select: none;
 }
@@ -356,7 +356,7 @@ main {
   font-weight: 350;
   line-height: 1.5;
   text-wrap: pretty;
-  color: rgb(243 240 233 / 0.78);
+  color: rgb(243 240 233 / 0.88);
 }
 
 .pitch b {
