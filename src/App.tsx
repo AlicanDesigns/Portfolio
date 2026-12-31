@@ -1,4 +1,4 @@
-import { Component, Fragment, lazy, memo, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { Component, Fragment, lazy, memo, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { useGSAP } from '@gsap/react'
@@ -13,9 +13,9 @@ import { LivePhones } from './LivePhones'
 import { LivingQuote } from './LivingQuote'
 import { Quote } from './Quote'
 import { LINKEDIN, PROJECTS, QUOTES } from './content'
-import { CHAPTERS, CLIENTS, CONTACT, copyAt, copyParts, FLIGHT, introTime, INTRO, pageAt, PGE, scroll, STATIONS, VOICES } from './journey'
+import { APOLLO, CHAPTERS, CLIENTS, CONTACT, copyAt, copyParts, FLIGHT, introTime, INTRO, pageAt, PGE, scroll, STATIONS, VOICES } from './journey'
 import { phones } from './phones'
-import { play, wakeSound } from './sound'
+import { isHeard, onMuted, play, setMuted, setStrings, wakeSound } from './sound'
 import { touch } from './touch'
 
 gsap.registerPlugin(ScrollTrigger, useGSAP)
@@ -74,6 +74,36 @@ const Letters = memo(function Letters({ text }: { text: string }) {
     </>
   )
 })
+
+/** Lets the strings of the guitar ring under the mouse, and turns them off again. */
+function StringsButton() {
+  const heard = useSyncExternalStore(onMuted, isHeard)
+  const [chosen, setChosen] = useState(false)
+  const playing = chosen && heard
+  // The press itself allows the browser to play sound, so what counts is how it was before.
+  const was = useRef(playing)
+  const note = () => void (was.current = playing)
+  // Whoever leaves for the Classic version and comes back starts again.
+  useEffect(() => () => setStrings(false), [])
+  return (
+    <button
+      type="button"
+      className="button quiet"
+      aria-pressed={playing}
+      onPointerDown={note}
+      onKeyDown={note}
+      onClick={() => {
+        const on = !was.current
+        was.current = on
+        setStrings(on)
+        setChosen(on)
+        if (on) setMuted(false)
+      }}
+    >
+      {playing ? 'Sound on: brush the strings' : 'Play the strings'}
+    </button>
+  )
+}
 
 export default function App() {
   const root = useRef<HTMLDivElement>(null)
@@ -531,6 +561,7 @@ export default function App() {
                     <a className="button" href={`#work/${item.id}`} aria-label={`View case study: ${item.name}`}>
                       View case study
                     </a>
+                    {!setup.still && PGE + i === APOLLO && <StringsButton />}
                   </p>
                 </div>
                 {PGE + i === PGE && <LivePhones still={setup.still} />}

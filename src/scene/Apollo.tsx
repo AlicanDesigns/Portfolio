@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { BackSide, CylinderGeometry, Mesh, Path, Plane, Shape, ShaderMaterial, Vector2, Vector3 } from 'three'
 import { APOLLO, LINE_STRING, SOUND_HOLE, STRING_Y, STRINGS } from '../journey'
+import { pluckSound } from '../sound'
 import { fogUniforms } from './Atmosphere'
 import { ride } from './ride'
 import { Chapter, Float, Glow, Screen } from './screens'
@@ -86,6 +87,7 @@ function Strings({ still }: { still: boolean }) {
         STRINGS.forEach((sx, i) => {
           if ((previous.current! - sx) * (x - sx) < 0) {
             amounts.current[i] = 0.2
+            pluckSound(i)
           }
         })
       previous.current = x

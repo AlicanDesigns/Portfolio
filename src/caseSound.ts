@@ -1,13 +1,16 @@
-import { APOLLO, CHAT, POLES, SHOP, SPE } from './journey'
+import { APOLLO, CHAT, CLIENTS, POLES, SHOP, SPE, VOICES } from './journey'
 import { smooth, Studio } from './studio'
 
-// The sound of the case studies. Every sound belongs to something that moves on screen:
+// The sound of the case studies, and of the voices and the clients after them. Every sound belongs to something that moves on screen:
 // - PGE: lightning at every tower, the hum of the power that comes on, the houses that light up, the phones
 // - Shop Map: locomotives that roll in and couple, the tunnel, and wheels on rails all the way to SP&E
 // - SP&E: the engine, wheels over the joints of the rails, the door that opens, a horn as it leaves
 // - AI booking: the headlight that becomes the moon, the sea, the messages of the conversation, the voice that splits into six
 // - Apollo: the air along the line that climbs up the neck, the fall into the guitar
-// Nothing here is plucked. The sound of strings belongs to the hero alone (see waveSound.ts).
+// - Voices: a choir that hums a vowel, another one for each person, and the letters that are blown away, gathered and burst
+// - Clients: the sea of beads that rises into the sculpture, a chord for each company, the rustle of 6,000 beads
+// Nothing here is plucked. Strings only sound on the hero (waveSound.ts), and in Apollo for whoever presses
+// "Play the strings" (sound.ts).
 // It only listens to the scene (see scene/Soundtrack.tsx) and changes nothing in it.
 
 /** What the scene is doing right now. */
@@ -30,6 +33,15 @@ export type Moment = {
   held: number
   /** Seconds without a visitor's hand. */
   idle: number
+  /** How fast the mouse goes, and where it is from left to right. */
+  hand: number
+  handX: number
+  /** Which quote, and what happens to its letters. */
+  quote: number
+  letters: { gust: number; hold: number; lens: number; bursts: number; power: number; changes: number }
+  /** Which company, and what happens to the beads of the sculpture. */
+  form: number
+  beads: { pushed: number; changes: number }
   on: boolean
 }
 
@@ -42,7 +54,11 @@ const SCREENS: [number, number][] = [
 ]
 /** Between these two the visitor rides on rails, from the yard to the locomotive of SP&E. */
 const RAILS = [3.46, 4.27]
-const LAST = APOLLO + 1.02
+const LAST = CLIENTS + 1
+/** What each person hums: the three pitches that make a vowel. */
+const VOWELS = [[730, 1090, 2440], [530, 1500, 2480], [570, 840, 2410], [400, 1750, 2500], [660, 1250, 2410], [440, 1020, 2240]]
+/** The same deep ground as the hero, and three notes over it for each company. */
+const CHORDS = [[196, 293.66, 440], [196, 246.94, 392], [220, 261.63, 392], [174.61, 261.63, 440], [164.81, 246.94, 392], [196, 329.63, 493.88]]
 
 type Bed = { from: number; to: number; make: () => (m: Moment, d: Moving, inside: number) => void }
 type Moving = { ride: number; tip: number; train: number }
@@ -69,7 +85,9 @@ export class CaseSound extends Studio {
       { from: RAILS[0], to: RAILS[1] + 0.06, make: () => this.rails() },
       { from: SPE + 0.04, to: CHAT - 0.02, make: () => this.engine() },
       { from: CHAT - 0.03, to: APOLLO - 0.02, make: () => this.sea() },
-      { from: APOLLO - 0.03, to: LAST, make: () => this.guitar() },
+      { from: APOLLO - 0.03, to: VOICES + 0.02, make: () => this.guitar() },
+      { from: VOICES, to: VOICES + 0.95, make: () => this.choir() },
+      { from: CLIENTS - 0.2, to: LAST, make: () => this.sculpture() },
     ]
   }
 
@@ -198,6 +216,93 @@ export class CaseSound extends Studio {
     }
   }
 
+  /** The voices: many people humming far away, in the chord of the hero. The next person hums another vowel. */
+  private choir() {
+    const throat = VOWELS[0].map((pitch, i) => this.filter('bandpass', pitch, this.gain([1, 0.55, 0.16][i], this.bus), 6))
+    const breath = this.gain(1, throat[0])
+    for (const part of throat.slice(1)) breath.connect(part)
+    for (const [i, pitch] of [98, 130.81, 196, 293.66].entries())
+      for (const off of [-1, 1]) {
+        const loud = 0.021 - i * 0.003
+        this.wobble(0.07 + i * 0.023 + off * 0.011, loud * 0.4, this.tone('sawtooth', pitch * (1 + off * 0.0021), loud, breath))
+      }
+    this.tone('sine', 65.41, 0.02, this.bus)
+    const room = this.air('lowpass', 300, 0.5, this.bus)
+    this.wobble(0.08, 0.014, room.gain.gain)
+    // The letters: carried off by a gust, whispering under a slow mouse, gathered into a globe that turns.
+    const gust = this.air('bandpass', 700, 0.7, this.bus)
+    const whisper = this.air('bandpass', 2600, 2.2, this.bus)
+    const globe = this.air('bandpass', 420, 3.5, this.bus)
+    const pull = this.gain(0, this.bus)
+    const rising = [98, 147].map((pitch) => {
+      const voice = this.audio.createOscillator()
+      voice.type = 'triangle'
+      voice.frequency.value = pitch
+      this.start(voice).connect(pull)
+      return voice
+    })
+    return (m: Moment, d: Moving) => {
+      const { gust: blown, hold, lens } = m.letters
+      throat.forEach((part, i) => this.set(part.frequency, VOWELS[m.quote % VOWELS.length][i] * (1 + 0.12 * blown), 0.35))
+      // All of them open up while the camera flies, or while the letters are held.
+      this.set(breath.gain, 1 + 0.5 * Math.min(d.ride * 3, 1) + 0.5 * hold, 0.3)
+      this.set(room.gain.gain, 0.035 + 0.2 * Math.min(d.ride * 3, 1))
+      this.set(gust.gain.gain, 0.5 * blown, 0.05)
+      this.set(gust.filter.frequency, 500 + 1300 * blown, 0.06)
+      this.set(whisper.gain.gain, 0.055 * lens, 0.07)
+      this.set(globe.gain.gain, 0.5 * hold * (0.75 + 0.25 * Math.sin(this.now * 3)), 0.06)
+      this.set(globe.filter.frequency, 300 + 700 * hold, 0.2)
+      this.set(pull.gain, 0.03 * hold, 0.1)
+      rising.forEach((voice, i) => this.set(voice.frequency, [98, 147][i] * (1 + 0.5 * hold), 0.5))
+    }
+  }
+  /** The clients: the beads lie there as a sea, then rise. Each company has its own chord. */
+  private sculpture() {
+    const low = this.filter('lowpass', 520, this.bus, 0.4)
+    this.tone('triangle', 65.41, 0.028, low)
+    this.tone('triangle', 98, 0.017, low)
+    const voices = CHORDS[0].flatMap((_, i) => [-1, 1].map((off) => {
+      const voice = this.audio.createOscillator()
+      voice.type = 'sawtooth'
+      voice.detune.value = off * 4
+      const swell = this.gain(0.013 - i * 0.0026, this.side((i - 1) * 0.5 + off * 0.1, low))
+      this.wobble(0.05 + i * 0.019, 0.0046 - i * 0.0008, swell.gain)
+      this.start(voice).connect(swell)
+      return { voice, i }
+    }))
+    let form = -1
+    const waves = this.air('lowpass', 380, 0.5, this.bus)
+    this.wobble(0.11, 0.03, waves.gain.gain)
+    const lift = this.air('bandpass', 500, 1.1, this.bus)
+    const beads = this.air('bandpass', 4600, 1.4, this.bus)
+    let next = 0
+    return (m: Moment, d: Moving) => {
+      if (m.form !== form) {
+        voices.forEach(({ voice, i }) => (form < 0 ? (voice.frequency.value = CHORDS[m.form][i]) : this.set(voice.frequency, CHORDS[m.form][i], 0.22)))
+        form = m.form
+      }
+      const come = smooth(m.u, CLIENTS - 0.02, CLIENTS + 0.42), go = smooth(m.u, CLIENTS + 0.76, CLIENTS + 0.96)
+      const riding = Math.min(d.ride * 3, 1)
+      this.set(low.frequency, 420 + 700 * come * (1 - go))
+      this.set(waves.gain.gain, 0.1 * (1 - come) + 0.12 * go + 0.022)
+      // It swells while the beads spiral up, and falls while they sink into the ring.
+      this.set(lift.gain.gain, 0.34 * riding * (come * (1 - come) * 4 + go * (1 - go) * 4), 0.08)
+      this.set(lift.filter.frequency, 320 + 1500 * come * (1 - go), 0.1)
+      const stir = m.beads.pushed * Math.min(m.hand / 1.2, 1)
+      this.set(beads.gain.gain, 0.05 * stir + 0.05 * riding * come * (1 - come) * 4, 0.05)
+      // Beads against beads, where the mouse goes through.
+      if (stir > 0.08 && this.now > next) {
+        next = this.now + 0.035 + Math.random() * 0.07
+        this.bead(this.pan(m.handX), 0.5 + 0.5 * stir, this.now)
+      }
+    }
+  }
+  /** One bead touches another. */
+  private bead(side: number, loud: number, at: number) {
+    const pitch = 2400 + Math.random() * 3600
+    this.burst('bandpass', pitch, pitch * 0.8, 0.2 * loud, 0.022 + Math.random() * 0.02, at, side)
+  }
+
   // --- What happens ---
 
   private pan(x: number) {
@@ -290,6 +395,28 @@ export class CaseSound extends Studio {
     for (let i = 0; i < 6; i++) this.burst('bandpass', 500 + i * 120, 2400 + i * 200, 0.05, 0.8, at + i * 0.07, (i - 2.5) * 0.3)
   }
 
+  /** The letters fly apart, from a small push to the whole globe. */
+  private letters(power: number, side: number, at: number) {
+    this.hit(0.08 + 0.2 * power, 120, 48, 0.5 + power, at)
+    this.burst('bandpass', 700 + 900 * power, 260, 0.14 + 0.2 * power, 0.5 + 0.8 * power, at, side)
+  }
+  /** Another quote: the letters swirl away, and land one after another as new words. */
+  private scatter(at: number) {
+    this.burst('bandpass', 380, 1500, 0.3, 0.5, at, -0.3)
+    this.burst('bandpass', 1500, 420, 0.25, 0.9, at + 0.35, 0.3)
+    for (let i = 0; i < 14; i++) this.burst('bandpass', 1500 + Math.random() * 1200, 1000, 0.08, 0.03, at + 0.95 + i * 0.055 + Math.random() * 0.03, i / 9 - 0.75)
+  }
+  /** Another company: 6,000 beads run through the form from the top down, and settle. */
+  private pour(at: number) {
+    this.burst('bandpass', 420, 1700, 0.24, 0.7, at, -0.25)
+    this.burst('bandpass', 1700, 300, 0.22, 1, at + 0.55, 0.25)
+    for (let i = 0; i < 40; i++) {
+      const t = i / 40
+      this.bead(Math.sin(t * 9) * 0.7, 0.75 * Math.sin(Math.PI * (0.12 + t * 0.85)), at + 0.12 + t * 1.45 + Math.random() * 0.05)
+    }
+    this.hit(0.12, 98, 65.4, 1.4, at + 1.35)
+  }
+
   private happen(m: Moment, b: Moment, now: number) {
     const { u } = m
     const forth = (at: number) => b.u < at && u >= at
@@ -344,6 +471,17 @@ export class CaseSound extends Studio {
     }
   }
 
+  /** The page counts what happens to its letters and beads. */
+  private count(m: Moment, b: Moment, now: number) {
+    if (m.u > VOICES && m.u < VOICES + 0.95) {
+      if (m.letters.bursts > b.letters.bursts) this.letters(m.letters.power, this.pan(m.handX), now)
+      if (m.letters.changes > b.letters.changes) this.scatter(now)
+    }
+    if (m.u > CLIENTS - 0.1 && m.beads.changes > b.beads.changes) this.pour(now)
+    // The sculpture stands.
+    if (b.u < CLIENTS + 0.4 && m.u >= CLIENTS + 0.4) this.hit(0.12, 98, 65.4, 1.6, now)
+  }
+
   /** Called while the page is on screen. If the calls stop, for instance under an open case study, it goes quiet by itself. */
   follow(m: Moment, now = this.audio.currentTime) {
     if (now - this.last < 0.03 && this.last >= 0) return
@@ -354,9 +492,12 @@ export class CaseSound extends Studio {
     const jumped = !b || Math.abs(m.u - b.u) > 0.25 || dt > 0.6
     const here = m.u > 1.34 && m.u < LAST
     const d: Moving = jumped ? { ride: 0, tip: 0, train: 0 } : { ride: Math.abs(m.u - b.u) / dt, tip: Math.hypot(m.tipX - b.tipX, m.tipZ - b.tipZ) / dt, train: Math.abs(m.train - b.train) / dt }
-    if (!jumped && m.on && here) this.happen(m, b, now)
+    if (!jumped && m.on && here) {
+      this.happen(m, b, now)
+      this.count(m, b, now)
+    }
     this.last = now
-    this.before = { ...m, night: [...m.night] }
+    this.before = { ...m, night: [...m.night], letters: { ...m.letters }, beads: { ...m.beads } }
 
     for (const bed of this.beds) {
       const inside = smooth(m.u, bed.from, bed.from + 0.06) * (1 - smooth(m.u, bed.to - 0.06, bed.to))

@@ -89,6 +89,7 @@ export function Clients({ still, light }: { still: boolean; light: boolean }) {
     let [come, go] = gallery(u)
     if (still) [come, go] = [u >= CLIENTS && u < CLIENTS + 1 ? 1 : 0, 0]
     group.visible = come > 0 && go < 1
+    ride.beads.pushed = 0
     if (!group.visible || !data) return
     const dt = Math.min(delta, 0.05)
     if (!still) own.time += dt
@@ -108,6 +109,7 @@ export function Clients({ still, light }: { still: boolean; light: boolean }) {
       const first = own.form < 0
       own.form = wall.form
       own.since = first || still ? 99 : 0
+      if (own.since === 0) ride.beads.changes++
       from.set(now)
       shadeFrom.set(shade)
       if (first) own.turn = FORMS[own.form].turn
@@ -169,6 +171,7 @@ export function Clients({ still, light }: { still: boolean; light: boolean }) {
         const off = Math.hypot(x, y, z)
         if (off < 0.42) {
           near = own.push * (1 - off / 0.42) ** 2
+          if (near > ride.beads.pushed) ride.beads.pushed = near
           const f = (near * 0.3) / (off + 0.02)
           p.x += x * f
           p.y += y * f

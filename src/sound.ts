@@ -1,5 +1,5 @@
 // All sounds are made by the computer. There are no sound files.
-// Here are five small ones for the interface. The hero (waveSound.ts) and the case studies (caseSound.ts) have their own.
+// Here are five small ones for the interface, and the guitar strings of Apollo that a button turns on. The hero (waveSound.ts) and the case studies (caseSound.ts) have their own.
 
 let context: AudioContext | null = null
 let muted = false
@@ -126,4 +126,39 @@ export function play(name: keyof typeof SOUNDS, index = 0) {
     const audio = context
     void audio.resume().then(() => SOUNDS[name](audio, index))
   }
+}
+
+// --- The guitar strings of Apollo. They ring under the mouse once the visitor presses "Play the strings" ---
+
+const NOTES = [82.41, 110, 146.83, 196, 246.94, 329.63]
+const samples = new Map<number, AudioBuffer>()
+const strings = { on: false }
+
+export function setStrings(on: boolean) {
+  strings.on = on
+  if (on) wakeSound()
+}
+
+/** A plucked string: a burst of noise that keeps circling and softening. */
+function sample(audio: AudioContext, index: number) {
+  let buffer = samples.get(index)
+  if (buffer) return buffer
+  const rate = audio.sampleRate
+  const period = Math.round(rate / NOTES[index])
+  buffer = audio.createBuffer(1, rate * 2.6, rate)
+  const data = buffer.getChannelData(0)
+  for (let i = 0; i < period; i++) data[i] = (Math.random() * 2 - 1) * 0.5
+  for (let i = period; i < data.length; i++) data[i] = (data[i - period] + data[Math.max(i - period - 1, 0)]) * 0.498
+  samples.set(index, buffer)
+  return buffer
+}
+
+export function pluckSound(index: number) {
+  if (!strings.on || muted || context?.state !== 'running') return
+  const source = context.createBufferSource()
+  const volume = context.createGain()
+  volume.gain.value = 0.22
+  source.buffer = sample(context, index)
+  source.connect(volume).connect(output(context))
+  source.start()
 }

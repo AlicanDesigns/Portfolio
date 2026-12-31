@@ -179,6 +179,8 @@ export function LivingQuote({ quotes, still }: { quotes: RefObject<HTMLDivElemen
         l.vFlip += (l.seed[1] - 0.5) * 22 * near
         l.loose = Math.max(l.loose, near * (0.8 + l.seed[2] * 0.5))
       }
+      ride.letters.bursts++
+      ride.letters.power = Math.min(power / 2600, 1)
       scroll.waves.push({ x: (x / wide) * 2 - 1, y: 1 - (y / high) * 2, power: Math.min(power / 900, 1.6) })
     }
     const onUp = (event: PointerEvent) => {
@@ -224,6 +226,7 @@ export function LivingQuote({ quotes, still }: { quotes: RefObject<HTMLDivElemen
         }
       }
       if (old.length) {
+        ride.letters.changes++
         scroll.waves.push({ x: 0, y: -0.4, power: 1.5 })
         scroll.energy = 1
       }
@@ -237,6 +240,7 @@ export function LivingQuote({ quotes, still }: { quotes: RefObject<HTMLDivElemen
       last = now
       const present = MathUtils.smoothstep(ride.u, VOICES + 0.03, VOICES + 0.16) * (1 - MathUtils.smoothstep(ride.u, VOICES + 0.78, VOICES + 0.93))
       if (present < 0.003) {
+        ride.letters.gust = ride.letters.hold = ride.letters.lens = 0
         if (drawn) {
           g.setTransform(1, 0, 0, 1, 0, 0)
           g.clearRect(0, 0, sheet.width, sheet.height)
@@ -265,6 +269,9 @@ export function LivingQuote({ quotes, still }: { quotes: RefObject<HTMLDivElemen
       scroll.energy = MathUtils.damp(scroll.energy, Math.max(mouse.hold * 0.9, gust * 0.8), 1.6, dt)
       const reach = MathUtils.clamp(wide * 0.085, 90, 170)
       const globe = Math.min(wide, high) * 0.23
+      ride.letters.gust = mouse.down ? 0 : gust
+      ride.letters.hold = mouse.hold
+      ride.letters.lens = mouse.lens * Math.min(speed / 500, 1)
       const time = now / 1000
 
       g.setTransform(1, 0, 0, 1, 0, 0)

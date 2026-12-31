@@ -30,4 +30,8 @@ export const ride = {
   quote: 0,
   /** How strongly the line vibrates while it is a guitar string. */
   pluck: 0,
+  /** What happens to the letters of a quote: a gust and a hold from 0 to 1, how many letters rise under the mouse, bursts and new quotes so far. */
+  letters: { gust: 0, hold: 0, lens: 0, bursts: 0, power: 0, changes: 0 },
+  /** The clients' sculpture: how much the mouse pushes its beads aside, and how often it has started to change. */
+  beads: { pushed: 0, changes: 0 },
 }
