@@ -23,7 +23,7 @@ import { Tunnel } from './Tunnel'
 // The depth blur focuses on the screens, so the designs on them stay sharp:
 // [chapter, from, place].
 const FOCUS: [number, number, Vector3][] = [
-  [PGE, -0.35, new Vector3(5.1, -17.6, -105.2)],
+  [PGE, -0.82, new Vector3(5.1, -17.6, -105.2)],
   [SHOP, 0.28, new Vector3(8, -18, -273)],
   [SPE, 0.1, new Vector3(0, -21, -358)],
   [CHAT, 0.08, new Vector3(4, -25.6, -430.5)],
@@ -111,9 +111,9 @@ function CameraRig({ still }: { still: boolean }) {
 
     // Narrow screens see a wider angle, so the objects still fit.
     const lens = camera as PerspectiveCamera
-    // The dive through the door stretches the view.
-    const pull = still ? 0 : MathUtils.smoothstep(ride.u, 0.15, 0.6) * (1 - MathUtils.smoothstep(ride.u, 1.05, 1.8))
-    const fov = (ride.narrow ? 68 : 45) + 20 * pull
+    // On the way to the mirror the view narrows, so the city behind it seems to come closer by itself.
+    const pull = still ? 0 : MathUtils.smoothstep(ride.u, 0.02, 0.26) * (1 - MathUtils.smoothstep(ride.u, 0.26, 0.5))
+    const fov = (ride.narrow ? 68 : 45) - 13 * pull
     if (Math.abs(lens.fov - fov) > 0.01) {
       lens.fov = fov
       lens.updateProjectionMatrix()
@@ -153,9 +153,9 @@ function Effects({ still, small, simple }: { still: boolean; small: boolean; sim
       const yard = MathUtils.smoothstep(ride.u, 3.2, 3.36) * (1 - MathUtils.smoothstep(ride.u, 3.62, 3.78))
       // The lightning on the towers is far behind the phones, and has to be crisp.
       const storm = MathUtils.smoothstep(ride.u, 2.28, 2.34) * (1 - MathUtils.smoothstep(ride.u, 2.6, 2.74))
-      // Behind the door of the hero everything is far away, and should be crisp.
-      const lake = MathUtils.smoothstep(ride.u, 0.25, 0.4) * (1 - MathUtils.smoothstep(ride.u, 1.3, 1.7))
-      blurring.blur.bokehScale = 3.2 * (1 - 0.8 * Math.max(yard, storm, lake))
+      // The city in the mirror should be crisp.
+      const city = MathUtils.smoothstep(ride.u, 0.25, 0.4) * (1 - MathUtils.smoothstep(ride.u, 1.5, 1.9))
+      blurring.blur.bokehScale = 3.2 * (1 - Math.max(0.8 * yard, 0.8 * storm, city))
     }
     // The way to the first project keeps its own, stronger streak. Later there are designs to read.
     const most = ride.u < 2 ? 0.2 * (1 - ride.calm) : 0.15 * (1 - ride.calm * 0.7)

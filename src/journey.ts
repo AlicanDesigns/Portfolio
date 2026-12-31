@@ -10,6 +10,8 @@ export const FLIGHT = 1
 export const PGE = 2
 /** Where the dive ends. One scroll plays all of it: see App. */
 export const LANDING = 2.3
+/** When the city in the mirror turns out to be a picture on a phone, and the ride comes out of it. */
+export const OUT = 1.3
 export const SHOP = 3
 export const SPE = 4
 export const CHAT = 5
@@ -36,7 +38,7 @@ export const CHAPTERS = [
  * to the next, like a shot in a film: [moment, seconds it takes to get there].
  */
 export const STATIONS: [number, number][] = [
-  [0, 0], [LANDING, 2.7], [2.74, 2.6], [3.48, 4.6], [4.24, 3.6], [4.54, 1.7],
+  [0, 0], [LANDING, 5.2], [2.74, 2.6], [3.48, 4.6], [4.24, 3.6], [4.54, 1.7],
   [5.5, 3.3], [6.38, 2.1], [7.42, 3.6], [8.45, 2.5], [9.95, 4.2],
 ]
 
@@ -59,18 +61,20 @@ const LOGO_CORNERS = [
 ]
 export const LOGO: Point[] = LOGO_CORNERS.map(([x, y]) => [5.4 + (x - 464) * 0.0155, 17.6 - (y - 494) * 0.0155, -720])
 
-const HERO_AT: Point = [2.42, 0.6, -4]
+const HERO_AT: Point = [2.55, 0.62, -4]
 const HERO_TURN = 0.22
-const HERO_THICK = 0.58
+const HERO_THICK = 0.3
 /** The dot of light hangs just in front of the glass. */
 const HERO_DOT = HERO_THICK / 2 + 0.03
 /** Where on the door the line touches it, from its middle. */
-const HERO_TOUCH = [-1.29, -1.04] as const
-/** The hero, a door: its middle, how far it is turned, its size, where the line touches it, and where that comes from. */
+const HERO_TOUCH = [-0.86, -1.0] as const
+/** The hero, a mirror: its middle, how far it is turned, its size, where the line touches it, and where that comes from. */
 export const HERO = {
   at: HERO_AT,
   turn: HERO_TURN,
-  door: [5.9, 9.72] as [number, number],
+  door: [4.75, 9.9] as [number, number],
+  /** Its round corners. It has the shape of the phones in the first project, and that is no accident. */
+  round: 0.8,
   thick: HERO_THICK,
   dot: HERO_DOT,
   touch: HERO_TOUCH,
@@ -222,7 +226,7 @@ export class Stretch extends Curve<Vector3> {
 // --- Smooth movement between key moments ----------------------------------
 
 /** Passes smoothly through every key without overshooting. Each key is [time, ...values]. */
-function smoothKeys(keys: number[][]) {
+export function smoothKeys(keys: number[][]) {
   const count = keys[0].length - 1
   const slopes = keys.map((_, i) =>
     Array.from({ length: count }, (_, c) => {
@@ -260,15 +264,18 @@ function smoothKeys(keys: number[][]) {
 
 // [time, camera x y z, looking at x y z]
 const cameraKeys = smoothKeys([
-  // One dive: along the line, through the glass of the door, and over the lake.
+  // Up to the mirror, straight in front of it, and through the glass.
   [0, 0, 0, 11, 0, 0, 0],
-  [0.26, 2.3, 0.35, 3.6, 2.7, 0.2, -8],
-  [0.42, 2.95, 0.45, -3.6, 3.4, -0.7, -18],
-  [0.6, 3.6, -0.5, -10.5, 3.6, -3.4, -28],
-  [0.8, 2.6, -3, -20, 1.6, -7, -50],
-  [1.15, -0.8, -9, -42, 0.4, -13, -80],
-  [1.6, -4.2, -15.6, -72, 1.6, -17, -108],
-  [2.0, -6.3, -17.3, -85.6, 2, -17.3, -112],
+  [0.26, 2.1, 0.45, 4.4, 2.5, 0.55, -8],
+  [0.42, 2.5, 0.6, -3.2, 2.5, 0.6, -18],
+  [0.5, 2.5, 0.6, -6, 2.5, 0.6, -20],
+  // Now the flight over the city fills the picture: see city.ts. Meanwhile the camera goes to the phone
+  // that this city is on. It starts with its glass in front of the eyes, and moves back.
+  [0.8, 2.5, 0.6, -6, 2.5, 0.6, -20],
+  [0.82, 5.3, -17.2, -104.2, 5.3, -17.2, -112],
+  [OUT, 5.3, -17.2, -104.2, 5.3, -17.2, -112],
+  [1.62, 4.2, -17.1, -98.5, 4.9, -17.3, -112],
+  [1.95, -2.4, -16.6, -87.6, 2.6, -17.2, -112],
   // PGE
   [2.2, -5.6, -17.6, -87.6, 1.9, -17.4, -112],
   [2.3, -4.4, -17.9, -88.4, 1.8, -17.7, -112],
@@ -363,7 +370,7 @@ export function cameraAt(u: number, position: Vector3, look: Vector3, narrow: bo
 // --- The bright tip of the line -------------------------------------------
 
 const tipAt = smoothKeys([
-    [0, along('core')], [0.06, along('core') + 0.5], [0.4, along('core') + 14], [0.75, along('core') + 42], [1.15, along('about') - 6], [1.6, along('pole0') + 2], [2.2, along('pole1') - 3], [2.3, along('pole1') - 1],
+    [0, along('core')], [0.6, along('core')], [1.2, along('about') - 6], [1.6, along('pole0') + 2], [2.2, along('pole1') - 3], [2.3, along('pole1') - 1],
     [2.74, along('pole3') + 3], [2.88, along('pole4') - 1], [2.99, along('pole4')],
     [3.02, along('mapStart') + 30], [3.38, along('mapStart') + 72], [3.54, along('mapStart') + 75], [3.84, along('mapEnd') - 10], [4.04, along('mapEnd') + 34],
     [4.2, along('locoIn') + 1], [4.58, along('locoOut') - 9], [4.8, along('locoOut')], [5.0, along('waveIn') - 4], [5.24, along('waveIn') + 24], [5.8, along('waveOut')],
@@ -404,7 +411,7 @@ export function colourAt(u: number) {
 }
 
 // Every place is entered through something that belongs to the one before it:
-// - the line leads through the door in the hero, over a lake, and down into the valley of PGE
+// - the line lights a city in the mirror of the hero. The ride goes in, rises until the city is a map, and comes out of the phone that shows it, at PGE
 // - the city goes dark until only the line is left, which swings round and becomes the first rail of the Shop Map
 // - a railway tunnel leads to the locomotive
 // - the headlight of the locomotive becomes the moon over the AI booking sea
@@ -415,7 +422,7 @@ export function colourAt(u: number) {
 
 /** Strength of that ripple. */
 export function liquidAt(u: number) {
-  if (u < 1.4) return 0.6 * MathUtils.smoothstep(u, 0.34, 0.44) * (1 - MathUtils.smoothstep(u, 0.44, 0.85))
+  if (u < 1.4) return 0.35 * MathUtils.smoothstep(u, 0.36, 0.44) * (1 - MathUtils.smoothstep(u, 0.44, 0.62))
   return 0
 }
 /**

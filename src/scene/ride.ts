@@ -1,4 +1,4 @@
-import { Vector2, Vector3 } from 'three'
+import { type Texture, Vector2, Vector3 } from 'three'
 
 // What the 3D scene shares between its parts each frame.
 export const ride = {
@@ -20,6 +20,8 @@ export const ride = {
   tip: new Vector3(),
   /** In the hero the end of the line leans towards the mouse, this far. */
   lead: new Vector3(),
+  /** The city in the mirror, as it looks right now. */
+  view: null as Texture | null,
   /** What the camera looks at, and so what is in focus. */
   look: new Vector3(),
   /** What is sharpest: the screens, when there are any. */
