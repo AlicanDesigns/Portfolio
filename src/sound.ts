@@ -1,6 +1,5 @@
 // All sounds are made by the computer. There are no sound files.
-// Five small ones for the interface, and the guitar strings of the Apollo chapter.
-// The hero has its own: see waveSound.ts.
+// Here are five small ones for the interface. The hero (waveSound.ts) and the case studies (caseSound.ts) have their own.
 
 let context: AudioContext | null = null
 let muted = false
@@ -30,14 +29,19 @@ export function setMuted(off: boolean) {
   }
 }
 
-/** Browsers only allow sound after the visitor has clicked or pressed a key. */
-export function wakeSound() {
+let touched = false
+/**
+ * The site asks for sound as soon as it opens. Some browsers allow that at once, for instance when the visitor gave the
+ * site permission. Others wait for the first click, tap or key, so those ask again.
+ */
+export function wakeSound(event?: Event) {
+  if (event) touched = true
   context ??= new AudioContext()
   context.onstatechange = () => listeners.forEach((listener) => listener())
   if (context.state === 'suspended') void context.resume()
 }
 
-/** The sound system, once the visitor has clicked and the browser allows sound. */
+/** The sound system, once the browser allows sound. */
 export const awake = () => (context?.state === 'running' ? context : null)
 
 let meter: AnalyserNode | null = null
@@ -118,43 +122,8 @@ const SOUNDS = {
 export function play(name: keyof typeof SOUNDS, index = 0) {
   if (!muted && context?.state === 'running') SOUNDS[name](context, index)
   // Right after the first click the browser may still be waking up.
-  else if (!muted && context && name !== 'tick') {
+  else if (!muted && context && touched && name !== 'tick') {
     const audio = context
     void audio.resume().then(() => SOUNDS[name](audio, index))
   }
-}
-
-// --- Guitar strings. They ring under the mouse, unless the visitor presses the button next to them ---
-
-const NOTES = [82.41, 110, 146.83, 196, 246.94, 329.63]
-const samples = new Map<number, AudioBuffer>()
-const strings = { on: true }
-
-export function setStrings(on: boolean) {
-  strings.on = on
-  if (on) wakeSound()
-}
-
-/** A plucked string: a burst of noise that keeps circling and softening. */
-function sample(audio: AudioContext, index: number) {
-  let buffer = samples.get(index)
-  if (buffer) return buffer
-  const rate = audio.sampleRate
-  const period = Math.round(rate / NOTES[index])
-  buffer = audio.createBuffer(1, rate * 2.6, rate)
-  const data = buffer.getChannelData(0)
-  for (let i = 0; i < period; i++) data[i] = (Math.random() * 2 - 1) * 0.5
-  for (let i = period; i < data.length; i++) data[i] = (data[i - period] + data[Math.max(i - period - 1, 0)]) * 0.498
-  samples.set(index, buffer)
-  return buffer
-}
-
-export function pluckSound(index: number) {
-  if (!strings.on || muted || !context) return
-  const source = context.createBufferSource()
-  const volume = context.createGain()
-  volume.gain.value = 0.22
-  source.buffer = sample(context, index)
-  source.connect(volume).connect(output(context))
-  source.start()
 }

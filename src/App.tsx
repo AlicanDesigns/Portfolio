@@ -1,4 +1,4 @@
-import { Component, Fragment, lazy, memo, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { Component, Fragment, lazy, memo, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { useGSAP } from '@gsap/react'
@@ -13,9 +13,9 @@ import { LivePhones } from './LivePhones'
 import { LivingQuote } from './LivingQuote'
 import { Quote } from './Quote'
 import { LINKEDIN, PROJECTS, QUOTES } from './content'
-import { APOLLO, CHAPTERS, CLIENTS, CONTACT, copyAt, copyParts, FLIGHT, introTime, INTRO, pageAt, PGE, scroll, STATIONS, VOICES } from './journey'
+import { CHAPTERS, CLIENTS, CONTACT, copyAt, copyParts, FLIGHT, introTime, INTRO, pageAt, PGE, scroll, STATIONS, VOICES } from './journey'
 import { phones } from './phones'
-import { isHeard, onMuted, play, setMuted, setStrings, wakeSound } from './sound'
+import { play, wakeSound } from './sound'
 import { touch } from './touch'
 
 gsap.registerPlugin(ScrollTrigger, useGSAP)
@@ -74,34 +74,6 @@ const Letters = memo(function Letters({ text }: { text: string }) {
     </>
   )
 })
-
-/** The strings of the guitar ring under the mouse. This turns them off and on. */
-function StringsButton() {
-  const heard = useSyncExternalStore(onMuted, isHeard)
-  const [chosen, setChosen] = useState(true)
-  const playing = chosen && heard
-  // The press itself allows the browser to play sound, so what counts is how it was before.
-  const was = useRef(playing)
-  const note = () => void (was.current = playing)
-  return (
-    <button
-      type="button"
-      className="button quiet"
-      aria-pressed={playing}
-      onPointerDown={note}
-      onKeyDown={note}
-      onClick={() => {
-        const on = !was.current
-        was.current = on
-        setStrings(on)
-        setChosen(on)
-        if (on) setMuted(false)
-      }}
-    >
-      {playing ? 'Sound on: brush the strings' : 'Play the strings'}
-    </button>
-  )
-}
 
 export default function App() {
   const root = useRef<HTMLDivElement>(null)
@@ -185,13 +157,14 @@ export default function App() {
       const item = event.target instanceof Element ? event.target.closest('a, button') : null
       if (item && !item.closest('.case-bar, .turn') && !item.getAttribute('href')?.startsWith('#work/')) play('pop')
     }
-    window.addEventListener('pointerdown', wakeSound, true)
-    window.addEventListener('keydown', wakeSound, true)
+    // The sound starts with the site. Where the browser refuses, it starts with the first thing it accepts.
+    if (has3D) wakeSound()
+    const wakers = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const
+    wakers.forEach((name) => window.addEventListener(name, wakeSound, true))
     document.addEventListener('pointerover', onOver)
     document.addEventListener('click', onClick, true)
     return () => {
-      window.removeEventListener('pointerdown', wakeSound, true)
-      window.removeEventListener('keydown', wakeSound, true)
+      wakers.forEach((name) => window.removeEventListener(name, wakeSound, true))
       document.removeEventListener('pointerover', onOver)
       document.removeEventListener('click', onClick, true)
     }
@@ -558,7 +531,6 @@ export default function App() {
                     <a className="button" href={`#work/${item.id}`} aria-label={`View case study: ${item.name}`}>
                       View case study
                     </a>
-                    {!setup.still && PGE + i === APOLLO && <StringsButton />}
                   </p>
                 </div>
                 {PGE + i === PGE && <LivePhones still={setup.still} />}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { flushSync } from 'react-dom'
-import { bands, isMuted, loudness, onMuted, play, setMuted, wakeSound } from './sound'
+import { bands, isHeard, isMuted, loudness, onMuted, play, setMuted, wakeSound } from './sound'
 
 // The two controls at the top. Both are drawn by small shaders.
 // - The version toggle: Magic is a ring of crystal with a twist in it, Classic a plain ring.
@@ -328,6 +328,10 @@ export function VersionToggle({ magic, able, onReady, onChange }: ToggleProps) {
 
 export function SoundSwitch() {
   const quiet = useSyncExternalStore(onMuted, isMuted)
+  // The browser may still be waiting for a first click. If that click is on this switch, it starts the sound.
+  const playing = useSyncExternalStore(onMuted, isHeard)
+  const waited = useRef(false)
+  const note = () => void (waited.current = !quiet && !playing)
   const s = useRef({ level: 0, on: quiet ? 0 : 1, speed: 0, spin: 0.4, tall: new Float32Array(3) }).current
   const canvas = useObject(
     wave,
@@ -363,9 +367,13 @@ export function SoundSwitch() {
       className="control sound"
       aria-label="Sound"
       aria-pressed={!quiet}
+      onPointerDown={note}
+      onKeyDown={note}
       onClick={() => {
-        setMuted(!quiet)
-        if (quiet) {
+        const first = waited.current
+        waited.current = false
+        if (!first) setMuted(!quiet)
+        if (quiet || first) {
           wakeSound()
           play('open')
         }
@@ -377,7 +385,7 @@ export function SoundSwitch() {
         <span>Muted</span>
       </span>
       <span className="tip" aria-hidden="true">
-        {quiet ? 'Turn the sound on.' : 'Mute the site.'}
+        {quiet ? 'Turn the sound on.' : playing ? 'Mute the site.' : 'Click to start the sound.'}
       </span>
     </button>
   )

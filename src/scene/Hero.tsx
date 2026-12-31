@@ -109,15 +109,15 @@ const vertexShader = /* glsl */ `
     vec3 p = place(aHere, aSideHere, aAlong.x, n, a, turn), q = place(aNext, aSideNext, aAlong.y, n1, a1, turn1);
     vec3 v = (viewMatrix * vec4(p, 1.0)).xyz, w = (viewMatrix * vec4(q, 1.0)).xyz, nv = mat3(viewMatrix) * n;
     float far = max(-v.z, 0.05);
-    // Where the light of a click passes, the wave breathes once, wide and soft.
+    // Where the light of a click passes, the threads sway once, only a little.
     float lift = 0.0;
     for (int i = 0; i < ${CLICKS}; i++) {
       vec4 k = uClicks[i];
       float r = length(vec2(aAlong.x - k.y, (a - k.x) * 1.6)) - k.z * 21.0;
-      lift += exp(-r * r * 0.012) * k.w * exp(-k.z * 1.5) * smoothstep(0.0, 0.35, k.z);
+      lift += exp(-r * r * 0.02) * k.w * exp(-k.z * 1.5) * smoothstep(0.0, 0.35, k.z);
     }
-    v += nv * lift * 0.34;
-    w += nv * lift * 0.34;
+    v += nv * lift * 0.12;
+    w += nv * lift * 0.12;
     vec3 t = normalize(w - v), side = cross(t, normalize(v));
     float size = (0.009 + 0.026 * aLuck.w * aLuck.w * aLuck.w) * mix(1.0, 0.6, smoothstep(0.7, 1.0, aAcross)) * mix(1.0, 0.75, step(0.0, -aAcross)), least = uPixel * far * 0.62;
     float gone = smoothstep(aLuck.y, aLuck.y + 0.16, max(uGone, max(smoothstep(108.0, 124.0, aAlong.x), (1.0 - uInside) * smoothstep(33.0, 52.0, far))) * 1.17);
@@ -367,7 +367,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
   useFrame(({ camera, gl }, delta) => {
     const { wave, air, uniforms } = things
     const s = state.current, u = ride.u
-    // The sound is there from the first click on, and a little longer than the picture.
+    // The sound is there as soon as the browser allows it, and a little longer than the picture.
     const audio = awake(), on = !isMuted()
     s.quiet = u < LEAVE ? 0 : s.quiet + delta
     if (u < LEAVE && on && audio) sound.current ??= new WaveSound(audio, output(audio))

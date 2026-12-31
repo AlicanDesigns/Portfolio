@@ -3,7 +3,6 @@ import { useFrame } from '@react-three/fiber'
 import { CaseSound } from '../caseSound'
 import { phones } from '../phones'
 import { awake, isMuted, output } from '../sound'
-import { FRETS } from './Apollo'
 import { TALK } from './Chat'
 import { ride } from './ride'
 import { YARD } from './ShopMap'
@@ -29,7 +28,7 @@ export function Soundtrack({ still }: { still: boolean }) {
     const near = u > 1.3 && u < 7.1
     s.gone = near ? 0 : s.gone + delta
     const audio = awake(), on = !isMuted()
-    if (near && on && audio) sound.current ??= new CaseSound(audio, output(audio), { yard: YARD.map((spot) => spot[4]), talk: TALK, frets: FRETS })
+    if (near && on && audio) sound.current ??= new CaseSound(audio, output(audio), { yard: YARD.map((spot) => spot[4]), talk: TALK })
     if (!sound.current) return
     if (s.gone > 5) {
       sound.current.stop()

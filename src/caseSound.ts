@@ -1,12 +1,13 @@
 import { APOLLO, CHAT, POLES, SHOP, SPE } from './journey'
-import { HARP, smooth, Studio } from './studio'
+import { smooth, Studio } from './studio'
 
 // The sound of the case studies. Every sound belongs to something that moves on screen:
 // - PGE: lightning at every tower, the hum of the power that comes on, the houses that light up, the phones
-// - Shop Map: locomotives that roll in and couple, one that follows the line, the tunnel
+// - Shop Map: locomotives that roll in and couple, the tunnel, and wheels on rails all the way to SP&E
 // - SP&E: the engine, wheels over the joints of the rails, the door that opens, a horn as it leaves
 // - AI booking: the headlight that becomes the moon, the sea, the messages of the conversation, the voice that splits into six
-// - Apollo: the six are pulled tight and strummed, the line that climbs from fret to fret, the fall into the guitar
+// - Apollo: the air along the line that climbs up the neck, the fall into the guitar
+// Nothing here is plucked. The sound of strings belongs to the hero alone (see waveSound.ts).
 // It only listens to the scene (see scene/Soundtrack.tsx) and changes nothing in it.
 
 /** What the scene is doing right now. */
@@ -33,17 +34,14 @@ export type Moment = {
 }
 
 /** When things on screen begin, in chapters. */
-export type Cues = { yard: number[]; talk: { when: number; mine: boolean }[]; frets: number[] }
+export type Cues = { yard: number[]; talk: { when: number; mine: boolean }[] }
 
 /** Screens and phones that switch on: when, and how far to the right. */
 const SCREENS: [number, number][] = [
   [1.78, -0.2], [1.86, 0.2], [1.94, 0.6], [3.26, -0.2], [3.32, 0.6], [4.13, -0.4], [4.4, 0.3], [5.14, 0.5], [6.18, 0], [6.21, 0.3], [6.24, 0.6],
 ]
-/** The frets that make a melody, from low to high. */
-const MELODY = [0, 3, 5, 7, 10, 12, 15]
-const STRINGS = [82.41, 110, 146.83, 196, 246.94, 329.63]
-/** The four towers on the way each have their own note. */
-const TOWERS = [392, 440, 493.88, 587.33, 659.25]
+/** Between these two the visitor rides on rails, from the yard to the locomotive of SP&E. */
+const RAILS = [3.46, 4.27]
 const LAST = APOLLO + 1.02
 
 type Bed = { from: number; to: number; make: () => (m: Moment, d: Moving, inside: number) => void }
@@ -68,6 +66,7 @@ export class CaseSound extends Studio {
       { from: 1.36, to: SHOP, make: () => this.power() },
       { from: SHOP - 0.02, to: SHOP + 0.95, make: () => this.yard() },
       { from: SHOP + 0.8, to: SPE + 0.14, make: () => this.tunnel() },
+      { from: RAILS[0], to: RAILS[1] + 0.06, make: () => this.rails() },
       { from: SPE + 0.04, to: CHAT - 0.02, make: () => this.engine() },
       { from: CHAT - 0.03, to: APOLLO - 0.02, make: () => this.sea() },
       { from: APOLLO - 0.03, to: LAST, make: () => this.guitar() },
@@ -135,6 +134,30 @@ export class CaseSound extends Studio {
       this.set(walls.gain.gain, inside * 0.22 * Math.min(m.speed * 1.5, 1))
     }
   }
+  /**
+   * A locomotive on rails, heard from inside: two axles, a breath, two axles. It stays under the tunnel and the engine.
+   * The beat is steady, picks up with the ride, and rolls out after it.
+   */
+  private rails() {
+    const rumble = this.air('lowpass', 150, 0.9, this.bus)
+    const steel = this.air('bandpass', 1500, 5, this.bus)
+    this.wobble(3.1, 40, rumble.filter.frequency)
+    let pace = 0, next = 0, before = this.now
+    return (_: Moment, d: Moving, inside: number) => {
+      const dt = Math.min(this.now - before, 0.2)
+      before = this.now
+      const goal = Math.min(d.ride * 6, 1)
+      pace += (goal - pace) * (1 - Math.exp(-dt / (goal > pace ? 0.25 : 0.45)))
+      const loud = pace * inside
+      this.set(rumble.gain.gain, 0.16 * pace)
+      this.set(steel.gain.gain, 0.022 * pace)
+      if (loud < 0.1) return void (next = 0)
+      if (this.now < next - 0.05) return
+      const beat = Math.max(next, this.now), long = 0.86 - 0.26 * pace
+      ;[0, 0.15, 0.45, 0.6].forEach((share, i) => this.axle((i % 2 ? 0.14 : -0.14), loud * (i % 2 ? 0.75 : 1), beat + share * long))
+      next = beat + long
+    }
+  }
   /** A diesel engine: a low note that beats. It is louder and brighter with the door open. */
   private engine() {
     const low = this.filter('lowpass', 150, this.bus, 1)
@@ -168,7 +191,11 @@ export class CaseSound extends Studio {
   private guitar() {
     for (const [i, pitch] of [73.42, 110, 146.83, 220].entries()) this.wobble(0.06 + i * 0.021, 0.005, this.tone('triangle', pitch, 0.009 - i * 0.001, this.bus))
     const hole = this.air('bandpass', 190, 2.5, this.bus)
-    return (m: Moment, _: Moving) => this.set(hole.gain.gain, 0.8 * smooth(m.u, 6.64, 6.9) * Math.min(m.speed * 1.6, 1))
+    const climb = this.air('bandpass', 900, 2, this.bus)
+    return (m: Moment, d: Moving) => {
+      this.set(hole.gain.gain, 0.8 * smooth(m.u, 6.64, 6.9) * Math.min(m.speed * 1.6, 1))
+      this.set(climb.gain.gain, 0.07 * Math.min(d.tip / 14, 1) * (1 - smooth(m.u, 6.64, 6.8)))
+    }
   }
 
   // --- What happens ---
@@ -186,25 +213,19 @@ export class CaseSound extends Studio {
       t += i === 2 ? 0.08 : 0.03 + Math.random() * 0.03 * (i + 1)
     }
     this.burst('lowpass', 420, 70, 0.3 * loud, 2.6, at + 0.12, side * 0.5)
-    const note = TOWERS[index]
-    this.ring(note, this.pan(side - 0.3), 0.14 * loud, at)
-    this.ring(note / 2, this.pan(side + 0.3), 0.14 * loud, at + 0.02)
-    this.ring(note * 1.5, side, 0.08 * loud, at + 0.09)
   }
   /** A screen opens from a thin line of light, or closes into one. */
   private screen(side: number, up: boolean, at: number) {
     this.burst('bandpass', up ? 500 : 2200, up ? 3200 : 500, 0.07, 0.28, at, side)
-    this.ring(HARP[up ? 11 : 8] , side, 0.045, at + (up ? 0.12 : 0))
-    if (up) this.ring(HARP[14], side, 0.035, at + 0.2)
   }
   /** Something large swings through the air. */
   private swing(up: boolean, at: number) {
     this.burst('bandpass', up ? 260 : 1100, up ? 1300 : 240, 0.2, up ? 0.7 : 0.5, at)
   }
-  /** Dark mode to light mode runs up, and back runs down. */
+  /** Dark mode to light mode: a small switch, brighter one way than the other. */
   private flip(light: boolean, side: number, at: number) {
-    const run = light ? [9, 11, 13, 16] : [13, 11, 9, 6]
-    run.forEach((n, i) => this.ring(HARP[n], side, 0.04, at + i * 0.045))
+    this.burst('bandpass', light ? 2600 : 1500, light ? 3400 : 900, 0.12, 0.035, at, side)
+    this.burst('bandpass', light ? 700 : 1800, light ? 2600 : 500, 0.045, 0.3, at + 0.03, side)
   }
   /** Steel on steel. */
   private clank(side: number, loud: number, pitch: number, at: number) {
@@ -221,6 +242,11 @@ export class CaseSound extends Studio {
       this.hit(0.13 * loud, 120, 70, 0.1, at + late)
       this.burst('bandpass', 1500, 800, 0.2 * loud, 0.045, at + late, side)
     }
+  }
+  /** The same from inside, on the way: a dull, soft knock. */
+  private axle(side: number, loud: number, at: number) {
+    this.hit(0.05 * loud, 96, 56, 0.15, at)
+    this.burst('bandpass', 620, 330, 0.1 * loud, 0.07, at, side)
   }
   /** The horn of a locomotive, some way off. */
   private horn(at: number) {
@@ -252,22 +278,16 @@ export class CaseSound extends Studio {
     const tune = mine ? (index > 1 ? [440, 329.63] : [440, 587.33]) : index ? [587.33, 659.25, 880] : [493.88, 659.25, 783.99]
     tune.forEach((pitch, i) => {
       this.hit(mine ? 0.06 : 0.05, pitch * 0.97, pitch, mine ? 0.2 : 0.3, at + i * 0.075)
-      if (!mine) this.ring(pitch, -0.35, 0.035, at + i * 0.075)
     })
   }
-  /** One voice becomes six: they step apart, from the middle outwards. */
+  /** One voice becomes six: a breath that opens from the middle outwards. */
   private split(at: number) {
-    ;[2, 3, 1, 4, 0, 5].forEach((i, n) => {
-      this.hit(0.05, STRINGS[i] * 1.96, STRINGS[i] * 2, 1.4, at + n * 0.16)
-      this.ring(STRINGS[i] * 2, (i - 2.5) * 0.3, 0.05, at + n * 0.16)
-    })
+    this.hit(0.09, 110, 73.4, 1.8, at)
+    for (let i = 0; i < 6; i++) this.burst('bandpass', 520 + i * 90, 1100 + i * 160, 0.07, 0.9, at + i * 0.13, (i % 2 ? 1 : -1) * 0.16 * (i + 1))
   }
-  /** Six strings are pulled tight: each glides up to its note. */
+  /** Six lines are pulled tight: the air rises with them. */
   private tighten(at: number) {
-    STRINGS.forEach((pitch, i) => {
-      this.hit(0.045, pitch * 1.26, pitch * 2, 1.1, at + i * 0.07)
-      this.burst('bandpass', 700 + i * 160, 2600 + i * 200, 0.035, 0.7, at + i * 0.07, (i - 2.5) * 0.3)
-    })
+    for (let i = 0; i < 6; i++) this.burst('bandpass', 500 + i * 120, 2400 + i * 200, 0.05, 0.8, at + i * 0.07, (i - 2.5) * 0.3)
   }
 
   private happen(m: Moment, b: Moment, now: number) {
@@ -285,7 +305,7 @@ export class CaseSound extends Studio {
       })
       // Every few steps the current lights up another house.
       const step = (x: number) => Math.floor(x / 2.4)
-      if (u > 2.31 && u < 2.82 && m.tipX > b.tipX && step(m.tipX) !== step(b.tipX)) this.ring(HARP[9 + ((step(m.tipX) * 5) % 8 + 8) % 8], this.pan(m.tipX / 24), 0.03, now)
+      if (u > 2.31 && u < 2.82 && m.tipX > b.tipX && step(m.tipX) !== step(b.tipX)) this.burst('highpass', 3800, 2400, 0.05, 0.04, now, this.pan(m.tipX / 24))
       m.night.forEach((night, i) => {
         if (across(0.5, b.night[i], night) && u > 1.8) this.flip(night < 0.5, i * 0.35, now)
       })
@@ -294,16 +314,13 @@ export class CaseSound extends Studio {
 
     if (u > SHOP && u < SPE) {
       this.cues.yard.forEach((when, i) => {
-        if (forth(when + 0.045)) {
-          this.clank(this.pan(((i * 7) % 11) / 6 - 0.8), 0.6, 0.8 + ((i * 5) % 7) * 0.08, now)
-          this.ring(HARP[4 + ((i * 3) % 8)], this.pan(((i * 7) % 11) / 6 - 0.8), 0.03, now + 0.06)
-        }
+        if (forth(when + 0.045)) this.clank(this.pan(((i * 7) % 11) / 6 - 0.8), 0.6, 0.8 + ((i * 5) % 7) * 0.08, now)
       })
-      if (u > 3.06 && Math.floor(m.drawn / 5) !== Math.floor(b.drawn / 5)) this.joint(0, u < 3.4 ? 0.35 : 0.5, now)
+      if (u > 3.06 && u < RAILS[0] && Math.floor(m.drawn / 5) !== Math.floor(b.drawn / 5)) this.joint(0, 0.35, now)
     }
 
     if (u > SPE + 0.02 && u < CHAT - 0.03) {
-      if (Math.floor(m.train / 3.2) !== Math.floor(b.train / 3.2)) this.joint(this.pan(m.train / 24), 0.8, now)
+      if (u > RAILS[1] && Math.floor(m.train / 3.2) !== Math.floor(b.train / 3.2)) this.joint(this.pan(m.train / 24), 0.8, now)
       if (forth(4.34) || back(4.44)) {
         this.burst('highpass', 4200, 1400, 0.12, 0.7, now)
         this.clank(0, 0.5, 0.7, now + (u > b.u ? 0 : 0.5))
@@ -312,19 +329,15 @@ export class CaseSound extends Studio {
     }
 
     // The headlight closes to a disc, and that disc is the moon.
-    if (forth(CHAT - 0.08) || back(CHAT + 0.05)) {
-      this.hit(0.16, 98, 65.4, 2.6, now)
-      ;[196, 293.66, 440].forEach((pitch, i) => this.ring(pitch, 0, 0.07, now + i * 0.16))
-    }
+    if (forth(CHAT - 0.08) || back(CHAT + 0.05)) this.hit(0.16, 98, 65.4, 2.6, now)
     this.cues.talk.forEach(({ when, mine }, i) => {
       if (forth(when + 0.02)) this.message(i, mine, now)
     })
     if (forth(5.69)) this.split(now)
     if (forth(5.85)) this.tighten(now)
 
-    if (forth(APOLLO + 0.035)) STRINGS.forEach((pitch, i) => this.ring(pitch, (i - 2.5) * 0.22, 0.12, now + i * 0.045))
-    if (u > APOLLO && u < APOLLO + 0.95)
-      for (const fret of MELODY) if (across(this.cues.frets[fret], b.tipZ, m.tipZ)) this.ring(STRINGS[2] * 2 ** (1 + fret / 12), -0.1, 0.1, now)
+    // The guitar is there: a deep, soft arrival.
+    if (forth(APOLLO + 0.035)) this.hit(0.14, 82.4, 55, 1.8, now)
     if (forth(APOLLO + 0.93)) {
       this.hit(0.3, 98, 41, 2.4, now)
       this.burst('lowpass', 700, 90, 0.2, 1.8, now)
