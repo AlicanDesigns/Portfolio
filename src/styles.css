@@ -948,6 +948,111 @@ html:has(.case[open]) {
   border-radius: 0.5rem;
 }
 
+.case figure button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+/* One picture of a case study, over everything else. */
+.viewer {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: rgb(3 5 10 / 0.975);
+  color: inherit;
+}
+
+.viewer::backdrop {
+  background: none;
+}
+
+.viewer[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.page:not(.flat) .viewer[open] {
+  animation: appear 0.2s ease-out;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.viewer .shut {
+  display: flex;
+  flex: none;
+  align-items: center;
+  align-self: flex-end;
+  gap: 0.5rem;
+  margin: 1rem var(--edge);
+  padding: 0.6rem 0.9rem 0.6rem 1.2rem;
+  border: 1px solid #f3f0e9;
+  border-radius: 2rem;
+  background: #f3f0e9;
+  color: #05070d;
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+.viewer .shut:hover {
+  border-color: var(--line);
+  background: var(--line);
+}
+
+.viewer .shut svg {
+  width: 1.1em;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+
+.viewer .stand {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: 0 var(--edge) 1.5rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  container-type: size;
+}
+
+/* The small version shows until the large one is there. */
+.viewer img {
+  width: min(100cqw, 100cqh * var(--ratio));
+  height: auto;
+  margin: auto;
+  aspect-ratio: var(--ratio);
+  border-radius: 0.5rem;
+  background-size: cover;
+  cursor: zoom-in;
+}
+
+.viewer.near img {
+  width: max(100cqw, 1600px);
+  max-width: none;
+  cursor: zoom-out;
+}
+
+.viewer p {
+  flex: none;
+  padding: 0 var(--edge) 1.25rem;
+  font-size: 0.875rem;
+  text-align: center;
+}
+
 .case figcaption {
   margin-top: 0.6rem;
   font-size: 0.875rem;
@@ -1323,7 +1428,8 @@ html:has(.case[open]) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .case[open] article {
+  .case[open] article,
+  .page:not(.flat) .viewer[open] {
     animation: none;
   }
 
