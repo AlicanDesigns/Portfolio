@@ -59,12 +59,18 @@ const LOGO_CORNERS = [
 ]
 export const LOGO: Point[] = LOGO_CORNERS.map(([x, y]) => [5.4 + (x - 464) * 0.0155, 17.6 - (y - 494) * 0.0155, -720])
 
-const HERO_AT: Point = [2.7, 1.05, -4]
-/** The hero: its middle, the end of the line inside it, and where the line comes from. */
+const HERO_AT: Point = [2.7, 0.62, -4]
+const HERO_TURN = 0.3
+/** Where on the door the line touches it, from its middle. */
+const HERO_TOUCH = [-1.1, -0.6] as const
+/** The hero, a door: its middle, how far it is turned, its size, where the line touches it, and where that comes from. */
 export const HERO = {
   at: HERO_AT,
-  core: [HERO_AT[0] + 0.1, HERO_AT[1] + 1.05, HERO_AT[2] + 0.1] as Point,
-  from: [-9, 3.4, -9] as Point,
+  turn: HERO_TURN,
+  door: [5, 8.7] as [number, number],
+  touch: HERO_TOUCH,
+  core: [HERO_AT[0] + HERO_TOUCH[0] * Math.cos(HERO_TURN) + 0.2 * Math.sin(HERO_TURN), HERO_AT[1] + HERO_TOUCH[1], HERO_AT[2] - HERO_TOUCH[0] * Math.sin(HERO_TURN) + 0.2 * Math.cos(HERO_TURN)] as Point,
+  from: [-9, 3.7, -4.2] as Point,
 }
 
 /** Wooden power poles in the PGE scene, by the top of the pole. */
@@ -116,12 +122,12 @@ function addStraight(list: Point[], corner: number) {
   })
 }
 
-// It comes from the dark on the left, swings behind the stone and ends inside it.
-add([-46, 15, -30], [-24, 7.5, -17], HERO.from, [-2.4, 1.7, -6.6], [0.6, 1.75, -4.9], HERO.core)
+// It comes from the dark on the left, over the water, and touches the door.
+add([-46, 15, -22], [-24, 8.2, -10], HERO.from, [-3.4, 1.9, -2.7], [-0.2, 0.75, -2.75], HERO.core)
 mark('core')
 // From there it leads down into the valley.
 add(
-  [4.3, 1.1, -5.4], [4.2, -1.4, -9], [3.4, -4.4, -15], [2.4, -7.4, -23], [1, -13, -38], [-7, -17.5, -58], [-17, -15.5, -82],
+  [2.6, -0.5, -5.6], [3.4, -1.8, -9], [3.4, -4.4, -15], [2.4, -7.4, -23], [1, -13, -38], [-7, -17.5, -58], [-17, -15.5, -82],
 )
 mark('about')
 POLES.forEach((pole, i) => {
@@ -249,11 +255,11 @@ function smoothKeys(keys: number[][]) {
 
 // [time, camera x y z, looking at x y z]
 const cameraKeys = smoothKeys([
-  // One dive: along the line, through the light in the head, and out into the valley.
+  // One dive: along the line, through the glass of the door, and over the lake.
   [0, 0, 0, 11, 0, 0, 0],
-  [0.28, 2.2, 1.7, 3.4, 3.1, 1.6, -8],
-  [0.46, 2.9, 2.35, -4, 3.3, -0.6, -16],
-  [0.6, 3.3, 0.9, -10, 3, -3.6, -26],
+  [0.26, 2.3, 0.35, 3.6, 2.7, 0.2, -8],
+  [0.42, 2.95, 0.45, -3.6, 3.4, -0.7, -18],
+  [0.6, 3.6, -0.5, -10.5, 3.6, -3.4, -28],
   [0.8, 2.6, -3, -20, 1.6, -7, -50],
   [1.15, -0.8, -9, -42, 0.4, -13, -80],
   [1.6, -4.2, -15.6, -72, 1.6, -17, -108],
@@ -393,7 +399,7 @@ export function colourAt(u: number) {
 }
 
 // Every place is entered through something that belongs to the one before it:
-// - the line leads through the logo in the hero, and down into the valley of PGE
+// - the line leads through the door in the hero, over a lake, and down into the valley of PGE
 // - the city goes dark until only the line is left, which swings round and becomes the first rail of the Shop Map
 // - a railway tunnel leads to the locomotive
 // - the headlight of the locomotive becomes the moon over the AI booking sea
@@ -404,7 +410,7 @@ export function colourAt(u: number) {
 
 /** Strength of that ripple. */
 export function liquidAt(u: number) {
-  if (u < 1.4) return 0.6 * MathUtils.smoothstep(u, 0.5, 0.66) * (1 - MathUtils.smoothstep(u, 0.66, 0.95))
+  if (u < 1.4) return 0.6 * MathUtils.smoothstep(u, 0.34, 0.44) * (1 - MathUtils.smoothstep(u, 0.44, 0.85))
   return 0
 }
 /**

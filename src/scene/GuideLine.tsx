@@ -28,7 +28,7 @@ const onLine = (index: number) => line.getPoint(index / (line.points.length - 1)
 type Lamp = { at: number[]; color: string; power: number; reach: number }
 const lamp = (at: number[], color: string, power: number, reach: number): Lamp => ({ at, color, power, reach })
 const LAMPS: Lamp[][] = [
-  // The hero's stone brings its own light.
+  // The hero's door brings its own light.
   [lamp([-5, 5, 6], '#5fa8ff', 45, 22), lamp([10, -3, 5], '#ff4f9a', 60, 22), lamp([3, -8, 6], '#8a5cff', 40, 22)],
   [5, 7, 8].map((i) => lamp(onLine(i), '#2f9dff', 55, 16)),
   [lamp([-10, -20, -112], '#ffb35c', 160, 30), lamp([12, -20, -114], '#ffb35c', 160, 30), lamp([4, -14, -96], '#9fd0ff', 80, 26)],

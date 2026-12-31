@@ -65,7 +65,7 @@ function CameraRig({ still }: { still: boolean }) {
     ride.look.x += along
     ride.focus.copy(ride.look)
     ride.calm = quoteWeight(ride.u)
-    // The stone in the hero is sharp, and what floats in front of it is not.
+    // The door in the hero is sharp, and what floats in front of it is not.
     ride.focus.lerp(HERO_AT, 1 - MathUtils.smoothstep(ride.u, 0.1, 0.5))
     for (const [chapter, from, place] of FOCUS) {
       const t = ride.u - chapter
@@ -96,7 +96,7 @@ function CameraRig({ still }: { still: boolean }) {
       camera.position.y += sway.y * wide
     }
     if (!still) {
-      // The opening shot: a slow push towards the stone, then the camera never quite stands still.
+      // The opening shot: a slow push towards the door, then the camera never quite stands still.
       age.current = ride.hurry ? 99 : age.current + dt
       const hero = 1 - MathUtils.smoothstep(ride.u, 0, 0.35)
       const t = clock.elapsedTime
@@ -111,7 +111,7 @@ function CameraRig({ still }: { still: boolean }) {
 
     // Narrow screens see a wider angle, so the objects still fit.
     const lens = camera as PerspectiveCamera
-    // The dive through the logo stretches the view.
+    // The dive through the door stretches the view.
     const pull = still ? 0 : MathUtils.smoothstep(ride.u, 0.15, 0.6) * (1 - MathUtils.smoothstep(ride.u, 1.05, 1.8))
     const fov = (ride.narrow ? 68 : 45) + 20 * pull
     if (Math.abs(lens.fov - fov) > 0.01) {
@@ -153,7 +153,9 @@ function Effects({ still, small, simple }: { still: boolean; small: boolean; sim
       const yard = MathUtils.smoothstep(ride.u, 3.2, 3.36) * (1 - MathUtils.smoothstep(ride.u, 3.62, 3.78))
       // The lightning on the towers is far behind the phones, and has to be crisp.
       const storm = MathUtils.smoothstep(ride.u, 2.28, 2.34) * (1 - MathUtils.smoothstep(ride.u, 2.6, 2.74))
-      blurring.blur.bokehScale = 3.2 * (1 - 0.8 * Math.max(yard, storm))
+      // Behind the door of the hero everything is far away, and should be crisp.
+      const lake = MathUtils.smoothstep(ride.u, 0.25, 0.4) * (1 - MathUtils.smoothstep(ride.u, 1.3, 1.7))
+      blurring.blur.bokehScale = 3.2 * (1 - 0.8 * Math.max(yard, storm, lake))
     }
     // The way to the first project keeps its own, stronger streak. Later there are designs to read.
     const most = ride.u < 2 ? 0.2 * (1 - ride.calm) : 0.15 * (1 - ride.calm * 0.7)
