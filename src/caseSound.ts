@@ -5,8 +5,8 @@ import { HARP, smooth, Studio } from './studio'
 // - PGE: lightning at every tower, the hum of the power that comes on, the houses that light up, the phones
 // - Shop Map: locomotives that roll in and couple, one that follows the line, the tunnel
 // - SP&E: the engine, wheels over the joints of the rails, the door that opens, a horn as it leaves
-// - AI booking: the headlight that becomes the moon, the sea, the messages of the conversation, the dive
-// - Apollo: a strum on arrival, the line that climbs from fret to fret, the fall into the guitar
+// - AI booking: the headlight that becomes the moon, the sea, the messages of the conversation, the voice that splits into six
+// - Apollo: the six are pulled tight and strummed, the line that climbs from fret to fret, the fall into the guitar
 // It only listens to the scene (see scene/Soundtrack.tsx) and changes nothing in it.
 
 /** What the scene is doing right now. */
@@ -160,11 +160,8 @@ export class CaseSound extends Studio {
     this.wobble(0.07, 170, waves.filter.frequency)
     const lights = this.gain(1, this.bus)
     ;[220, 329.63, 493.88, 659.25, 987.77].forEach((pitch, i) => this.wobble(0.05 + i * 0.023, 0.005, this.tone('sine', pitch, 0.006, this.side((i % 2 ? 1 : -1) * 0.2 * i, lights))))
-    const under = this.air('lowpass', 210, 3, this.bus)
     return (m: Moment, _: Moving) => {
-      const down = smooth(m.u, 5.85, 5.95)
-      this.set(waves.gain.gain, 0.06 * (1 - down))
-      this.set(under.gain.gain, 0.3 * down)
+      this.set(waves.gain.gain, 0.06 * (1 - smooth(m.u, 5.72, 5.88)))
     }
   }
   /** The body of the guitar: it sounds along very softly. */
@@ -258,13 +255,19 @@ export class CaseSound extends Studio {
       if (!mine) this.ring(pitch, -0.35, 0.035, at + i * 0.075)
     })
   }
-  /** Under water, or out of it: a wave closes, and air goes up. */
-  private dive(at: number) {
-    this.burst('lowpass', 1500, 130, 0.34, 1.3, at)
-    for (let i = 0; i < 9; i++) {
-      const pitch = 260 + Math.random() * 520
-      this.hit(0.035, pitch, pitch * 1.9, 0.09, at + 0.25 + i * 0.07 + Math.random() * 0.05)
-    }
+  /** One voice becomes six: they step apart, from the middle outwards. */
+  private split(at: number) {
+    ;[2, 3, 1, 4, 0, 5].forEach((i, n) => {
+      this.hit(0.05, STRINGS[i] * 1.96, STRINGS[i] * 2, 1.4, at + n * 0.16)
+      this.ring(STRINGS[i] * 2, (i - 2.5) * 0.3, 0.05, at + n * 0.16)
+    })
+  }
+  /** Six strings are pulled tight: each glides up to its note. */
+  private tighten(at: number) {
+    STRINGS.forEach((pitch, i) => {
+      this.hit(0.045, pitch * 1.26, pitch * 2, 1.1, at + i * 0.07)
+      this.burst('bandpass', 700 + i * 160, 2600 + i * 200, 0.035, 0.7, at + i * 0.07, (i - 2.5) * 0.3)
+    })
   }
 
   private happen(m: Moment, b: Moment, now: number) {
@@ -316,9 +319,10 @@ export class CaseSound extends Studio {
     this.cues.talk.forEach(({ when, mine }, i) => {
       if (forth(when + 0.02)) this.message(i, mine, now)
     })
-    if (forth(5.86) || back(5.94)) this.dive(now)
+    if (forth(5.69)) this.split(now)
+    if (forth(5.85)) this.tighten(now)
 
-    if (forth(APOLLO + 0.02)) STRINGS.forEach((pitch, i) => this.ring(pitch, (i - 2.5) * 0.22, 0.12, now + i * 0.045))
+    if (forth(APOLLO + 0.035)) STRINGS.forEach((pitch, i) => this.ring(pitch, (i - 2.5) * 0.22, 0.12, now + i * 0.045))
     if (u > APOLLO && u < APOLLO + 0.95)
       for (const fret of MELODY) if (across(this.cues.frets[fret], b.tipZ, m.tipZ)) this.ring(STRINGS[2] * 2 ** (1 + fret / 12), -0.1, 0.1, now)
     if (forth(APOLLO + 0.93)) {

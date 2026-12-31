@@ -1,7 +1,7 @@
 // The sound of the hero. Like everything here it is made by the computer, from the same idea as the picture:
 // - every group of threads hums one note of a wide, quiet chord, and under it the wave rolls like a slow sea
-// - the mouse plays the threads like a harp: higher up they are higher
-// - a click is a deep shock that sets a whole run of them ringing
+// - the red threads at the crest ring when the mouse crosses them: closer to the edge they are higher
+// - a click is one deep note, and a run of threads rings after it while the light travels
 // - in the tunnel it all opens up and rushes past. The notes go out one by one with their threads, until only
 //   the note of the line is left. What it does to the tower is in caseSound.ts.
 
@@ -68,8 +68,8 @@ export class WaveSound extends Studio {
     this.rush = this.air('bandpass', 500, 0.8)
   }
 
-  /** Called while the hero is on screen. After a while without a visitor's hand it steps back. If the calls stop, for instance in a hidden tab, it goes quiet by itself. */
-  follow(u: number, speed: number, hand: number, on: boolean, idle = 0, now = this.audio.currentTime) {
+  /** Called while the hero is on screen. If the calls stop, for instance in a hidden tab, it goes quiet by itself. */
+  follow(u: number, speed: number, on: boolean, now = this.audio.currentTime) {
     if (now - this.last < 0.05 && this.last >= 0) return
     this.last = now
     const to = (param: AudioParam, value: number, slow = 0.12) => {
@@ -78,26 +78,26 @@ export class WaveSound extends Studio {
     }
     const inside = smooth(u, 0.08, 0.5), gone = smooth(u, 0.7, 1.24)
     this.voices.forEach((voice, i) => to(voice.gain, 1 - smooth(gone, CHORD[i][3] - 0.12, CHORD[i][3] + 0.08)))
-    to(this.tone.frequency, 420 + inside * 1500 + hand * 260)
+    to(this.tone.frequency, 420 + inside * 1500)
     to(this.line.gain, 0.055 * smooth(u, 0.5, 1.05) * (1 - smooth(u, 1.5, 1.62)), 0.2)
     const quick = Math.min(speed, 1)
     to(this.sea.gain.gain, 0.068 * (1 - gone) * (1 - inside * 0.5) + 0.0001)
-    to(this.rush.gain.gain, 0.62 * quick * (1 - 0.75 * gone) + 0.02 * hand)
-    to(this.rush.filter.frequency, 320 + 1500 * quick * inside + 500 * hand)
+    to(this.rush.gain.gain, 0.62 * quick * (1 - 0.75 * gone))
+    to(this.rush.filter.frequency, 320 + 1500 * quick * inside)
     // The strike may ring out behind the first project.
-    const level = on && u < LEAVE ? 1 - 0.65 * smooth(idle, 15, 40) * (1 - inside) : 0
+    const level = on && u < LEAVE ? 1 : 0
     this.all.gain.cancelScheduledValues(now)
     this.all.gain.setTargetAtTime(level, now, !on ? 0.08 : level ? 0.6 : 1)
     if (level) this.all.gain.setTargetAtTime(0, now + 1.2, 0.4)
   }
 
-  /** A thread is touched: where on screen, from -1 to 1, and how hard, from 0 to 1. */
-  pluck(x: number, y: number, power: number, at = this.audio.currentTime) {
-    let note = Math.round(Math.min(Math.max((y + 1) / 2, 0), 1) * (HARP.length - 1))
+  /** A red thread is touched: how far to the edge of the crest it is, from 0 to 1, and where on screen, from -1 to 1. */
+  pluck(up: number, x: number, at = this.audio.currentTime) {
+    let note = 7 + Math.round(Math.min(Math.max(up, 0), 1) * 10)
     // Never the same one twice in a row.
-    if (note === this.lastNote) note += note > 0 && Math.random() < 0.5 ? -1 : note < HARP.length - 1 ? 1 : -1
+    if (note === this.lastNote) note += note < HARP.length - 1 ? 1 : -1
     this.lastNote = note
-    this.ring(HARP[note], x * 0.75, 0.05 + 0.13 * power, at)
+    this.ring(HARP[note], x * 0.75, 0.12, at)
   }
   /** A click: a shock runs through all threads. */
   shock(x: number, at = this.audio.currentTime) {

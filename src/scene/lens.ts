@@ -7,7 +7,6 @@ import { THREAD } from '../journey'
 // - splits colours slightly towards the edges
 // - darkens all but the line, which swings round from a power line into a rail
 // - darkens all but the headlight, which becomes the moon
-// - lets water rise and fall over it
 // - darkens all but the line inside the guitar
 const shader = /* glsl */ `
   uniform float uClock;
@@ -17,51 +16,9 @@ const shader = /* glsl */ `
   uniform vec3 uLampColor;
   uniform vec4 uLamp;
   uniform vec2 uLampOn;
-  uniform vec2 uWater;
   uniform float uDark;
   uniform vec2 uHeading;
 
-  float hash1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float bubbles(vec2 uv, float size, float speed) {
-    vec2 p = vec2(uv.x * aspect, uv.y - uClock * speed) * size;
-    vec2 cell = floor(p);
-    float r = hash1(cell);
-    vec2 c = 0.25 + 0.5 * vec2(hash1(cell + 7.0), hash1(cell + 13.0));
-    c.x += 0.12 * sin(uClock * 3.0 + r * 40.0);
-    float d = length(fract(p) - c), size1 = 0.04 + 0.12 * r * r;
-    float ring = smoothstep(size1, size1 * 0.8, d) * (0.15 + 0.85 * smoothstep(size1 * 0.45, size1, d));
-    return ring * step(0.62, hash1(cell + 3.0));
-  }
-  /** The view under water: green after the sea, red before the guitar. */
-  vec3 below(vec2 uv, float surface, vec3 seen) {
-    float deep = clamp(surface - uv.y, 0.0, 1.3);
-    // Green sinks into the dark before the red comes up.
-    vec3 tint = mix(vec3(0.05, 0.95, 0.62) * smoothstep(0.55, 0.0, uWater.y), vec3(1.0, 0.16, 0.08), smoothstep(0.45, 1.0, uWater.y));
-    vec2 p = vec2((uv.x - 0.5) * aspect, uv.y - 1.5);
-    float a = p.x / -p.y * 7.0;
-    float rays = pow(0.5 + 0.5 * sin(a * 2.3 + sin(a * 1.1 + uClock * 0.5) * 1.7 + uClock * 0.35), 3.0);
-    vec3 color = tint * (0.035 + 0.5 * exp(-deep * 2.6)) + tint * rays * 0.5 * exp(-deep * 1.3);
-    color += (tint + 0.35) * (bubbles(uv, 7.0, 0.32) + bubbles(uv + 3.7, 13.0, 0.22) * 0.7 + bubbles(uv + 9.1, 24.0, 0.16) * 0.5) * 0.9;
-    // The line dives along: still a voice in the green, pulled tight in the red, and then it
-    // turns into the direction of the strings.
-    float taut = smoothstep(0.1, 0.8, uWater.y);
-    float lean = 1.45 * smoothstep(0.45, 1.0, uWater.y);
-    vec2 q = (uv - vec2(0.5, 0.47)) * vec2(aspect, 1.0);
-    q = mat2(cos(lean), -sin(lean), sin(lean), cos(lean)) * q;
-    float wave = (0.5 * sin(q.x * 13.0 + uClock * 3.1) + 0.34 * sin(q.x * 23.0 - uClock * 4.3) + 0.2 * sin(q.x * 41.0 + uClock * 6.0)) * exp(-q.x * q.x * 2.2);
-    float hum = 0.006 * sin(uClock * 46.0) * exp(-q.x * q.x * 3.0) * taut;
-    float off = abs(q.y - wave * 0.13 * (1.0 - taut) - hum);
-    float strand = smoothstep(0.0034, 0.0016, off) * 2.6 + exp(-off * 75.0) * 0.55 + exp(-off * 16.0) * 0.12;
-    color += mix(vec3(0.35, 0.75, 1.3), vec3(0.8, 0.95, 1.2), smoothstep(0.004, 0.0, off)) * strand * smoothstep(0.8, 0.97, uWater.x);
-    // Shallow water is clear, deep water hides the change of place.
-    float clear = 1.0 - smoothstep(0.55, 0.95, uWater.x);
-    return color + seen * mix(vec3(0.75), tint, 0.65) * clear * exp(-deep * 1.4);
-  }
-  vec3 rim(vec2 uv, float surface) {
-    float d = abs(uv.y - surface);
-    vec3 tint = mix(vec3(0.35, 1.5, 1.05), vec3(1.7, 0.6, 0.35), uWater.y);
-    return tint * (exp(-d * 420.0) * 1.6 + exp(-d * 60.0) * 0.18) * step(0.001, uWater.x) * step(uWater.x, 0.999);
-  }
   // Past the edge the picture continues as its own mirror image.
   vec2 mirror(vec2 uv) {
     return 1.0 - abs(1.0 - mod(uv, 2.0));
@@ -76,11 +33,6 @@ const shader = /* glsl */ `
     vec2 border = smoothstep(0.0, 0.12, uv) * smoothstep(0.0, 0.12, 1.0 - uv);
     vec2 flow = vec2(0.0), split = dir * edge * (0.004 + uStreak * 0.05);
     vec2 red = vec2(0.0), blue = vec2(0.0);
-    // Under the surface everything sways.
-    float sway = 0.012 * sin(uv.x * 9.0 + uClock * 1.3) + 0.007 * sin(uv.x * 23.0 - uClock * 2.1);
-    float surface = mix(-0.12, 1.12, uWater.x) + sway * 1.6;
-    float under = uWater.x > 0.001 ? smoothstep(0.003, -0.003, uv.y - surface) : 0.0;
-    flow += under * vec2(sin(uv.y * 14.0 + uClock * 1.7), cos(uv.x * 11.0 + uClock * 1.4)) * 0.009;
     red += split;
     blue -= split;
     float reach = uStreak * smoothstep(0.0, 0.3, dot(away, away));
@@ -112,7 +64,6 @@ const shader = /* glsl */ `
     // Only what glows, the line and the dust around it, stays lit.
     float bright = max(sum.r, max(sum.g, sum.b));
     sum *= mix(1.0, 0.06 + smoothstep(0.35, 1.7, bright), uDark);
-    if (uWater.x > 0.001) sum = mix(sum, below(uv, surface, sum), under) + rim(uv, surface);
     if (uThreadOn.x + uThreadOn.y > 0.001) {
       // How far it is to the line, and where along it that is.
       float far = 9.0, along = 0.0;
@@ -161,9 +112,6 @@ type LensState = {
   streak: number
   clock: number
   heading: Vector2
-  /** How high the water stands, and how far it has turned from green to red. */
-  water: number
-  ember: number
   /** The line between the towers and the tracks: its shape on the picture, how clear it is, how dark the rest, how far it has turned. */
   thread: Vector2[]
   threadOn: Vector3
@@ -184,7 +132,6 @@ export class LensEffect extends Effect {
         ['uLampColor', new Uniform(new Color())],
         ['uLamp', new Uniform(new Vector4())],
         ['uLampOn', new Uniform(new Vector2())],
-        ['uWater', new Uniform(new Vector2())],
         ['uClock', new Uniform(0)],
         ['uStreak', new Uniform(0)],
         ['uDark', new Uniform(0)],
@@ -193,10 +140,9 @@ export class LensEffect extends Effect {
     })
   }
 
-  set({ dark, streak, clock, heading, water, ember, thread, threadOn, lampColor, lamp, lampOn }: LensState) {
+  set({ dark, streak, clock, heading, thread, threadOn, lampColor, lamp, lampOn }: LensState) {
     this.uniforms.get('uLamp')!.value.copy(lamp)
     this.uniforms.get('uLampOn')!.value.copy(lampOn)
-    this.uniforms.get('uWater')!.value.set(water, ember)
     this.uniforms.get('uThread')!.value = thread
     this.uniforms.get('uThreadOn')!.value.copy(threadOn)
     this.uniforms.get('uLampColor')!.value.copy(lampColor)

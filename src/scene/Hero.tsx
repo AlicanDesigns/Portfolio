@@ -4,24 +4,58 @@ import { AdditiveBlending, BufferAttribute, Color, InstancedBufferAttribute, Ins
 import { OUT } from '../journey'
 import { awake, isMuted, output } from '../sound'
 import { touch } from '../touch'
-import { LINE_AT, rollAt, seaAt, sideAt, waveCode, wayAt } from '../wave'
+import { CURL, LINE_AT, placeAt, rollAt, seaAt, sideAt, waveCode, wayAt } from '../wave'
 import { LEAVE, WaveSound } from '../waveSound'
 import { ride } from './ride'
 
 // The hero: a giant wave of threads (its shape is in wave.ts).
 // - It is there from the first moment and never stands still. Sparks run along the threads, like thoughts.
-// - The mouse is a hand in it: threads part around it and keep swinging behind it. A click sends a shock through all of them.
+// - The mouse wakes the threads: the ones it passes light up, and the light runs off along them, as in glass fibre.
+// - A click lets light run through the whole wave, thread by thread, each at its own pace.
 // - Scrolling goes through the tunnel of the wave. One by one the threads go dark, until a single one is left.
 //   That one is the line (GuideLine), and it runs on to the towers of the first project.
 // - All of it can be heard as well: see waveSound.ts.
 
 const ease = MathUtils.smoothstep
-const RINGS = 7
+/** How many threads can be awake at once from the mouse, and from clicks. */
+const TOUCHES = 7
+const CLICKS = 3
 /** Where the last threads end. */
 const WAVE_END = 125
-/** The end of the tunnel on screen, where all threads come from, and how far apart the ones are that can be heard. */
-const SOURCE = [0.1, -0.2]
-const APART = 0.15
+/** From here on, towards the crest, the threads are red. Only those can be heard under the mouse. */
+const RED = CURL * 0.75
+
+/** Finds the place on the wave under the mouse. It looks at a coarse net of places on the calm wave. */
+const net = (() => {
+  const spots: { a: number; d: number; at: Vector3 }[] = []
+  for (let d = 6; d < 54; d += 1.6) for (let a = -20; a <= CURL + 2; a += 1) spots.push({ a, d, at: placeAt(a, d) })
+  const v = new Vector3()
+  return (x: number, y: number, camera: PerspectiveCamera, target: Vector2) => {
+    const tall = Math.tan(MathUtils.degToRad(camera.fov / 2))
+    let front = 1e9
+    const near: [number, number, { a: number; d: number }][] = []
+    for (const spot of spots) {
+      v.copy(spot.at).applyMatrix4(camera.matrixWorldInverse)
+      if (v.z > -4) continue
+      const far = Math.hypot((v.x / -v.z / tall) - x * camera.aspect, v.y / -v.z / tall - y)
+      if (far > 0.16) continue
+      near.push([far, -v.z, spot])
+      if (far < 0.09) front = Math.min(front, -v.z)
+    }
+    // The layer in front, and in between the places of the net.
+    let sum = 0, a = 0, d = 0
+    for (const [far, deep, spot] of near) {
+      if (deep > front + 5) continue
+      const weight = Math.exp(-far * far * 700)
+      sum += weight
+      a += spot.a * weight
+      d += spot.d * weight
+    }
+    if (sum < 1e-6) return false
+    target.set(a / sum, d / sum)
+    return true
+  }
+})()
 
 const vertexShader = /* glsl */ `
   // Along the thread: how far, how rolled up, how wide the flat part is, and the same a little further on.
@@ -39,12 +73,10 @@ const vertexShader = /* glsl */ `
   uniform float uGone;
   uniform float uInside;
   uniform vec2 uTan;
-  uniform vec3 uHand;
-  uniform vec4 uRings[${RINGS}];
+  uniform vec4 uClicks[${CLICKS}];
   varying float vA;
   varying float vD;
   varying float vTurn;
-  varying float vRing;
   varying float vEdge;
   varying float vThin;
   varying vec4 vLuck;
@@ -77,19 +109,15 @@ const vertexShader = /* glsl */ `
     vec3 p = place(aHere, aSideHere, aAlong.x, n, a, turn), q = place(aNext, aSideNext, aAlong.y, n1, a1, turn1);
     vec3 v = (viewMatrix * vec4(p, 1.0)).xyz, w = (viewMatrix * vec4(q, 1.0)).xyz, nv = mat3(viewMatrix) * n;
     float far = max(-v.z, 0.05);
-    // The hand, and the rings that run out from where it was.
-    vec2 at = v.xy / far / uTan, wide = vec2(uTan.x / uTan.y, 1.0);
-    vec2 away = (at - uHand.xy) * wide;
-    float ahead = step(0.2, -v.z), near = exp(-dot(away, away) * 11.0) * uHand.z * ahead;
-    float ring = 0.0;
-    for (int i = 0; i < ${RINGS}; i++) {
-      float r = length((at - uRings[i].xy) * wide), d = r - uRings[i].z * 0.95;
-      ring += exp(-d * d * 30.0) * uRings[i].w * sin(d * 13.0 + 1.0);
+    // Where the light of a click passes, the wave breathes once, wide and soft.
+    float lift = 0.0;
+    for (int i = 0; i < ${CLICKS}; i++) {
+      vec4 k = uClicks[i];
+      float r = length(vec2(aAlong.x - k.y, (a - k.x) * 1.6)) - k.z * 21.0;
+      lift += exp(-r * r * 0.012) * k.w * exp(-k.z * 1.5) * smoothstep(0.0, 0.35, k.z);
     }
-    ring *= ahead;
-    vec3 push = vec3(normalize(away + 0.0001) * near * far * 0.032 * uTan.y / 0.414 * smoothstep(0.0, 0.3, length(away)), -near * far * 0.022) + nv * ring * far * 0.034;
-    v += push;
-    w += push;
+    v += nv * lift * 0.34;
+    w += nv * lift * 0.34;
     vec3 t = normalize(w - v), side = cross(t, normalize(v));
     float size = (0.009 + 0.026 * aLuck.w * aLuck.w * aLuck.w) * mix(1.0, 0.6, smoothstep(0.7, 1.0, aAcross)) * mix(1.0, 0.75, step(0.0, -aAcross)), least = uPixel * far * 0.62;
     float gone = smoothstep(aLuck.y, aLuck.y + 0.16, max(uGone, max(smoothstep(108.0, 124.0, aAlong.x), (1.0 - uInside) * smoothstep(33.0, 52.0, far))) * 1.17);
@@ -98,7 +126,6 @@ const vertexShader = /* glsl */ `
     vA = a;
     vD = aAlong.x;
     vTurn = turn;
-    vRing = abs(ring) * 0.45 + near * near * 0.22;
     vEdge = aEdge;
     vLuck = aLuck;
     vT = normalize(q - p);
@@ -113,18 +140,26 @@ const fragmentShader = /* glsl */ `
   uniform float uShow;
   uniform float uPower;
   uniform float uInside;
-  uniform vec4 uShock;
+  uniform vec4 uTouches[${TOUCHES}];
+  uniform vec4 uClicks[${CLICKS}];
+  uniform vec3 uHand;
   uniform vec3 uSun;
   varying float vA;
   varying float vD;
   varying float vTurn;
-  varying float vRing;
   varying float vEdge;
   varying float vThin;
   varying vec4 vLuck;
   varying vec3 vT;
   varying vec3 vN;
   varying vec3 vWorld;
+  float hash(float n) { return fract(sin(n * 91.7) * 43758.5453); }
+  /** Light that runs off along a thread, both ways, from where it was lit: x is its fine head, y the long tail behind it. */
+  vec2 running(float along, float gone, float tail) {
+    float behind = gone - along;
+    float front = smoothstep(-0.25, 0.15, behind);
+    return vec2(front * exp(-behind * behind * 1.6), front * exp(-max(behind, 0.0) * tail));
+  }
   /** Light along a thread: a silky band instead of a dot. */
   float silk(vec3 t, vec3 l, vec3 v, float tight) {
     float c = dot(t, normalize(l + v));
@@ -159,10 +194,38 @@ const fragmentShader = /* glsl */ `
     float lane = vLuck.y * 91.0, going = fract(vD / 46.0 - uTime * (0.045 + 0.09 * vLuck.x) + lane);
     float spark = smoothstep(0.955, 0.999, going) * step(0.8, fract(lane * 7.3));
     c += mix(vec3(0.4, 0.75, 1.3), vec3(1.6, 0.5, 0.35), smoothstep(0.5, 0.85, up)) * spark * 2.6;
-    // What the hand does.
-    c += (own * 5.0 + vec3(0.06, 0.12, 0.26)) * vRing * 1.2;
-    float hit = exp(-pow((length(vWorld - uShock.xyz) - uShock.w * 26.0) * 0.42, 2.0)) * exp(-uShock.w * 1.1);
-    c += (own * 7.0 + vec3(0.1, 0.22, 0.5)) * hit;
+    // Under the mouse the threads glow in their own colour, and some of them carry the light away.
+    vec3 lit = own * 5.0 + vec3(0.03, 0.07, 0.17);
+    float ka = (vA - uHand.x) / 2.6, kd = (vD - uHand.y) / 6.0;
+    c += lit * exp(-ka * ka - kd * kd) * uHand.z * (0.25 + 0.75 * vLuck.w) * 0.42;
+    for (int i = 0; i < ${TOUCHES}; i++) {
+      vec4 k = uTouches[i];
+      if (k.w < 0.01) continue;
+      float side = (vA - k.x) * 0.9;
+      float chosen = exp(-side * side) * smoothstep(0.45, 0.8, hash(vLuck.x * 7.0 + float(i)));
+      if (chosen < 0.01) continue;
+      float along = abs(vD - k.y);
+      vec2 light = running(along, k.z * (13.0 + 9.0 * vLuck.y), 0.34);
+      c += (lit * light.y * 0.5 + (lit * 1.6 + vec3(0.3, 0.36, 0.5)) * light.x) * chosen * k.w * exp(-k.z * 1.7) * exp(-along * 0.05);
+    }
+    // A click: the light starts on one thread and jumps over to the next ones, a little later each time.
+    for (int i = 0; i < ${CLICKS}; i++) {
+      vec4 k = uClicks[i];
+      if (k.w < 0.01) continue;
+      float across = abs(vA - k.x), late = across * (0.05 + 0.03 * vLuck.y) + 0.1 * vLuck.x * smoothstep(0.0, 3.0, across);
+      float t = k.z - late;
+      if (t < 0.0) continue;
+      float along = abs(vD - k.y), pace = 8.0 + 11.0 * hash(vLuck.x * 13.0);
+      float gone = pace * (t + 0.3 * (1.0 - exp(-t * 3.0)));
+      // The tail grows out of the head, so there is no flash where it starts.
+      vec2 light = running(along, gone, 0.13) * smoothstep(0.0, 0.5, t);
+      float some = 0.12 + 0.88 * smoothstep(0.6, 0.97, hash(vLuck.x * 29.0 + 3.0));
+      float power = 2.6 * k.w * exp(-k.z * 0.55) * exp(-across * 0.05) * exp(-along * 0.02) * smoothstep(4.4, 3.0, k.z);
+      // Fine glints stay behind on the thread, and go out one after another.
+      float bead = floor(vD * 1.4 + vLuck.x * 50.0), grain = hash(bead + vLuck.y * 17.0);
+      float glint = smoothstep(0.93, 1.0, grain) * exp(-pow((fract(vD * 1.4 + vLuck.x * 50.0) - 0.5) * 4.5, 2.0)) * light.y * (0.5 + 0.5 * sin(k.z * 14.0 + grain * 300.0));
+      c += (lit * light.y * 0.34 * some + (lit * 1.5 + vec3(0.42, 0.5, 0.66)) * light.x * some + (lit * 2.0 + vec3(0.5, 0.55, 0.7)) * glint * 1.3) * power;
+    }
     // From outside, the tunnel disappears in the dark. Close to the camera the threads are out of the light.
     float far = length(cameraPosition - vWorld);
     c *= mix(smoothstep(54.0, 27.0, far) * smoothstep(9.0, 25.0, far + max(0.0, up * 14.0)), smoothstep(2.0, 9.0, far), uInside);
@@ -229,7 +292,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
   const things = useMemo(() => {
     const uniforms = {
       uTime: { value: 0 }, uShow: { value: 0 }, uPixel: { value: 0.001 }, uGone: { value: 0 }, uTan: { value: new Vector2(1, 1) }, uPower: { value: 1 }, uInside: { value: 0 },
-      uHand: { value: new Vector3() }, uRings: { value: Array.from({ length: RINGS }, () => new Vector4(0, 0, 9, 0)) }, uShock: { value: new Vector4(0, 0, 0, 99) }, uSun: { value: wayAt(110) },
+      uHand: { value: new Vector3() }, uTouches: { value: Array.from({ length: TOUCHES }, () => new Vector4(0, 0, 9, 0)) }, uClicks: { value: Array.from({ length: CLICKS }, () => new Vector4(0, 0, 9, 0)) }, uSun: { value: wayAt(110) },
     }
     const wave = new Mesh(threads(few ? 1700 : 4800, few ? 130 : 180), new ShaderMaterial({ defines: { CURL_: '31.0' }, uniforms, vertexShader, fragmentShader, side: 2 }))
     wave.frustumCulled = false
@@ -244,7 +307,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       mesh.material.dispose()
     }
   }, [things])
-  const state = useRef({ age: 0, again: ride.again, here: false, down: false, click: false, ring: 0, start: new Vector2(), pointer: new Vector2(), last: new Vector2(), hold: 0, wait: 0, string: 0, rest: 0, quiet: 0, idle: 0 })
+  const state = useRef({ age: 0, again: ride.again, here: false, down: false, click: false, next: 0, nextClick: 0, start: new Vector2(), pointer: new Vector2(), under: new Vector2(), last: new Vector2(), hold: 0, wait: 0, string: 0, rest: 0, quiet: 0 })
   const sound = useRef<WaveSound | null>(null)
   useEffect(() => () => {
     sound.current?.stop()
@@ -258,7 +321,6 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     const move = (event: PointerEvent) => {
       s.pointer.set((event.clientX / innerWidth) * 2 - 1, 1 - (event.clientY / innerHeight) * 2)
       if (event.pointerType === 'mouse' || touch.held) s.here = true
-      s.idle = 0
       if (!touch.undecided) return
       const dx = Math.abs(event.clientX - s.start.x)
       const dy = Math.abs(event.clientY - s.start.y)
@@ -307,14 +369,13 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     const s = state.current, u = ride.u
     // The sound is there from the first click on, and a little longer than the picture.
     const audio = awake(), on = !isMuted()
-    s.idle += delta
     s.quiet = u < LEAVE ? 0 : s.quiet + delta
     if (u < LEAVE && on && audio) sound.current ??= new WaveSound(audio, output(audio))
     if (sound.current) {
       if (s.quiet > 5) {
         sound.current.stop()
         sound.current = null
-      } else sound.current.follow(u, still ? 0 : ride.speed * 1.6, s.hold * Math.min(s.last.distanceTo(s.pointer) * 6, 1), on, s.idle)
+      } else sound.current.follow(u, still ? 0 : ride.speed * 1.6, on)
     }
     wave.visible = air.visible = still ? u < 0.5 : u < OUT
     if (!wave.visible) return
@@ -336,38 +397,34 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     ;(air.material as ShaderMaterial).uniforms.uShow.value = uniforms.uShow.value * (1 - ease(u, 0.2, 0.7))
 
     const free = !still && u < 0.3
-    s.hold = MathUtils.damp(s.hold, free && s.here ? 1 : 0, 5, dt)
+    // What the mouse is on.
+    const found = free && (s.here || s.click) && net(s.pointer.x, s.pointer.y, lens, s.under)
+    s.hold = MathUtils.damp(s.hold, found && s.here ? 1 : 0, 4, dt)
     const hand = uniforms.uHand.value
-    hand.x = MathUtils.damp(hand.x, s.pointer.x, 11, dt)
-    hand.y = MathUtils.damp(hand.y, s.pointer.y, 11, dt)
+    hand.x = MathUtils.damp(hand.x, s.under.x, s.hold < 0.05 ? 60 : 9, dt)
+    hand.y = MathUtils.damp(hand.y, s.under.y, s.hold < 0.05 ? 60 : 9, dt)
     hand.z = s.hold
-    const rings = uniforms.uRings.value
-    for (const ring of rings) {
-      ring.z += dt
-      ring.w *= Math.exp(-1.9 * dt)
+    for (const light of [...uniforms.uTouches.value, ...uniforms.uClicks.value]) {
+      light.z += dt
+      if (light.z > 4.5) light.w = 0
     }
     s.wait -= dt
-    // Which thread is under the mouse. Along a thread nothing sounds, across them each one does.
+    const moved = Math.hypot((s.under.x - s.last.x) * 1.2, (s.under.y - s.last.y) * 0.5)
+    if (found && s.here && moved > 1 && s.wait < 0) {
+      uniforms.uTouches.value[s.next++ % TOUCHES].set(s.under.x, s.under.y, 0, Math.min(0.55 + moved * 0.08, 1))
+      s.last.copy(s.under)
+      s.wait = 0.13
+    }
+    // Only the red threads sound, one note for each that the mouse crosses.
     s.rest -= dt
-    const string = Math.floor(Math.atan2(s.pointer.y - SOURCE[1], (s.pointer.x - SOURCE[0]) * lens.aspect) / APART) * 100 + Math.floor(s.pointer.y * 6)
+    const string = found && s.here && s.under.x > RED ? Math.floor(s.under.x / 0.8) : -1
     if (string !== s.string && s.rest < 0) {
-      const quick = Math.hypot(s.pointer.x - hand.x, s.pointer.y - hand.y)
-      if (free && on && s.here && s.hold > 0.05) sound.current?.pluck(s.pointer.x, s.pointer.y, Math.min(quick * 2.2, 1))
+      if (string >= 0 && on) sound.current?.pluck((s.under.x - RED) / (CURL - RED), s.pointer.x)
       s.string = string
-      s.rest = 0.06
+      s.rest = 0.07
     }
-    const moved = s.last.distanceTo(s.pointer)
-    if (free && s.here && moved > 0.05 && s.wait < 0) {
-      rings[s.ring++ % RINGS].set(hand.x, hand.y, 0, Math.min(0.25 + moved * 1.4, 0.8))
-      s.last.copy(s.pointer)
-      s.wait = 0.16
-    }
-    const shock = uniforms.uShock.value
-    shock.w += dt
-    if (s.click && free) {
-      rings[s.ring++ % RINGS].set(s.pointer.x, s.pointer.y, 0, 1.9)
-      const place = new Vector3(s.pointer.x * tall * lens.aspect, s.pointer.y * tall, -1).multiplyScalar(20).applyMatrix4(camera.matrixWorld)
-      shock.set(place.x, place.y, place.z, 0)
+    if (s.click && found) {
+      uniforms.uClicks.value[s.nextClick++ % CLICKS].set(s.under.x, s.under.y, 0, 1)
       if (on) sound.current?.shock(s.pointer.x)
     }
     s.click = false

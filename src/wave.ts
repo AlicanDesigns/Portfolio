@@ -54,6 +54,13 @@ export const sideAt = (d: number, target = new Vector3()) => {
   way.getTangentAt(MathUtils.clamp(d / WAVE_LENGTH, 0, 1), ahead)
   return target.set(-ahead.z, 0, ahead.x).normalize()
 }
+/** Where a place on the calm wave is in space: `a` along the section, `d` along the way. */
+export function placeAt(a: number, d: number, target = new Vector3()) {
+  const [x, y] = section(a, rollAt(d)), side = sideAt(d)
+  wayAt(d, target).addScaledVector(side, x - MIDDLE[0])
+  target.y += y - MIDDLE[1]
+  return target
+}
 /** Where the thread that is the line of light runs. */
 export const LINE_AT = 3.4
 export function lineAt(d: number): [number, number, number] {

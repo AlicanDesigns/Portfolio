@@ -40,7 +40,7 @@ export const CHAPTERS = [
  */
 export const STATIONS: [number, number][] = [
   [0, 0], [LANDING, 5.2], [2.74, 2.6], [3.48, 4.6], [4.24, 3.6], [4.54, 1.7],
-  [5.5, 3.3], [6.38, 2.1], [7.42, 3.6], [8.45, 2.5], [9.95, 4.2],
+  [5.5, 3.3], [6.38, 4.4], [7.42, 3.6], [8.45, 2.5], [9.95, 4.2],
 ]
 
 // --- The line -------------------------------------------------------------
@@ -283,13 +283,13 @@ const cameraKeys = smoothKeys([
   [5.06, -6, -23, -404.5, -24, -14, -455],
   [5.22, -2.6, -28.6, -408, 2, -27.6, -432],
   [5.52, -0.8, -28.4, -409.4, 2.3, -27.5, -432],
-  // Under water, along the voice
-  [5.86, -2.4, -30.2, -419, -6, -30.6, -436],
-  [5.96, -4, -34, -424, -9, -34, -440],
-  [5.992, -5, -35, -426, -10, -35, -440],
-  // Apollo: up out of it again, along the strings
-  [6.008, -1.4, -27, -452, -0.6, -25, -480],
-  [6.1, -1.2, -22.6, -460, -0.2, -23.6, -490],
+  // Close to the voice, until it is all there is
+  [5.72, -0.9, -29.2, -413, -0.4, -30, -430],
+  [5.86, -1, -30.1, -416.6, -1, -30.4, -430],
+  [5.992, -1, -30.3, -417.4, -1, -30.4, -430],
+  // Apollo: the voice has become the strings, and they run into the distance
+  [6.008, -0.5, -22.3, -457, -0.3, -24, -480],
+  [6.12, -0.7, -21.9, -460, -0.2, -23.6, -486],
   [6.3, -3.2, -20.6, -474.5, 1.6, -21.8, -497],
   [6.6, -2.4, -20.7, -476, 1.8, -21.8, -497.6],
   // Down the neck and into the sound hole
@@ -340,13 +340,16 @@ export function cameraAt(u: number, position: Vector3, look: Vector3, narrow: bo
   }
 }
 
+/** How far the camera leans to the side. */
+export const leanAt = (u: number) => Math.sin(u * Math.PI * 2) * MathUtils.lerp(0.07, 0.035, MathUtils.smoothstep(u, 1, 2))
+
 // --- The bright tip of the line -------------------------------------------
 
 const tipAt = smoothKeys([
     [0, along('core')], [0.36, along('core') + 3], [0.68, along('core') + 36], [1.0, along('about') - 7], [1.16, along('about') + 4], [1.5, along('pole0')], [1.6, along('pole0') + 2], [2.2, along('pole1') - 3], [2.3, along('pole1') - 1],
     [2.74, along('pole3') + 3], [2.88, along('pole4') - 1], [2.99, along('pole4')],
     [3.02, along('mapStart') + 30], [3.38, along('mapStart') + 72], [3.54, along('mapStart') + 75], [3.84, along('mapEnd') - 10], [4.04, along('mapEnd') + 34],
-    [4.2, along('locoIn') + 1], [4.58, along('locoOut') - 9], [4.8, along('locoOut')], [5.0, along('waveIn') - 4], [5.24, along('waveIn') + 24], [5.8, along('waveOut')],
+    [4.2, along('locoIn') + 1], [4.58, along('locoOut') - 9], [4.8, along('locoOut')], [5.0, along('waveIn') - 4], [5.24, along('waveIn') + 24], [5.7, along('waveOut') - 1], [5.91, along('waveOut')],
     [6.0, along('stringIn')], [6.6, along('stringOut') - 20], [6.9, along('stringOut') + 8], [6.99, along('stringOut') + 22], [7.18, along('quote0')], [7.76, along('quote0')],
     [8.0, along('clientsIn')], [8.36, along('clientsOut') - 1], [8.78, along('clientsOut')],
     [9.02, along('logoIn')], [9.75, along('logoOut')],
@@ -388,7 +391,7 @@ export function colourAt(u: number) {
 // - the city goes dark until only the line is left, which swings round and becomes the first rail of the Shop Map
 // - a railway tunnel leads to the locomotive
 // - the headlight of the locomotive becomes the moon over the AI booking sea
-// - under water, the voice becomes a guitar string
+// - the voice of the assistant splits into six, and those are pulled tight into the strings of the guitar
 // - the sound hole of the guitar opens onto the quotes
 // - the ceiling of sound over the quotes becomes a sea, and out of it rises the sculpture of the clients
 // - the sculpture sinks back into the line, and the line goes on to draw the logo
@@ -432,9 +435,26 @@ export function lampAt(u: number) {
     middle: t < 0 ? MathUtils.smootherstep(t, -0.1, -0.008) : 1 - MathUtils.smootherstep(t, 0.004, 0.055),
   }
 }
-/** How high the water stands in the picture, from 0 to 1, on the way to the guitar. */
-export function waterAt(u: number) {
-  return MathUtils.smoothstep(u, 5.85, 5.965) * (1 - MathUtils.smoothstep(u, 6.03, 6.15))
+/** From the voice over the sea to the strings of the guitar: see scene/VoiceStrings.tsx. */
+export function stringsAt(u: number) {
+  const t = u - APOLLO
+  if (t < -0.4 || t > 0.2) return null
+  const step = (from: number, to: number) => MathUtils.smoothstep(t, from, to)
+  return {
+    on: step(-0.36, -0.3) * (1 - step(0.09, 0.18)),
+    /** One voice becomes six. */
+    split: MathUtils.smootherstep(t, -0.33, -0.17),
+    /** The sea goes dark around them. */
+    dark: step(-0.29, -0.13),
+    /** They are pulled tight. */
+    taut: step(-0.17, -0.06),
+    surge: MathUtils.clamp(t < 0 ? (t + 0.16) / 0.13 : (t - 0.035) / 0.12, 0, 1),
+    /** From across the picture to into the distance. */
+    turn: MathUtils.smootherstep(t, -0.07, 0.05),
+    strum: step(0.035, 0.05) * (1 - step(0.05, 0.2)),
+    /** The guitar appears. */
+    open: step(0.02, 0.17),
+  }
 }
 /** The darkness inside the guitar. */
 export function darkAt(u: number) {

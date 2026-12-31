@@ -4,7 +4,7 @@ import { Environment, Lightformer, PerformanceMonitor } from '@react-three/drei'
 import { Bloom, EffectComposer, Noise, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { DepthOfFieldEffect, EffectPass, ToneMappingMode } from 'postprocessing'
 import { Color, MathUtils, PerspectiveCamera, Vector2, Vector3, Vector4 } from 'three'
-import { APOLLO, cameraAt, CHAT, CLIENT_AT, CLIENTS, darkAt, lampAt, PGE, QUOTE_GAP, quoteWeight, restAt, scroll, SHOP, SPE, THREAD, threadAt, threadShapes, threadSides, waterAt } from '../journey'
+import { APOLLO, cameraAt, CHAT, CLIENT_AT, CLIENTS, darkAt, lampAt, leanAt, PGE, QUOTE_GAP, quoteWeight, restAt, scroll, SHOP, SPE, THREAD, threadAt, threadShapes, threadSides } from '../journey'
 import { Apollo } from './Apollo'
 import { Atmosphere } from './Atmosphere'
 import { Clients } from './Clients'
@@ -21,6 +21,7 @@ import { Preload } from './screens'
 import { ShopMap } from './ShopMap'
 import { Soundtrack } from './Soundtrack'
 import { Tunnel } from './Tunnel'
+import { VoiceStrings } from './VoiceStrings'
 
 // The depth blur focuses on the screens, so the designs on them stay sharp:
 // [chapter, from, place].
@@ -34,8 +35,6 @@ const FOCUS: [number, number, Vector3][] = [
 ]
 
 const HERO_AT = wayAt(40)
-
-const leanAt = (u: number) => Math.sin(u * Math.PI * 2) * MathUtils.lerp(0.07, 0.035, MathUtils.smoothstep(u, 1, 2))
 
 function CameraRig({ still }: { still: boolean }) {
   const sway = useMemo(() => ({ x: 0, y: 0 }), [])
@@ -157,7 +156,9 @@ function Effects({ still, small, simple }: { still: boolean; small: boolean; sim
       const storm = MathUtils.smoothstep(ride.u, 2.28, 2.34) * (1 - MathUtils.smoothstep(ride.u, 2.6, 2.74))
       // The threads of the tunnel are fine, and should stay crisp.
       const tunnel = MathUtils.smoothstep(ride.u, 0.1, 0.3) * (1 - MathUtils.smoothstep(ride.u, 1.5, 1.9))
-      blurring.blur.bokehScale = 3.2 * (1 - Math.max(0.8 * yard, 0.8 * storm, tunnel))
+      // So should the voice and the strings it becomes.
+      const voices = MathUtils.smoothstep(ride.u, 5.6, 5.7) * (1 - MathUtils.smoothstep(ride.u, 6.14, 6.26))
+      blurring.blur.bokehScale = 3.2 * (1 - Math.max(0.8 * yard, 0.8 * storm, tunnel, voices))
     }
     // The way to the first project keeps its own, stronger streak. Later there are designs to read.
     const most = ride.u < 2 ? 0.2 * (1 - ride.calm) : 0.15 * (1 - ride.calm * 0.7)
@@ -198,8 +199,6 @@ function Effects({ still, small, simple }: { still: boolean; small: boolean; sim
       light.lampOn.set(lamp.on, lamp.dark)
     } else light.lampOn.set(0, 0)
     lens.set({
-      water: still ? 0 : waterAt(ride.u),
-      ember: MathUtils.smoothstep(ride.u, 5.97, 6.05),
       thread: light.thread,
       threadOn: light.threadOn,
       lamp: light.lamp,
@@ -243,6 +242,7 @@ const World = memo(function World({ still, light, simple }: { still: boolean; li
       <Locomotive still={still} />
       <Chat still={still} />
       <Apollo still={still} />
+      <VoiceStrings still={still} />
       <Voices still={still} light={light} />
       <Clients still={still} light={light} />
       <Contact />

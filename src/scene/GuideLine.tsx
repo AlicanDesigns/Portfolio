@@ -2,7 +2,7 @@ import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Billboard } from '@react-three/drei'
 import { AdditiveBlending, Color, Group, MathUtils, Mesh, PointLight, ShaderMaterial, TubeGeometry, Vector2 } from 'three'
-import { APOLLO, CHAT, CLIENTS, line, pointAlong, QUOTE_GAP, QUOTE_LINE, quoteWeight, scroll, SPE, Stretch, tipDistance, VOICES } from '../journey'
+import { APOLLO, CHAT, CLIENTS, line, pointAlong, QUOTE_GAP, QUOTE_LINE, quoteWeight, scroll, SPE, Stretch, stringsAt, tipDistance, VOICES } from '../journey'
 import { ride } from './ride'
 
 const COLOR = new Color('#2f9dff')
@@ -41,7 +41,16 @@ const LAMPS: Lamp[][] = [
 ]
 
 // In the AI chapter the line is a voice; in the Apollo chapter, a guitar string.
+/** The assistant's voice: how high the line is at a place across the sea. */
+export const voice = /* glsl */ `
+  float speak(float x, float time) {
+    float speech = 0.55 + 0.45 * sin(time * 1.3 + x * 0.35) * sin(time * 0.7);
+    float envelope = smoothstep(14.0, 6.0, x) * smoothstep(-13.0, -5.0, x);
+    return envelope * speech * (0.5 * sin(x * 2.3 + time * 3.1) + 0.34 * sin(x * 4.1 - time * 4.3) + 0.2 * sin(x * 7.3 + time * 6.0));
+  }
+`
 const bend = /* glsl */ `
+  ${voice}
   uniform float uTime;
   uniform float uWave;
   uniform float uPluck;
@@ -49,9 +58,7 @@ const bend = /* glsl */ `
   uniform float uTip;
   uniform float uBirth;
   vec3 bend(vec3 p, float along) {
-    float speech = 0.55 + 0.45 * sin(uTime * 1.3 + p.x * 0.35) * sin(uTime * 0.7);
-    float envelope = smoothstep(14.0, 6.0, p.x) * smoothstep(-13.0, -5.0, p.x);
-    p.y += uWave * envelope * speech * (0.5 * sin(p.x * 2.3 + uTime * 3.1) + 0.34 * sin(p.x * 4.1 - uTime * 4.3) + 0.2 * sin(p.x * 7.3 + uTime * 6.0));
+    p.y += uWave * speak(p.x, uTime);
     p.y += uPluck * sin(3.14159 * clamp((-467.0 - p.z) / 73.0, 0.0, 1.0)) * sin(uTime * 46.0);
     // Below the quotes it is the sound of a voice: calm, until the letters are stirred.
     if (uVoice.y > 0.0) {
@@ -71,7 +78,7 @@ function bendTip() {
     p.y += envelope * speech * (0.5 * Math.sin(p.x * 2.3 + t * 3.1) + 0.34 * Math.sin(p.x * 4.1 - t * 4.3) + 0.2 * Math.sin(p.x * 7.3 + t * 6))
   }
 }
-const clock = { value: 0 }
+export const clock = { value: 0 }
 
 const vertexShader = /* glsl */ `
   uniform float uFrom;
@@ -185,6 +192,7 @@ export function GuideLine({ still }: { still: boolean }) {
           uTo: { value: stretch.to },
         }
         return {
+          name: from,
           first,
           last,
           core: new Mesh(
@@ -218,7 +226,9 @@ export function GuideLine({ still }: { still: boolean }) {
     bendTip()
     tip.current.position.copy(ride.tip)
     tipLight.current.position.copy(ride.tip).z += 1.2
-    for (const { first, last, core, halo } of pieces) core.visible = halo.visible = ride.u > first && ride.u < last
+    // Once the voice splits into six, it is drawn by VoiceStrings.
+    const six = !still && (stringsAt(ride.u)?.split ?? 0) > 0
+    for (const { name, first, last, core, halo } of pieces) core.visible = halo.visible = ride.u > first && ride.u < last && !(six && name === 'waveIn')
 
     // Lamps dim, move and come back while the picture is rippling between chapters.
     const chapter = MathUtils.clamp(Math.floor(ride.u + 0.02), 0, LAMPS.length - 1)
