@@ -149,8 +149,8 @@ export class CaseSound extends Studio {
       const goal = Math.min(d.ride * 6, 1)
       pace += (goal - pace) * (1 - Math.exp(-dt / (goal > pace ? 0.25 : 0.45)))
       const loud = pace * inside
-      this.set(rumble.gain.gain, 0.16 * pace)
-      this.set(steel.gain.gain, 0.022 * pace)
+      this.set(rumble.gain.gain, 0.3 * pace)
+      this.set(steel.gain.gain, 0.045 * pace)
       if (loud < 0.1) return void (next = 0)
       if (this.now < next - 0.05) return
       const beat = Math.max(next, this.now), long = 0.86 - 0.26 * pace
@@ -245,8 +245,8 @@ export class CaseSound extends Studio {
   }
   /** The same from inside, on the way: a dull, soft knock. */
   private axle(side: number, loud: number, at: number) {
-    this.hit(0.05 * loud, 96, 56, 0.15, at)
-    this.burst('bandpass', 620, 330, 0.1 * loud, 0.07, at, side)
+    this.hit(0.12 * loud, 96, 56, 0.15, at)
+    this.burst('bandpass', 700, 360, 0.26 * loud, 0.07, at, side)
   }
   /** The horn of a locomotive, some way off. */
   private horn(at: number) {

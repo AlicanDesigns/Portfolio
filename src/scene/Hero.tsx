@@ -19,7 +19,7 @@ import { ride } from './ride'
 const ease = MathUtils.smoothstep
 /** How many threads can be awake at once from the mouse, and from clicks. */
 const TOUCHES = 7
-const CLICKS = 3
+const CLICKS = 5
 /** Where the last threads end. */
 const WAVE_END = 125
 /** From here on, towards the crest, the threads are red. Only those can be heard under the mouse. */
@@ -103,21 +103,31 @@ const vertexShader = /* glsl */ `
     vec2 loose = vec2(sin(d * 0.12 + aLuck.x * 9.0 - uTime * 0.4), cos(d * 0.1 + aLuck.y * 9.0 - uTime * 0.35)) * lip * lip * (0.25 + 1.5 * aLuck.z * aLuck.z);
     return way.xyz + side.xyz * (p.x + loose.x) + vec3(0.0, p.y + loose.y, 0.0) + normal * off;
   }
+  // A thread that is clicked swings, and the swing runs along it to both sides. Its neighbours follow a moment later.
+  float sway(float a, float d) {
+    float sum = 0.0;
+    for (int i = 0; i < ${CLICKS}; i++) {
+      vec4 k = uClicks[i];
+      if (k.w < 0.01) continue;
+      float across = a - k.x, along = sqrt((d - k.y) * (d - k.y) + 2.0);
+      float t = k.z - abs(across) * 0.05 - aLuck.x * 0.06;
+      if (t < 0.0) continue;
+      float front = t * 12.0 + 1.4;
+      sum += sin((front - along) * 0.85) * smoothstep(0.0, 3.5, front - along) * exp(-along * 0.045) * exp(-across * across * 0.045) * exp(-t * 1.15) * k.w;
+    }
+    // The red threads are seen from their side, so they need more to show the same.
+    return sum * mix(0.42, 1.05, smoothstep(20.0, 27.0, a));
+  }
   void main() {
     float a, turn, a1, turn1;
     vec3 n, n1;
     vec3 p = place(aHere, aSideHere, aAlong.x, n, a, turn), q = place(aNext, aSideNext, aAlong.y, n1, a1, turn1);
     vec3 v = (viewMatrix * vec4(p, 1.0)).xyz, w = (viewMatrix * vec4(q, 1.0)).xyz, nv = mat3(viewMatrix) * n;
     float far = max(-v.z, 0.05);
-    // Where the light of a click passes, the threads sway once, only a little.
-    float lift = 0.0;
-    for (int i = 0; i < ${CLICKS}; i++) {
-      vec4 k = uClicks[i];
-      float r = length(vec2(aAlong.x - k.y, (a - k.x) * 1.6)) - k.z * 21.0;
-      lift += exp(-r * r * 0.02) * k.w * exp(-k.z * 1.5) * smoothstep(0.0, 0.35, k.z);
-    }
-    v += nv * lift * 0.12;
-    w += nv * lift * 0.12;
+    // It swings across the view, so it can be seen from every side. Far away it takes a little more.
+    vec3 swing = (cross(normalize(w - v), v / far) + nv * 0.3) * clamp(far / 16.0, 0.6, 2.4);
+    v += swing * sway(a, aAlong.x);
+    w += swing * sway(a1, aAlong.y);
     vec3 t = normalize(w - v), side = cross(t, normalize(v));
     float size = (0.009 + 0.026 * aLuck.w * aLuck.w * aLuck.w) * mix(1.0, 0.6, smoothstep(0.7, 1.0, aAcross)) * mix(1.0, 0.75, step(0.0, -aAcross)), least = uPixel * far * 0.62;
     float gone = smoothstep(aLuck.y, aLuck.y + 0.16, max(uGone, max(smoothstep(108.0, 124.0, aAlong.x), (1.0 - uInside) * smoothstep(33.0, 52.0, far))) * 1.17);
