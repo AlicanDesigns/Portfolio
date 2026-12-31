@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { AdditiveBlending, Color, DynamicDrawUsage, Euler, Group, InstancedMesh, MathUtils, Matrix4, Mesh, type PerspectiveCamera, PlaneGeometry, Quaternion, ShaderMaterial, SphereGeometry, Vector2, Vector3, Vector4 } from 'three'
+import { AdditiveBlending, Color, DynamicDrawUsage, Euler, Group, InstancedMesh, MathUtils, Matrix4, Mesh, type PerspectiveCamera, PlaneGeometry, Quaternion, ShaderMaterial, Vector2, Vector3, Vector4 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { HERO } from '../journey'
 import { play } from '../sound'
@@ -9,17 +9,18 @@ import { Liquid } from './liquid'
 import { ride } from './ride'
 import { Valley } from './valley'
 
-// The hero: a doorway.
+// The hero: a doorway, built like an interface.
 // - The line of light comes out of the dark, over black water, and touches nothing. From that spot
-//   it draws a door. Liquid glass fills it, and behind the glass the sun comes up over another world.
-// - The glass is a real liquid: the mouse draws through it, and the waves bend what is behind it.
-// - A touch lets the next hour of the day wash in. Drops of glass hang around the door,
-//   and each has the whole world in it, upside down.
-// - Scrolling goes through the glass, over the lake, and down to the first project.
+//   it draws a door. Liquid glass fills it, and its layers slide apart behind it, as in a design file.
+// - The glass is a real liquid: the mouse draws through it, the waves bend what is behind it,
+//   and where it moves, the pixels it is made of light up.
+// - A touch pushes the layers apart, and the next hour of the day washes in. Pixels of glass hang
+//   around the door, and each has the whole world in it, upside down.
+// - Scrolling goes through the glass, along the path of light, and down to the first project.
 
 const ease = MathUtils.smoothstep
 const [WIDE, TALL] = HERO.door
-const THICK = 0.34
+const THICK = 0.22
 const FRONT = THICK / 2
 /** When the line arrives. */
 const TOUCH = 1.55
@@ -79,7 +80,7 @@ const glass = /* glsl */ `
     }
     // Even at rest it flows a little, like old glass that never set.
     vec2 q = uv * vec2(5.0, 8.7);
-    g += 0.014 * vec2(cos(q.x * 1.1 + q.y * 0.5 + uTime * 0.35) + 0.6 * cos(q.x * 2.3 - q.y * 1.3 - uTime * 0.27), cos(q.y * 0.9 - q.x * 0.7 - uTime * 0.31) + 0.6 * sin(q.y * 1.9 + q.x * 1.7 + uTime * 0.23));
+    g += 0.0025 * vec2(cos(q.x * 1.1 + q.y * 0.5 + uTime * 0.35) + 0.6 * cos(q.x * 2.3 - q.y * 1.3 - uTime * 0.27), cos(q.y * 0.9 - q.x * 0.7 - uTime * 0.31) + 0.6 * sin(q.y * 1.9 + q.x * 1.7 + uTime * 0.23));
     return g;
   }
   vec3 film(float c) {
@@ -122,11 +123,11 @@ const glass = /* glsl */ `
     float steep = length(g);
     vec3 c = world * (1.0 - fresnel) * (0.92 + 0.35 * clamp(-g.y, -0.6, 1.0));
     c += studio(m) * (fresnel * 0.75 + 0.05 * smoothstep(0.03, 0.8, steep));
-    c += film(nv * 1.4 + g.x * 0.5 + g.y * 0.35) * vec3(0.55, 0.6, 1.0) * (fresnel * 0.04 + 0.045 * smoothstep(0.06, 0.9, steep));
+    c += film(nv * 1.4 + g.x * 0.5 + g.y * 0.35) * vec3(0.55, 0.6, 1.0) * (0.045 * smoothstep(0.06, 0.9, steep));
     // Crests catch the light of the line.
     vec3 to = vec3(uTouch.xy, uTouch.z + 0.75) - vLocal;
     float shine = pow(max(dot(normalize(vTurn * normalize(to)), m), 0.0), 60.0);
-    c += vec3(0.62, 0.84, 1.0) * shine * uPower * 1.6 / (1.0 + dot(to, to) * 0.35);
+    c += vec3(0.62, 0.84, 1.0) * shine * uPower * 0.35 / (1.0 + dot(to, to) * 0.35);
     c += vec3(0.5, 0.78, 1.0) * uPower * (exp(-r * r * 26.0) * 1.7 + exp(-r * 2.6) * 0.16);
     c = mix(studio(reflect(-v, normalize(vTurn * nl))) * fresnel, c, full);
     c += vec3(0.6, 0.86, 1.0) * lip * 1.7;
@@ -144,6 +145,21 @@ const glass = /* glsl */ `
     float bevel = smoothstep(0.0, 0.5, 1.0 - max(abs(nl.x), max(abs(nl.y), abs(nl.z)))) * 2.2;
     float hair = face * smoothstep(0.018, 0.004, abs(edge - 0.088));
     c += light * (bevel * 1.6 + hair * 1.25) * drawn + vec3(0.7, 0.9, 1.0) * head * (bevel + hair + 0.25 * border + (1.0 - face) * 0.6) * 5.0;
+    // Marks along the frame, like a ruler, and heavier corners.
+    float side2 = uHalf.x - abs(p.x) < uHalf.y - abs(p.y) ? p.y : p.x;
+    float each = abs(fract(side2 * 5.0) - 0.5), fifth = step(abs(fract(side2) - 0.5), 0.05);
+    float mark = face * step(0.42, each) * smoothstep(0.012, 0.0, edge - 0.17 - 0.07 * fifth) * step(0.115, edge);
+    c += light * mark * drawn * 0.55;
+    vec2 in2 = uHalf - abs(p);
+    float corner = face * step(max(in2.x, in2.y), 0.95) * smoothstep(0.012, 0.0, abs(edge - 0.045) - 0.03);
+    c += (light + 0.3) * corner * drawn * 1.3;
+    // Light keeps running round the frame.
+    float lap = fract(uTime * 0.11), gone = abs(fract(along * 0.5 * sign(p.y - uTouch.y) - lap + 0.5) - 0.5);
+    c += vec3(0.7, 0.9, 1.0) * exp(-gone * 60.0) * (hair + bevel) * drawn * 3.0;
+    // The glass is made of pixels. They light up where it moves.
+    vec2 cellAt = (fract(p * 9.0) - 0.5);
+    float dotted = smoothstep(0.17, 0.09, max(abs(cellAt.x), abs(cellAt.y)));
+    c += light * dotted * face * full * (0.012 + 0.5 * smoothstep(0.12, 1.2, steep)) * (1.0 - border);
     float there = clamp(max(max(full * face, drawn * (1.0 - face * (1.0 - border))), max(lip, head * 0.7)), 0.0, 1.0);
     gl_FragColor = vec4(max(c, 0.0), there);
   }
@@ -234,7 +250,11 @@ const water = /* glsl */ `
 const dropVertex = /* glsl */ `
   varying vec3 vN;
   varying vec3 vWorld;
+  varying vec3 vOff;
+  varying vec3 vBox;
   void main() {
+    vBox = position;
+    vOff = normalize(mat3(instanceMatrix) * position) * length(position);
     vN = normalize(mat3(modelMatrix * instanceMatrix) * (normal / vec3(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz))));
     vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.0);
     vWorld = world.xyz;
@@ -250,18 +270,24 @@ const drop = /* glsl */ `
   uniform mat4 uLook;
   varying vec3 vN;
   varying vec3 vWorld;
+  varying vec3 vOff;
+  varying vec3 vBox;
   ${studio}
   void main() {
     vec3 n = normalize(vN), v = normalize(cameraPosition - vWorld);
     float nv = clamp(dot(n, v), 0.0, 1.0);
     vec3 flat3 = (uLook * vec4(n, 0.0)).xyz;
-    // A drop turns the picture behind it upside down.
-    vec2 at = mix(uRect.xy, uRect.zw, clamp(vec2(0.5) - flat3.xy * (0.3 + 0.2 * (1.0 - nv)), 0.02, 0.98));
+    // Glass turns the picture behind it upside down.
+    vec2 at = mix(uRect.xy, uRect.zw, clamp(vec2(0.5) - flat3.xy * 0.24 - (uLook * vec4(vOff, 0.0)).xy * 0.3, 0.02, 0.98));
     vec3 c = texture2D(uView, at).rgb * (0.25 + 0.75 * nv);
     float fresnel = 0.04 + 0.96 * pow(1.0 - nv, 4.0);
     c += studio(reflect(-v, n)) * (fresnel * 1.3 + 0.03) + uShine * fresnel * 0.5;
     vec3 to = normalize(uCore - vWorld);
     c += vec3(0.65, 0.86, 1.0) * pow(max(dot(reflect(-v, n), to), 0.0), 50.0) * uPower * 1.8;
+    // Its edges catch the light.
+    vec3 s = abs(vBox);
+    float second = max(min(max(s.x, s.y), s.z), min(s.x, max(s.y, s.z)));
+    c += (uShine * 2.0 + vec3(0.2, 0.32, 0.5)) * smoothstep(0.8, 0.98, second) * 0.9;
     gl_FragColor = vec4(c, 1.0);
   }
 `
@@ -300,6 +326,29 @@ const mote = /* glsl */ `
   }
 `
 
+// The layers of the door: thin frames of light, one behind the other.
+const layer = /* glsl */ `
+  uniform vec2 uHalf;
+  uniform vec3 uShine;
+  uniform float uTime;
+  uniform float uShow;
+  uniform float uIndex;
+  varying vec3 vLocal;
+  void main() {
+    vec2 p = vLocal.xy, in2 = uHalf - abs(p);
+    float edge = min(in2.x, in2.y);
+    float side = in2.x < in2.y ? p.y : p.x;
+    vec3 light = uShine * 2.4 + vec3(0.16, 0.26, 0.42);
+    float hair = smoothstep(0.024, 0.006, abs(edge - 0.02));
+    float corner = step(max(in2.x, in2.y), 0.8) * smoothstep(0.012, 0.0, abs(edge - 0.045) - 0.03);
+    float mark = step(0.43, abs(fract(side * 5.0) - 0.5)) * step(edge, 0.15) * step(0.03, edge);
+    float dash = smoothstep(0.012, 0.004, abs(edge - 0.22)) * step(fract(side * 1.4 - uTime * 0.12 * (mod(uIndex, 2.0) * 2.0 - 1.0)), 0.55);
+    float scan = exp(-abs(p.y - (fract(uTime * 0.13 - uIndex * 0.12) * 1.5 - 0.75) * uHalf.y * 2.0) * 2.4);
+    vec3 c = light * (hair * 0.85 + corner * 0.9 + mark * 0.18 + dash * 0.3) * (0.7 + 1.6 * scan) + light * (0.02 + 0.07 * scan);
+    gl_FragColor = vec4(c * uShow, 1.0);
+  }
+`
+
 type Drop = { home: Vector3; at: Vector3; speed: Vector3; size: number; luck: number }
 
 export function Hero({ still, light }: { still: boolean; light: boolean }) {
@@ -329,6 +378,15 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     }))
     floor.position.set(2, HERO.at[1] - TALL / 2 + 0.02, -14)
     floor.renderOrder = -0.3
+    // Three layers behind the glass.
+    const layers = [1, 2, 3].map((index) => {
+      const mesh = new Mesh(new PlaneGeometry(WIDE, TALL), new ShaderMaterial({
+        uniforms: { ...shared, uShow: { value: 0 }, uIndex: { value: index } }, vertexShader: localVertex, fragmentShader: layer, transparent: true, blending: AdditiveBlending,
+      }))
+      mesh.renderOrder = -0.25
+      mesh.quaternion.copy(slab.quaternion)
+      return mesh
+    })
     // The drops: a few large ones, and small ones that keep them company.
     let seed = 5
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
@@ -337,9 +395,9 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       const home = new Vector3(Math.cos(a) * (WIDE / 2 + out), Math.sin(a) * (TALL / 2 - 0.4) + 0.5, 0.5 + random() * 2.6)
       if (home.x < 0) home.x *= 0.92
       home.y = Math.max(home.y, -TALL / 2 + 0.7)
-      return { home, at: new Vector3(), speed: new Vector3(), size: i < 4 ? 0.13 + random() * 0.1 : 0.022 + random() ** 2 * 0.075, luck: random() }
+      return { home, at: new Vector3(), speed: new Vector3(), size: i < 4 ? 0.11 + random() * 0.07 : 0.02 + random() ** 2 * 0.06, luck: random() }
     })
-    const beads = new InstancedMesh(new SphereGeometry(1, 40, 28), new ShaderMaterial({
+    const beads = new InstancedMesh(new RoundedBoxGeometry(2, 2, 2, 4, 0.16), new ShaderMaterial({
       uniforms: { ...shared, uRect: { value: new Vector4(0, 0, 1, 1) }, uCore: { value: ride.tip } }, vertexShader: dropVertex, fragmentShader: drop,
     }), drops.length)
     beads.instanceMatrix.setUsage(DynamicDrawUsage)
@@ -360,14 +418,14 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     air.renderOrder = -0.6
     const luck = Float32Array.from({ length: (few ? 90 : 240) * 4 }, random)
     const motes = new ShaderMaterial({ uniforms: { ...shared, uScale: { value: 1000 } }, vertexShader: moteVertex, fragmentShader: mote, transparent: true, depthWrite: false, blending: AdditiveBlending })
-    return { door, undoor, valley, liquid, shared, slab, floor, drops, beads, beyond, air, luck, motes }
+    return { door, undoor, valley, liquid, shared, slab, layers, floor, drops, beads, beyond, air, luck, motes }
   }, [few])
   useEffect(() => () => {
     things.valley.dispose()
     things.liquid.dispose()
   }, [things])
-  const state = useRef({ age: 0, again: ride.again, idle: 99, down: false, held: 0, flash: 0, ring: 99, ringPower: 0, beat: 0, over: false, start: new Vector2() })
-  const tools = useMemo(() => ({ pointer: new Vector2(), hand: new Vector2(), last: new Vector2(), goal: new Vector3(), way: new Vector3(), spot: new Vector3(), eye: new Vector3(), matrix: new Matrix4(), scale: new Vector3(), none: new Quaternion(), rect: [0, 0, 1, 1] }), [])
+  const state = useRef({ age: 0, again: ride.again, idle: 99, down: false, held: 0, flash: 0, ring: 99, ringPower: 0, beat: 0, apart: 0, push: 0, over: false, start: new Vector2() })
+  const tools = useMemo(() => ({ pointer: new Vector2(), hand: new Vector2(), last: new Vector2(), goal: new Vector3(), way: new Vector3(), spot: new Vector3(), eye: new Vector3(), matrix: new Matrix4(), scale: new Vector3(), spin: new Quaternion(), twist: new Euler(), rect: [0, 0, 1, 1] }), [])
 
   useEffect(() => {
     if (still) return
@@ -417,7 +475,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
 
   useFrame(({ camera }, delta) => {
     if (!root.current) return
-    const { door, undoor, valley, liquid, shared, slab, floor, drops, beads, beyond, motes } = things
+    const { door, undoor, valley, liquid, shared, slab, layers, floor, drops, beads, beyond, motes } = things
     const s = state.current
     const u = ride.u
     root.current.visible = still ? u < 0.5 : u < 1.75
@@ -470,8 +528,8 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       // The line keeps the glass moving, like a finger on a drum.
       s.beat -= dt
       if (s.beat < 0 && s.age > TOUCH && u < 0.4) {
-        s.beat = 0.95
-        liquid.drop(tipX, tipY, 0.1, -0.075, true)
+        s.beat = 1.7
+        liquid.drop(tipX, tipY, 0.09, -0.032, true)
       }
       if (before < TOUCH && s.age >= TOUCH) {
         s.flash = 1.6
@@ -484,6 +542,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
         const x = over ? tools.hand.x : tipX, y = over ? tools.hand.y : tipY
         liquid.drop(x, y, 0.2, -0.75)
         valley.turn(x, y)
+        s.push = 1.6
         s.flash = 1
         s.ring = 0
         s.ringPower = 0.3
@@ -505,6 +564,17 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     shared.uFill.value = still ? 20 : Math.max(s.age - TOUCH - 0.7, 0) ** 1.5 * 3.2
     valley.rise = still ? 1 : 1 - (1 - MathUtils.clamp((s.age - TOUCH - 0.9) / 5.2, 0, 1)) ** 2.6
     valley.shine(shared.uShine.value).multiplyScalar(Math.min(shared.uFill.value / 5, 1))
+
+    // The layers slide out from behind the glass. A touch pushes them further apart.
+    s.apart = MathUtils.damp(s.apart, s.push, 5, dt)
+    s.push = MathUtils.damp(s.push, 0, 1.6, dt)
+    layers.forEach((mesh, i) => {
+      const out = still ? 1 : 1 - (1 - MathUtils.clamp((s.age - TOUCH - 1.5 - i * 0.16) / 1.7, 0, 1)) ** 4
+      const breath = still ? 0 : Math.sin(s.age * 0.6 - i * 0.7) * 0.035
+      mesh.position.set(0, 0, -FRONT - ((0.46 + breath + s.apart * 0.45) * (i + 1)) * out).applyMatrix4(door)
+      ;(mesh.material as ShaderMaterial).uniforms.uShow.value = Math.min(out * 3, 1) * (1 - i * 0.2)
+      mesh.visible = out > 0 && !(tools.eye.z < FRONT + 0.12 && u > 0.2)
+    })
 
     // Through the glass: on the other side the world is all around.
     const through = !still && tools.eye.z < FRONT + 0.12 && u > 0.2
@@ -533,7 +603,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     ;(beads.material as ShaderMaterial).uniforms.uRect.value.set(...(rect as [number, number, number, number]))
     if (shared.uFill.value > 0 || through) {
       const room = through ? 0 : 0.04
-      valley.draw(gl, lens, still ? 0 : dt, few || light ? 0.5 : through ? 0.55 : 0.75, [rect[0] - room, rect[1] - room, rect[2] + room, rect[3] + room])
+      valley.draw(gl, lens, still ? 0 : dt, few || light ? 0.5 : through ? 0.55 : 0.68, [rect[0] - room, rect[1] - room, rect[2] + room, rect[3] + room])
     }
 
     const own = (slab.material as ShaderMaterial).uniforms
@@ -564,10 +634,9 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
         at.addScaledVector(speed, dt)
       }
       const grown = still ? 1 : ease(s.age, TOUCH + 1.1 + luck * 1.4, TOUCH + 2.6 + luck * 1.8)
-      const wob = 0.07 * Math.sin(s.age * (2.2 + luck * 2) + luck * 30) + Math.min(speed.length() * 0.05, 0.25)
       const size = Math.max(bead.size * grown, 0.0001)
-      tools.scale.set(size * (1 - wob * 0.5), size * (1 + wob), size * (1 - wob * 0.5))
-      beads.setMatrixAt(i, tools.matrix.compose(tools.spot.copy(at).applyMatrix4(door), tools.none, tools.scale))
+      tools.scale.setScalar(size)
+      beads.setMatrixAt(i, tools.matrix.compose(tools.spot.copy(at).applyMatrix4(door), tools.spin.setFromEuler(tools.twist.set(still ? 0.3 : s.age * (0.1 + luck * 0.16) + luck * 6, still ? 0.6 : s.age * (0.14 + luck * 0.1) + luck * 9, 0)), tools.scale))
     })
     beads.instanceMatrix.needsUpdate = true
   })
@@ -577,6 +646,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       <primitive object={things.air} />
       <primitive object={things.beyond} />
       <primitive object={things.floor} />
+      {things.layers.map((mesh) => <primitive key={mesh.id} object={mesh} />)}
       <primitive object={things.slab} />
       <primitive object={things.beads} />
       <points frustumCulled={false} material={things.motes}>

@@ -59,15 +59,15 @@ const LOGO_CORNERS = [
 ]
 export const LOGO: Point[] = LOGO_CORNERS.map(([x, y]) => [5.4 + (x - 464) * 0.0155, 17.6 - (y - 494) * 0.0155, -720])
 
-const HERO_AT: Point = [2.7, 0.62, -4]
-const HERO_TURN = 0.3
+const HERO_AT: Point = [2.22, 0.62, -4]
+const HERO_TURN = -0.6
 /** Where on the door the line touches it, from its middle. */
-const HERO_TOUCH = [-1.1, -0.6] as const
+const HERO_TOUCH = [-1.45, -0.5] as const
 /** The hero, a door: its middle, how far it is turned, its size, where the line touches it, and where that comes from. */
 export const HERO = {
   at: HERO_AT,
   turn: HERO_TURN,
-  door: [5, 8.7] as [number, number],
+  door: [5, 8.6] as [number, number],
   touch: HERO_TOUCH,
   core: [HERO_AT[0] + HERO_TOUCH[0] * Math.cos(HERO_TURN) + 0.2 * Math.sin(HERO_TURN), HERO_AT[1] + HERO_TOUCH[1], HERO_AT[2] - HERO_TOUCH[0] * Math.sin(HERO_TURN) + 0.2 * Math.cos(HERO_TURN)] as Point,
   from: [-9, 3.7, -4.2] as Point,
@@ -127,7 +127,7 @@ add([-46, 15, -22], [-24, 8.2, -10], HERO.from, [-3.4, 1.9, -2.7], [-0.2, 0.75, 
 mark('core')
 // From there it leads down into the valley.
 add(
-  [2.6, -0.5, -5.6], [3.4, -1.8, -9], [3.4, -4.4, -15], [2.4, -7.4, -23], [1, -13, -38], [-7, -17.5, -58], [-17, -15.5, -82],
+  [2.4, -0.5, -5.6], [3.4, -1.8, -9], [4.2, -4.4, -15], [4.8, -7.4, -23], [4, -13, -38], [-7, -17.5, -58], [-17, -15.5, -82],
 )
 mark('about')
 POLES.forEach((pole, i) => {
@@ -255,13 +255,13 @@ function smoothKeys(keys: number[][]) {
 
 // [time, camera x y z, looking at x y z]
 const cameraKeys = smoothKeys([
-  // One dive: along the line, through the glass of the door, and over the lake.
+  // One dive: along the line, through the glass of the door, and along the path of light.
   [0, 0, 0, 11, 0, 0, 0],
   [0.26, 2.3, 0.35, 3.6, 2.7, 0.2, -8],
-  [0.42, 2.95, 0.45, -3.6, 3.4, -0.7, -18],
-  [0.6, 3.6, -0.5, -10.5, 3.6, -3.4, -28],
-  [0.8, 2.6, -3, -20, 1.6, -7, -50],
-  [1.15, -0.8, -9, -42, 0.4, -13, -80],
+  [0.42, 2.7, 0.45, -3.6, 5.2, -0.7, -18],
+  [0.6, 3.9, -0.5, -10.5, 6.9, -3.2, -28],
+  [0.8, 5, -3, -20, 8.4, -6.6, -50],
+  [1.15, 5.4, -9, -42, 8, -12.4, -80],
   [1.6, -4.2, -15.6, -72, 1.6, -17, -108],
   [2.0, -6.3, -17.3, -85.6, 2, -17.3, -112],
   // PGE
