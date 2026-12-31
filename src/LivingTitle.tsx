@@ -1,11 +1,11 @@
 import { useEffect, useRef, type CSSProperties } from 'react'
 import { scroll } from './journey'
 
-// The large words of the title. "Experiences" is thin and "Interfaces" is bold, and the
+// The name, as large as a film title. The first name is thin and the last name is bold, and the
 // weight is alive: near the mouse the two trade it, letter by letter. Left alone, a wave of
-// it runs through both words now and then, like light along the line.
+// it runs through both now and then, like light along the line.
 
-const LINES = ['Experiences', '+Interfaces']
+const LINES = ['Alican', 'Tasdemir']
 const [THIN, BOLD] = [200, 700]
 
 export function LivingTitle({ still }: { still: boolean }) {
@@ -38,7 +38,7 @@ export function LivingTitle({ still }: { still: boolean }) {
       letters.forEach((letter, i) => {
         const box = boxes[i]
         const near = mouse && idle < 2.5 ? Math.exp(-(((box.x + box.width / 2 - mouse[0]) / reach) ** 2) - ((box.y + box.height / 2 - mouse[1]) / reach) ** 2) : 0
-        const place = i < 11 ? i : i - 9
+        const place = i < LINES[0].length ? i : i - LINES[0].length + 1
         const pull = Math.max(near, Math.exp(-(((place - wave) / 1.7) ** 2)) * 0.8)
         const goal = homes[i] + (THIN + BOLD - 2 * homes[i]) * pull
         const next = weights[i] + (goal - weights[i]) * (1 - Math.exp(-9 * dt))
@@ -57,11 +57,11 @@ export function LivingTitle({ still }: { still: boolean }) {
 
   return (
     <span ref={title} className="display">
-      <span className="sr-only">Experiences + Interfaces</span>
+      <span className="sr-only">Alican Tasdemir</span>
       {LINES.map((line, l) => (
         <span key={line} className="line" aria-hidden="true">
             {[...line].map((letter, i) => (
-              <span key={i} className={letter === '+' ? 'plus' : l ? 'bold' : 'thin'} style={{ '--n': i + l * 6 } as CSSProperties}>
+              <span key={i} className={l ? 'bold' : 'thin'} style={{ '--n': i + l * 4 } as CSSProperties}>
                 {letter}
               </span>
             ))}

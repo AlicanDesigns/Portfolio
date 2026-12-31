@@ -59,11 +59,11 @@ const LOGO_CORNERS = [
 ]
 export const LOGO: Point[] = LOGO_CORNERS.map(([x, y]) => [5.4 + (x - 464) * 0.0155, 17.6 - (y - 494) * 0.0155, -720])
 
-const HERO_AT: Point = [2.7, 1.42, -4]
+const HERO_AT: Point = [2.7, 1.05, -4]
 /** The hero: its middle, the end of the line inside it, and where the line comes from. */
 export const HERO = {
   at: HERO_AT,
-  core: [HERO_AT[0] + 0.18, HERO_AT[1] - 1.05, HERO_AT[2] + 0.3] as Point,
+  core: [HERO_AT[0] + 0.1, HERO_AT[1] + 1.05, HERO_AT[2] + 0.1] as Point,
   from: [-9, 3.4, -9] as Point,
 }
 
@@ -117,11 +117,11 @@ function addStraight(list: Point[], corner: number) {
 }
 
 // It comes from the dark on the left, swings behind the stone and ends inside it.
-add([-46, 15, -30], [-24, 7.5, -17], HERO.from, [-1.5, 0.3, -8.4], [1.4, -0.1, -6.4], HERO.core)
+add([-46, 15, -30], [-24, 7.5, -17], HERO.from, [-2.4, 1.7, -6.6], [0.6, 1.75, -4.9], HERO.core)
 mark('core')
 // From there it leads down into the valley.
 add(
-  [3.3, -0.9, -7], [3.4, -3.6, -14], [2.4, -7.4, -23], [1, -13, -38], [-7, -17.5, -58], [-17, -15.5, -82],
+  [4.3, 1.1, -5.4], [4.2, -1.4, -9], [3.4, -4.4, -15], [2.4, -7.4, -23], [1, -13, -38], [-7, -17.5, -58], [-17, -15.5, -82],
 )
 mark('about')
 POLES.forEach((pole, i) => {
@@ -249,10 +249,10 @@ function smoothKeys(keys: number[][]) {
 
 // [time, camera x y z, looking at x y z]
 const cameraKeys = smoothKeys([
-  // One dive: along the line, through the opening of the logo, and out into the valley.
+  // One dive: along the line, through the light in the head, and out into the valley.
   [0, 0, 0, 11, 0, 0, 0],
-  [0.28, 2.3, 1.1, 3.4, 3.2, 0.3, -8],
-  [0.46, 3, 1.75, -4, 3.3, -1, -16],
+  [0.28, 2.2, 1.7, 3.4, 3.1, 1.6, -8],
+  [0.46, 2.9, 2.35, -4, 3.3, -0.6, -16],
   [0.6, 3.3, 0.9, -10, 3, -3.6, -26],
   [0.8, 2.6, -3, -20, 1.6, -7, -50],
   [1.15, -0.8, -9, -42, 0.4, -13, -80],

@@ -496,8 +496,13 @@ export default function App() {
         <section id="intro" style={size(0)}>
           <div className="copy">
             <h1>
-              <span className="name">Alican Tasdemir</span> <span className="role">Sr. Designer of</span>{' '}
-              <LivingTitle still={setup.still} />
+              <LivingTitle still={setup.still} />{' '}
+              <span className="role">
+                Sr. Designer of{' '}
+                <span className="craft">
+                  Experiences <b>+ Interfaces</b>
+                </span>
+              </span>
             </h1>
             <div className="about">
               <p className="pitch">
@@ -509,19 +514,6 @@ export default function App() {
                   HCLTech
                 </a>
               </p>
-              {has3D && !setup.still && (
-                <ul className="gestures" aria-label="Play with the rocks">
-                  <li>
-                    <b>{setup.light ? 'Swipe' : 'Move'}</b> to look around
-                  </li>
-                  <li>
-                    <b>{setup.light ? 'Tap' : 'Click'}</b> to make it click
-                  </li>
-                  <li>
-                    <b>Hold</b> to see the user
-                  </li>
-                </ul>
-              )}
             </div>
             {has3D && <p className="hint">{setup.still ? 'Scroll to see my work' : 'Scroll to dive in'}</p>}
           </div>

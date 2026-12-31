@@ -1,6 +1,6 @@
 import { type IUniform, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, ShaderMaterial } from 'three'
 import { cracks } from './cracks'
-import type { Part } from './forms'
+import type { Part } from './rock'
 
 // Thin smoke over the lava. Every wisp stands on a crack that has lava in it, thickens where
 // the crust is torn open and thins out where it closes. It leaves the crack straight, then the
@@ -94,7 +94,7 @@ const fragmentShader = /* glsl */ `
 `
 
 export function makeSmoke(plate: Part, shared: Record<string, IUniform>, count: number) {
-  const { position, normal, info, way: aWay } = plate.fine
+  const { position, normal, aInfo: info, aWay } = plate.fine.attributes
   const { x, y, z } = plate.home
   // Spots on the outside of the plate, evenly picked.
   const outside: number[] = []
