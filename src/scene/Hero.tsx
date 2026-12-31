@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { AdditiveBlending, BufferAttribute, Color, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Mesh, type PerspectiveCamera, PlaneGeometry, ShaderMaterial, Vector2, Vector3, Vector4 } from 'three'
 import { OUT } from '../journey'
-import { play } from '../sound'
+import { awake, isMuted, output } from '../sound'
 import { touch } from '../touch'
 import { LINE_AT, rollAt, seaAt, sideAt, waveCode, wayAt } from '../wave'
+import { LEAVE, WaveSound } from '../waveSound'
 import { ride } from './ride'
 
 // The hero: a giant wave of threads (its shape is in wave.ts).
@@ -12,11 +13,15 @@ import { ride } from './ride'
 // - The mouse is a hand in it: threads part around it and keep swinging behind it. A click sends a shock through all of them.
 // - Scrolling goes through the tunnel of the wave. One by one the threads go dark, until a single one is left.
 //   That one is the line (GuideLine), and it runs on to the towers of the first project.
+// - All of it can be heard as well: see waveSound.ts.
 
 const ease = MathUtils.smoothstep
 const RINGS = 7
 /** Where the last threads end. */
 const WAVE_END = 125
+/** The end of the tunnel on screen, where all threads come from, and how far apart the ones are that can be heard. */
+const SOURCE = [0.1, -0.2]
+const APART = 0.15
 
 const vertexShader = /* glsl */ `
   // Along the thread: how far, how rolled up, how wide the flat part is, and the same a little further on.
@@ -239,7 +244,12 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       mesh.material.dispose()
     }
   }, [things])
-  const state = useRef({ age: 0, again: ride.again, here: false, down: false, click: false, ring: 0, start: new Vector2(), pointer: new Vector2(), last: new Vector2(), hold: 0, wait: 0 })
+  const state = useRef({ age: 0, again: ride.again, here: false, down: false, click: false, ring: 0, start: new Vector2(), pointer: new Vector2(), last: new Vector2(), hold: 0, wait: 0, string: 0, rest: 0, u: 0, quiet: 0, idle: 0 })
+  const sound = useRef<WaveSound | null>(null)
+  useEffect(() => () => {
+    sound.current?.stop()
+    sound.current = null
+  }, [])
 
   useEffect(() => {
     if (still) return
@@ -248,6 +258,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
     const move = (event: PointerEvent) => {
       s.pointer.set((event.clientX / innerWidth) * 2 - 1, 1 - (event.clientY / innerHeight) * 2)
       if (event.pointerType === 'mouse' || touch.held) s.here = true
+      s.idle = 0
       if (!touch.undecided) return
       const dx = Math.abs(event.clientX - s.start.x)
       const dy = Math.abs(event.clientY - s.start.y)
@@ -294,6 +305,20 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
   useFrame(({ camera, gl }, delta) => {
     const { wave, air, uniforms } = things
     const s = state.current, u = ride.u
+    // The sound is there from the first click on, and a little longer than the picture.
+    const audio = awake(), on = !isMuted()
+    s.idle += delta
+    s.quiet = u < LEAVE ? 0 : s.quiet + delta
+    if (u < LEAVE && on && audio) sound.current ??= new WaveSound(audio, output(audio))
+    if (sound.current) {
+      if (s.quiet > 5) {
+        sound.current.stop()
+        sound.current = null
+      } else sound.current.follow(u, still ? 0 : ride.speed * 1.6, s.hold * Math.min(s.last.distanceTo(s.pointer) * 6, 1), on, s.idle)
+    }
+    // Forwards only: on the way back nothing strikes.
+    if (!still && on && s.u < 1.5 && u >= 1.5 && u < 1.7) sound.current?.strike()
+    s.u = u
     wave.visible = air.visible = still ? u < 0.5 : u < OUT
     if (!wave.visible) return
     const dt = Math.min(delta, 0.05)
@@ -325,6 +350,15 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       ring.w *= Math.exp(-1.9 * dt)
     }
     s.wait -= dt
+    // Which thread is under the mouse. Along a thread nothing sounds, across them each one does.
+    s.rest -= dt
+    const string = Math.floor(Math.atan2(s.pointer.y - SOURCE[1], (s.pointer.x - SOURCE[0]) * lens.aspect) / APART) * 100 + Math.floor(s.pointer.y * 6)
+    if (string !== s.string && s.rest < 0) {
+      const quick = Math.hypot(s.pointer.x - hand.x, s.pointer.y - hand.y)
+      if (free && on && s.here && s.hold > 0.05) sound.current?.pluck(s.pointer.x, s.pointer.y, Math.min(quick * 2.2, 1))
+      s.string = string
+      s.rest = 0.06
+    }
     const moved = s.last.distanceTo(s.pointer)
     if (free && s.here && moved > 0.05 && s.wait < 0) {
       rings[s.ring++ % RINGS].set(hand.x, hand.y, 0, Math.min(0.25 + moved * 1.4, 0.8))
@@ -337,7 +371,7 @@ export function Hero({ still, light }: { still: boolean; light: boolean }) {
       rings[s.ring++ % RINGS].set(s.pointer.x, s.pointer.y, 0, 1.9)
       const place = new Vector3(s.pointer.x * tall * lens.aspect, s.pointer.y * tall, -1).multiplyScalar(20).applyMatrix4(camera.matrixWorld)
       shock.set(place.x, place.y, place.z, 0)
-      play('open')
+      if (on) sound.current?.shock(s.pointer.x)
     }
     s.click = false
   })

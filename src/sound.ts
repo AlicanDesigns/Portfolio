@@ -1,5 +1,6 @@
 // All sounds are made by the computer. There are no sound files.
 // Five small ones for the interface, and the guitar strings of the Apollo chapter.
+// The hero has its own: see waveSound.ts.
 
 let context: AudioContext | null = null
 let muted = false
@@ -32,6 +33,9 @@ export function wakeSound() {
   context ??= new AudioContext()
   if (context.state === 'suspended') void context.resume()
 }
+
+/** The sound system, once the visitor has clicked and the browser allows sound. */
+export const awake = () => (context?.state === 'running' ? context : null)
 
 let meter: AnalyserNode | null = null
 let heard = new Float32Array(0)
